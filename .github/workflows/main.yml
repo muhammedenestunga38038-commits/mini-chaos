@@ -1,0 +1,33 @@
+
+name: Build Mini Chaos
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build Mini Chaos
+        run: |
+          cd MiniChaos
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Upload Mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mini-Chaos-Mod
+          path: MiniChaos/build/libs/*.jar
