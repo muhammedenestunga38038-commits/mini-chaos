@@ -17,17 +17,23 @@ public final class CinematicHud {
         for (CinematicVfx.Effect fx : CinematicVfx.effects().values()) {
             if (fx.entityId != mc.player.getId()) continue;
             String label = switch (fx.stage) {
-                case 0 -> "CHAOS BREAKER  •  " + Math.min(100, (int)(fx.age() * 20)) + "%";
-                case 1 -> "COSMIC MANIFESTATION";
-                case 2 -> "COSMIC GRAVITY";
-                case 3 -> "COLLAPSE";
+                case 0 -> "CHAOS BREAKER  •  AWAKENING";
+                case 1 -> "THE ORB HAS AWAKENED";
+                case 2 -> "DIMENSIONAL VORTEX";
+                case 3 -> "COLLAPSE THE VOID";
+                case 4 -> "CHAOS BREAKER — DETONATION";
                 case 5 -> "AFTERMATH";
                 default -> "CHAOS BREAKER";
             };
             int w = mc.getWindow().getGuiScaledWidth();
             int h = mc.getWindow().getGuiScaledHeight();
-            event.getGuiGraphics().drawCenteredString(mc.font, Component.literal(label),
-                    w / 2, h - 58, 0xFFD58BFF);
+            var gui = event.getGuiGraphics();
+            // Anime-style letterbox bars, fading during the aftermath.
+            float fade = fx.stage == 5 ? Math.max(0.0F, 1.0F - fx.age() / 2.5F) : 1.0F;
+            int alpha = (int)(150 * fade) << 24;
+            gui.fill(0, 0, w, 12, alpha);
+            gui.fill(0, h - 12, w, h, alpha);
+            gui.drawCenteredString(mc.font, Component.literal(label), w / 2, h - 38, 0xFFF0B8FF);
             break;
         }
     }
