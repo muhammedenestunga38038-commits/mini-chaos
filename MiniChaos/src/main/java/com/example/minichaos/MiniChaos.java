@@ -1,6 +1,7 @@
 package com.example.minichaos;
 
 import com.example.minichaos.registry.ModItems;
+import com.example.minichaos.registry.ModBlocks;
 import com.example.minichaos.registry.ModCreativeTabs;
 import com.example.minichaos.registry.ModSounds;
 import com.example.minichaos.network.ModNetwork;
@@ -14,6 +15,7 @@ public final class MiniChaos {
 
     public MiniChaos() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modBus);
         ModSounds.SOUNDS.register(modBus);

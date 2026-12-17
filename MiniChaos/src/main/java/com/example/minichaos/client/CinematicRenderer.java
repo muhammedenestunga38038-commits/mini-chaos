@@ -17,6 +17,8 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -646,11 +648,14 @@ public final class CinematicRenderer {
 
     private static void drawMeteor(BufferBuilder b, Vec3 cameraPos, MeteorVfx.Meteor meteor, float age) {
         Vec3 target = meteor.target();
-        float progress = smooth(age / 24.0F);
-        Vec3 position = target.add(0.0, 24.0 * (1.0F - progress), 0.0);
+        Vec3 direction = meteor.travelDirection();
+        Vec3 position = meteor.positionAt(age);
         float pulse = 0.94F + 0.06F * (float) Math.sin(age * 0.55F);
         PoseStack pose = new PoseStack();
         pose.translate(position.x - cameraPos.x, position.y - cameraPos.y, position.z - cameraPos.z);
+        // Point the meteor's long energy tail opposite its actual travel direction.
+        Vector3f tailAxis = new Vector3f((float) -direction.x, (float) -direction.y, (float) -direction.z);
+        pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), tailAxis));
         pose.mulPose(Axis.YP.rotationDegrees(age * 17.0F));
         pose.mulPose(Axis.XP.rotationDegrees(age * 11.0F));
         Matrix4f m = pose.last().pose();

@@ -18,8 +18,10 @@ public final class ModCreativeTabs {
                     () -> CreativeModeTab.builder()
                             .title(Component.translatable("itemGroup.mini_chaos"))
                             .icon(() -> new ItemStack(ModItems.CHAOS_ORB.get()))
-                            .displayItems((parameters, output) ->
-                                    output.accept(ModItems.CHAOS_ORB.get()))
+                            .displayItems((parameters, output) -> {
+                                output.accept(ModItems.CHAOS_ORB.get());
+                                output.accept(ModItems.CHAOS_SCORCHED_STONE.get());
+                            })
                             .build());
 
     private ModCreativeTabs() {}
