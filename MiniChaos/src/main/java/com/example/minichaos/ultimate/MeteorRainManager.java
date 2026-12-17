@@ -12,13 +12,17 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -29,17 +33,21 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Three aim-directed meteor projectiles with server-authoritative damage and terrain scars. */
+/**
+ * Three sequential, server-authoritative meteor strikes.
+ * The exact block/entity crosshair target is locked at cast time and never follows later camera motion.
+ */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class MeteorRainManager {
     private static final int COUNT = 3;
-    private static final int STAGGER_TICKS = 12;
-    private static final int FALL_TICKS = 24;
-    private static final double AIM_RANGE = 32.0D;
-    private static final double LAUNCH_BACK = 9.0D;
-    private static final double LAUNCH_HEIGHT = 19.0D;
-    private static final double IMPACT_RADIUS = 6.2D;
-    private static final float IMPACT_DAMAGE = 55.0F;
+    private static final int STAGGER_TICKS = 20;
+    // Heavy, readable descent. Client and server use the exact same 76-tick window.
+    private static final int FALL_TICKS = 76;
+    private static final double AIM_RANGE = 48.0D;
+    private static final double LAUNCH_BACK = 6.5D;
+    private static final double LAUNCH_HEIGHT = 38.0D;
+    private static final double IMPACT_RADIUS = 7.0D;
+    private static final float IMPACT_DAMAGE = 60.0F;
     private static final int CRATER_RADIUS = 4;
     private static final int MAX_CHANGED_BLOCKS = 58;
 
@@ -48,47 +56,141 @@ public final class MeteorRainManager {
     private static final class Attack {
         final Vec3[] targets = new Vec3[COUNT];
         final Vec3[] launches = new Vec3[COUNT];
+        final Vec3 lockedAimPoint;
+        final Vec3 lockedForward;
         final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
         int age;
 
-        Attack(ServerPlayer player, Vec3 aimPoint, Vec3 flatForward, Vec3 right) {
+        Attack(ServerPlayer player, Vec3 lockedAimPoint, Vec3 flatForward, Vec3 right) {
+            this.lockedAimPoint = lockedAimPoint;
+            this.lockedForward = flatForward;
             dimension = player.level().dimension();
-            double[] lateral = {-4.0D, 0.0D, 4.0D};
-            double[] forwardOffset = {-1.3D, 1.0D, 3.0D};
+            // The middle meteor lands on the exact point selected at activation. The other
+            // two create a compact left/right impact fan around that same locked point.
+            double[] lateral = {0.0D, -2.35D, 2.35D};
             ServerLevel level = (ServerLevel) player.level();
+            int centerY = findSurfaceY(level, net.minecraft.util.Mth.floor(lockedAimPoint.x),
+                    net.minecraft.util.Mth.floor(lockedAimPoint.z), player.getBlockY());
+            boolean targetIsGrounded = Math.abs(lockedAimPoint.y - centerY) <= 1.35D;
             for (int i = 0; i < COUNT; i++) {
-                Vec3 spreadPoint = aimPoint.add(right.scale(lateral[i])).add(flatForward.scale(forwardOffset[i]));
+                Vec3 spreadPoint = lockedAimPoint.add(right.scale(lateral[i]));
                 int x = net.minecraft.util.Mth.floor(spreadPoint.x);
                 int z = net.minecraft.util.Mth.floor(spreadPoint.z);
-                int topY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-                double y = Math.max(level.getMinBuildHeight() + 1, Math.min(level.getMaxBuildHeight() - 1, topY));
-                targets[i] = new Vec3(x + 0.5D, y + 0.05D, z + 0.5D);
-                // The meteor travels from behind and above the player-facing side toward the aim point.
-                launches[i] = targets[i].subtract(flatForward.scale(LAUNCH_BACK + i * 1.4D))
-                        .add(0.0D, LAUNCH_HEIGHT + i * 1.5D, 0.0D);
+                int topY = findSurfaceY(level, x, z, centerY);
+                // Ground targets follow the local surface height. Elevated block/entity hits
+                // preserve the exact crosshair height so the meteor reaches the point aimed at.
+                double targetY = targetIsGrounded ? topY + 0.03D : lockedAimPoint.y;
+                double y = Math.max(level.getMinBuildHeight() + 1.0D,
+                        Math.min(level.getMaxBuildHeight() - 1.0D, targetY));
+                targets[i] = new Vec3(spreadPoint.x, y, spreadPoint.z);
+                // Meteors descend from above and slightly behind each locked impact point.
+                launches[i] = targets[i].subtract(flatForward.scale(LAUNCH_BACK + i * 0.7D))
+                        .add(0.0D, LAUNCH_HEIGHT + i * 1.25D, 0.0D);
             }
+        }
+
+        private static int findSurfaceY(ServerLevel level, int x, int z, int playerY) {
+            BlockPos probe = new BlockPos(x, playerY, z);
+            if (!level.hasChunkAt(probe)) {
+                return Math.max(level.getMinBuildHeight() + 2, Math.min(level.getMaxBuildHeight() - 2, playerY));
+            }
+            int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            int min = level.getMinBuildHeight() + 1;
+            int max = level.getMaxBuildHeight() - 1;
+            height = Math.max(min, Math.min(max, height));
+            BlockPos below = new BlockPos(x, height - 1, z);
+            if (!level.getBlockState(below).isAir() && level.getFluidState(below).isEmpty()) return height;
+
+            // Defensive fallback for unusual/custom dimensions whose heightmap is empty.
+            int scanTop = Math.min(max - 1, Math.max(playerY + 24, height));
+            for (int y = scanTop; y >= min; y--) {
+                BlockPos candidate = new BlockPos(x, y, z);
+                if (level.hasChunkAt(candidate)) {
+                    var state = level.getBlockState(candidate);
+                    if (!state.isAir() && state.getCollisionShape(level, candidate).isEmpty() == false
+                            && level.getFluidState(candidate).isEmpty()) return y + 1;
+                }
+            }
+            return Math.max(min, Math.min(max, playerY));
         }
     }
 
-    public static boolean start(ServerPlayer player) {
-        if (ACTIVE.containsKey(player.getUUID())) return false;
+    public static boolean isActive(UUID playerId) { return ACTIVE.containsKey(playerId); }
 
-        Vec3 look = player.getLookAngle().normalize();
-        HitResult hit = player.pick(AIM_RANGE, 0.0F, false);
-        Vec3 aimPoint = hit.getType() == HitResult.Type.MISS
-                ? player.getEyePosition().add(look.scale(AIM_RANGE - 2.0D))
-                : hit.getLocation();
-        // If the player is aiming almost vertically, use yaw for stable left/right meteor spacing.
-        Vec3 flatForward = new Vec3(look.x, 0.0D, look.z);
-        if (flatForward.lengthSqr() < 1.0E-5D) {
+    public static boolean start(ServerPlayer player) {
+        UUID id = player.getUUID();
+        if (ACTIVE.containsKey(id) || EclipseHowlManager.isActive(id) || UltimateManager.isActive(id)) return false;
+
+        ServerLevel level = (ServerLevel) player.level();
+        Vec3 eye = player.getEyePosition(1.0F);
+        Vec3 look = player.getViewVector(1.0F).normalize();
+        Vec3 horizontalLookVector = new Vec3(look.x, 0.0D, look.z);
+        double horizontalLook = horizontalLookVector.length();
+
+        // Capture the aim direction exactly once when the player activates Meteor Rain.
+        // If the crosshair touches a block, preserve that precise X/Z hit point instead of
+        // projecting it onto the player's forward line. This fixes sideways aim drift.
+        Vec3 flatForward;
+        if (horizontalLook < 0.15D) {
             double yaw = Math.toRadians(player.getYRot());
-            flatForward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+            flatForward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw)).normalize();
+        } else {
+            flatForward = horizontalLookVector.scale(1.0D / horizontalLook);
         }
-        flatForward = flatForward.normalize();
         Vec3 right = new Vec3(-flatForward.z, 0.0D, flatForward.x).normalize();
 
-        Attack attack = new Attack(player, aimPoint, flatForward, right);
+        Vec3 rayEnd = eye.add(look.scale(AIM_RANGE));
+        BlockHitResult blockHit = level.clip(new ClipContext(eye, rayEnd,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+
+        // Resolve living entities on the same server-side crosshair ray. The closest hit
+        // between a block and an entity wins, matching what the player actually aimed at.
+        AABB searchBox = player.getBoundingBox().expandTowards(look.scale(AIM_RANGE)).inflate(1.0D);
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(
+                player, eye, rayEnd, searchBox,
+                candidate -> candidate != player && candidate.isPickable() && !candidate.isSpectator()
+                        && candidate instanceof LivingEntity living && living.isAlive()
+                        && !candidate.isAlliedTo(player),
+                eye.distanceToSqr(rayEnd));
+
+        Vec3 blockPoint = blockHit.getType() == HitResult.Type.MISS ? null : blockHit.getLocation();
+        Vec3 aimAnchor;
+        if (entityHit != null && (blockPoint == null
+                || eye.distanceToSqr(entityHit.getLocation()) < eye.distanceToSqr(blockPoint))) {
+            // Aim at the entity's ground column so the meteor lands at its feet rather than
+            // exploding in mid-air at the eye-height intersection.
+            aimAnchor = entityHit.getEntity().position().add(
+                    0.0D, Math.min(0.65D, entityHit.getEntity().getBbHeight() * 0.32D), 0.0D);
+        } else if (blockPoint != null) {
+            aimAnchor = blockPoint;
+        } else {
+            // No point was actually under the crosshair. Do not silently invent a target
+            // somewhere in front of the player: ask them to aim at a block or living target.
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.mini_chaos.meteor_aim_required"), true);
+            return false;
+        }
+
+        // Validate all three locked impact columns before starting. This avoids aiming at
+        // unloaded terrain and prevents a fallback strike at the player's own Y level.
+        double[] lateral = {0.0D, -2.35D, 2.35D};
+        for (double offset : lateral) {
+            Vec3 point = aimAnchor.add(right.scale(offset));
+            BlockPos probe = new BlockPos(net.minecraft.util.Mth.floor(point.x),
+                    player.getBlockY(), net.minecraft.util.Mth.floor(point.z));
+            if (!level.hasChunkAt(probe)) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "message.mini_chaos.meteor_target_unloaded"), true);
+                return false;
+            }
+        }
+
+        // All target coordinates are captured once at activation. Camera movement after
+        // this point cannot turn, shift, or retarget any meteor.
+        Attack attack = new Attack(player, aimAnchor, flatForward, right);
         ACTIVE.put(player.getUUID(), attack);
+        level.playSound(null, aimAnchor.x, aimAnchor.y, aimAnchor.z, ModSounds.METEOR_LOCK.get(),
+                SoundSource.PLAYERS, 1.15F, 0.92F);
         for (int i = 0; i < COUNT; i++) {
             Vec3 target = attack.targets[i];
             Vec3 launch = attack.launches[i];

@@ -11,17 +11,17 @@ Minecraft Forge 1.20.1 mod targeting Java 17. Mod ID: `mini_chaos`.
 
 ## Meteor Rain
 
-Meteor Rain launches three staggered, individually animated 3D meteors. Each meteor has a custom falling sound, volumetric crystal core, multi-strand energy tail, and a separate radial impact effect. Damage is calculated only by the server.
+Meteor Rain launches three staggered, individually animated 3D meteors. Each meteor has a custom falling sound, volumetric crystal core, multi-strand energy tail, and a separate radial impact effect. Meteors take 64 ticks (3.2 seconds) to fall, accelerate as they descend, and always resolve their target Y from the terrain heightmap rather than from the pitch/sky-ray coordinate. When the player aims nearly vertically upward, the strike fan projects forward along the player's yaw instead of collapsing to the player's position. Damage and terrain changes are calculated only by the server.
 
 ## Celestial Judgment
 
-Celestial Judgment is server-authoritative. The client renders the portal, multipart 3D dragon mesh, camera sequence, beam, staged impact and shockwave. The 3D mesh is decoded once and cached; remote cinematic dragons use reduced static-detail LOD while keeping animated wings, head, tail and jaw. During the cinematic, both player arms/sleeves and the held Orb remain visible; the render handler restores the model's prior visibility after each render pass.
+Celestial Judgment is server-authoritative. The client renders the portal, multipart 3D dragon mesh, camera sequence, beam, staged impact and shockwave. The dragon mesh is a reference-inspired black/violet flying wyrm with broad bat wings, a curved neck, horned skull, glowing eyes, layered armor, four clawed limbs and a long spined tail. The in-game mesh contains 133 material/animation groups, 252,213 vertices and 84,071 triangles; it is decoded once and cached. Wings, neck, head, jaw, tail and all four legs have separate animation pivots. Remote cinematic dragons use reduced static-detail LOD. During the caster's own cinematic view, first-person hand passes are cancelled and the third-person fallback hides both arms/sleeves and held items only for the render pass; exact hand stacks and model visibility are restored after rendering or by a client-tick failsafe. Other players still see the caster normally.
 
-The Ultimate uses a 5-second awakening, 3D dragon arrival, cosmic charge, a 36-block beam, a three-beat impact scene and a final departure. The impact scene lasts 62 ticks to give its visual waves time to expand. Its cooldown is 45 seconds and is managed outside Minecraft's item-cooldown overlay.
+The Ultimate uses a 5-second awakening, 3D dragon arrival, cosmic charge, a 36-block beam, a three-beat impact scene and a final departure. The impact scene lasts 62 ticks to give its visual waves time to expand. Its cooldown is 45 seconds and is managed outside Minecraft's item-cooldown overlay. The beam visibly descends from the dragon's muzzle to the server-resolved ground impact point; the exact ground height is synchronized to clients so sloped terrain does not make the blast float.
 
-### Damage model
+### Damage and terrain model
 
-Damage is collected server-side across four beats and committed with one `hurt()` call per target after the shockwave: 150 beam + 100 first impact + 150 major blast + 100 shockwave, capped at 500 HP per target. Targets that only intersect some stages receive only those stage budgets. The caster and allied entities are excluded. The attack does not create a vanilla world explosion and does not destroy blocks. All tuning constants are grouped near the top of `UltimateManager.java`.
+Damage is collected server-side across four beats and committed with one `hurt()` call per target after the shockwave: 150 beam + 100 first impact + 150 major blast + 100 shockwave, capped at 500 HP per target. Targets that only intersect some stages receive only those stage budgets. The caster and allied entities are excluded. The major blast now performs a real, bounded server-side terrain crater (up to 300 block changes, up to four layers deep) and leaves the mod's Chaos-Scorched Stone around the rim/floor. It obeys `/gamerule mobGriefing`; block entities, portal/command blocks, bedrock, obsidian and high-hardness blocks are protected. Block drops are suppressed for this large scripted blast to avoid item-entity lag. All tuning constants are grouped near the top of `UltimateManager.java`.
 
 ## Chaos Orb model
 
@@ -44,3 +44,27 @@ Meteor Rain now aims from the player's server-side look ray. Three meteors trave
 - Each meteor deals up to 55 damage (falloff toward the edge) within a 6.2-block radius and applies stronger knockback.
 - Impacts create a bounded crater patch using the new `mini_chaos:chaos_scorched_stone` block.
 - Block entities, fluids, unbreakable blocks, and protected portal/bedrock blocks are skipped. Terrain damage is controlled by `/gamerule mobGriefing`; setting it to `false` disables crater changes.
+
+
+## Dragon model source
+
+The editable OBJ/MTL and GLB exports, rig-pivot reference, build source and multi-angle previews are included in `model_source/`. The runtime uses the optimized `celestial_judgment_dragon.mesh.gz` asset and its articulated groups in `DragonMesh.java`. The exported GLB/OBJ are static bind-pose sources; runtime movement is applied by the Java pivot renderer.
+
+
+## New ability: Eclipse Howl
+
+Eclipse Howl is a separate dragon attack selected from the Chaos Orb menu. It is not a beam: the dragon gathers a void breath, then releases three forward-travelling pressure fronts. The final front creates rising reality fissures and launches hostile entities away. Server damage is accumulated and applied once per target, capped at 160 HP. The ability has its own 60-second cooldown and original OGG sound cues.
+
+
+## Eclipse Howl
+
+Eclipse Howl is the second dragon attack and is deliberately distinct from Celestial Judgment's beam.
+It uses an inhale/roar sequence followed by three travelling ground-pressure fronts and a final reality rupture.
+Each front damages a target at most once; damage is accumulated server-side and applied once after the final front.
+Maximum damage is 160 HP (35 + 45 + 80), with a 60-second cooldown. The attack uses its own five original sound events.
+
+## Chaos Orb 3D Renderer
+
+The Chaos Orb uses a Forge `BlockEntityWithoutLevelRenderer` (BEWLR) instead of a flat/generated item sprite. Its baked item model intentionally uses `minecraft:builtin/entity`; this is required so `BakedModel#isCustomRenderer()` routes GUI, hand, fixed and dropped-item rendering through `ChaosOrbRenderer`.
+
+The renderer draws a UV sphere with the animated-looking obsidian/amethyst crystal surface, a layered luminous core, two rotating volumetric energy rings, crawling surface filaments, shell shards and orbiting crystal fragments. Geometry is generated at render time and uses two lightweight detail levels (GUI/fixed versus hand/ground). The display transforms remain in `assets/mini_chaos/models/item/chaos_orb.json`.

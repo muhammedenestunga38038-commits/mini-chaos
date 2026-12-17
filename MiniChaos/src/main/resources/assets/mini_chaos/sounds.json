@@ -129,6 +129,16 @@
       }
     ]
   },
+  "meteor_lock": {
+    "subtitle": "subtitles.mini_chaos.meteor_lock",
+    "sounds": [
+      {
+        "name": "mini_chaos:meteor/meteor_lock",
+        "volume": 0.85,
+        "pitch": 1.0
+      }
+    ]
+  },
   "meteor_fall": {
     "subtitle": "subtitles.mini_chaos.meteor_fall",
     "sounds": [
@@ -144,6 +154,56 @@
     "sounds": [
       {
         "name": "mini_chaos:meteor/meteor_impact",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "eclipse_howl_inhale": {
+    "subtitle": "subtitles.mini_chaos.eclipse_howl_inhale",
+    "sounds": [
+      {
+        "name": "mini_chaos:eclipse/eclipse_howl_inhale",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "eclipse_howl_first": {
+    "subtitle": "subtitles.mini_chaos.eclipse_howl_first",
+    "sounds": [
+      {
+        "name": "mini_chaos:eclipse/eclipse_howl_first",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "eclipse_howl_second": {
+    "subtitle": "subtitles.mini_chaos.eclipse_howl_second",
+    "sounds": [
+      {
+        "name": "mini_chaos:eclipse/eclipse_howl_second",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "eclipse_howl_final": {
+    "subtitle": "subtitles.mini_chaos.eclipse_howl_final",
+    "sounds": [
+      {
+        "name": "mini_chaos:eclipse/eclipse_howl_final",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "eclipse_howl_pressure_peak": {
+    "subtitle": "subtitles.mini_chaos.eclipse_howl_pressure_peak",
+    "sounds": [
+      {
+        "name": "mini_chaos:eclipse/eclipse_howl_pressure_peak",
         "volume": 1.0,
         "pitch": 1.0
       }

@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Client-only directional meteor trajectories and impact lifetimes. */
 public final class MeteorVfx {
+    public static final float FALL_DURATION_TICKS = 76.0F;
     private record Key(int ownerId, int index) {}
     private static final Map<Key, Meteor> ACTIVE = new ConcurrentHashMap<>();
 
@@ -33,15 +34,23 @@ public final class MeteorVfx {
         }
         public int ownerId() { return ownerId; }
         public int index() { return index; }
+        public int delayTicks() { return delayTicks; }
+        public float elapsedTicks() { return (System.nanoTime() - startNanos) / 50_000_000.0F; }
         public Vec3 target() { return target; }
         public Vec3 launch() { return launch; }
         public Vec3 travelDirection() { return target.subtract(launch).normalize(); }
         public Vec3 positionAt(float ageTicks) {
-            float p = Mth.clamp(ageTicks / 24.0F, 0.0F, 1.0F);
-            float eased = p * p * (3.0F - 2.0F * p);
+            float p = Mth.clamp(ageTicks / FALL_DURATION_TICKS, 0.0F, 1.0F);
+            // Three-part cinematic fall: a restrained approach, strong acceleration, and
+            // a small final correction that lands exactly on the server-locked target.
+            float eased = p * p * (0.40F + 0.60F * p);
             Vec3 point = launch.lerp(target, eased);
-            double arc = Math.sin(Math.PI * p) * 1.15D;
-            return point.add(0.0D, arc, 0.0D);
+            Vec3 direction = target.subtract(launch).normalize();
+            Vec3 side = new Vec3(-direction.z, 0.0D, direction.x);
+            double curvedEntry = Math.sin(Math.PI * p)
+                    * Math.sin(p * Math.PI * 2.0D + index * 1.27D) * 0.42D;
+            double verticalArc = Math.sin(Math.PI * p) * 0.48D;
+            return point.add(side.scale(curvedEntry)).add(0.0D, verticalArc, 0.0D);
         }
         public boolean impacted() { return impactNanos >= 0L; }
         public float fallAgeTicks() {
@@ -55,7 +64,7 @@ public final class MeteorVfx {
             if (impactNanos < 0L) impactNanos = System.nanoTime();
         }
         private boolean expired() {
-            return impacted() ? impactAgeTicks() > 30.0F : fallAgeTicks() > 52.0F;
+            return impacted() ? impactAgeTicks() > 54.0F : fallAgeTicks() > FALL_DURATION_TICKS + 18.0F;
         }
     }
 

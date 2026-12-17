@@ -6,12 +6,18 @@ import com.example.minichaos.network.UltimateFxPacket;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.sounds.SoundSource;
@@ -22,6 +28,9 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,7 +62,11 @@ public final class UltimateManager {
     private static final double SHOCKWAVE_RADIUS = 19.5;
     private static final float SHOCKWAVE_DAMAGE = 100.0F;
     private static final float MAX_TOTAL_DAMAGE = 500.0F;
-    // All damage tuning is kept together here for straightforward balancing.
+    // Controlled TNT-like terrain crater: bounded to avoid unbounded block scans/drops.
+    private static final int TERRAIN_RADIUS = 8;
+    private static final int TERRAIN_MAX_DEPTH = 4;
+    private static final int MAX_TERRAIN_BLOCK_CHANGES = 300;
+    // All damage/terrain tuning is kept together here for straightforward balancing.
 
 
     private static final class PendingDamage {
@@ -74,6 +87,7 @@ public final class UltimateManager {
         final float lockedYaw;
         final float lockedPitch;
         final Vec3 forward;
+        final Vec3 groundImpact;
         final ResourceKey<Level> dimension;
         // Each stage adds to a per-target budget; hurt() is called only once at the end.
         final Map<UUID, PendingDamage> pendingDamage = new HashMap<>();
@@ -85,12 +99,17 @@ public final class UltimateManager {
             this.lockedPitch = player.getXRot();
             this.forward = horizontalForward(lockedYaw);
             this.dimension = player.level().dimension();
+            this.groundImpact = resolveGroundImpact((ServerLevel) player.level(), lockedPosition, forward,
+                    player.getBlockY());
         }
     }
 
+    public static boolean isActive(UUID playerId) { return ACTIVE.containsKey(playerId); }
+
     public static boolean begin(ServerPlayer player) {
         UUID id = player.getUUID();
-        if (ACTIVE.containsKey(id) || !player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) return false;
+        if (ACTIVE.containsKey(id) || EclipseHowlManager.isActive(id) || MeteorRainManager.isActive(id)
+                || !player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) return false;
 
         State state = new State(player);
         ACTIVE.put(id, state);
@@ -161,8 +180,11 @@ public final class UltimateManager {
                     collectRadialDamage(level, player, state, FIRST_IMPACT_RADIUS, FIRST_IMPACT_DAMAGE);
                 }
                 if (state.ticks == 8) {
-                    play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.65F, 0.66F);
+                    play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.85F, 0.62F);
                     collectRadialDamage(level, player, state, MAJOR_BLAST_RADIUS, MAJOR_BLAST_DAMAGE);
+                    // Unlike the visual sphere, this is real server-side terrain damage:
+                    // it carves a bounded crater and leaves scorched Mini Chaos blocks.
+                    destroyImpactTerrain(level, player, state.groundImpact);
                 }
                 if (state.ticks == 23) {
                     play(level, impact, ModSounds.SHOCKWAVE.get(), 2.0F, 0.84F);
@@ -194,32 +216,36 @@ public final class UltimateManager {
 
     private static void collectBeamDamage(ServerLevel level, ServerPlayer owner, State state) {
         Vec3 start = beamStart(state);
-        Vec3 end = start.add(state.forward.scale(BEAM_LENGTH));
-        // Query only the beam corridor instead of scanning a large cube around its origin.
-        AABB broadPhase = new AABB(start, end).inflate(BEAM_HALF_WIDTH + 2.0,
-                BEAM_HALF_HEIGHT + 2.0, BEAM_HALF_WIDTH + 2.0);
+        Vec3 beamVector = state.groundImpact.subtract(start);
+        double beamLength = beamVector.length();
+        if (beamLength < 1.0D) return;
+        Vec3 beamDirection = beamVector.scale(1.0D / beamLength);
+        // Damage corridor follows the same descending path as the dragon's visible beam.
+        AABB broadPhase = new AABB(start, state.groundImpact).inflate(BEAM_HALF_WIDTH + 2.0D);
 
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, broadPhase,
                 e -> isValidTarget(e, owner))) {
             Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
             Vec3 offset = targetCenter.subtract(start);
-            double along = offset.dot(state.forward);
-            if (along < 0.0 || along > BEAM_LENGTH) continue;
+            double along = offset.dot(beamDirection);
+            if (along < 0.0D || along > beamLength) continue;
 
-            Vec3 lateralVector = offset.subtract(state.forward.scale(along));
-            if (lateralVector.length() > BEAM_HALF_WIDTH || Math.abs(offset.y) > BEAM_HALF_HEIGHT) continue;
+            Vec3 lateralVector = offset.subtract(beamDirection.scale(along));
+            // The beam grows wider toward its impact point, matching its tapered VFX.
+            double allowedRadius = 2.6D + 4.9D * (along / beamLength);
+            if (lateralVector.length() > allowedRadius) continue;
 
             queueDamage(state, target, BEAM_DAMAGE);
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1, false, true, true));
             target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 90, 0, false, false, false));
-            target.setDeltaMovement(target.getDeltaMovement().add(state.forward.scale(1.35).add(0.0, 0.42, 0.0)));
+            target.setDeltaMovement(target.getDeltaMovement().add(beamDirection.scale(1.55D).add(0.0, 0.55D, 0.0)));
             target.hurtMarked = true;
         }
     }
 
     private static void collectRadialDamage(ServerLevel level, ServerPlayer owner, State state,
                                             double radius, float damage) {
-        Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
+        Vec3 impact = state.groundImpact;
         AABB area = new AABB(impact, impact).inflate(radius + 1.0);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
                 e -> isValidTarget(e, owner))) {
@@ -234,6 +260,113 @@ public final class UltimateManager {
             target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0, false, false, false));
             target.hurtMarked = true;
         }
+    }
+
+
+    private static Vec3 resolveGroundImpact(ServerLevel level, Vec3 origin, Vec3 forward, int fallbackY) {
+        // Beam endpoint is 30.8 blocks in front of the player (the muzzle begins 5.2
+        // blocks behind the origin and the visual beam is 36 blocks long).
+        double x = origin.x + forward.x * (BEAM_LENGTH - 5.2D);
+        double z = origin.z + forward.z * (BEAM_LENGTH - 5.2D);
+        int blockX = net.minecraft.util.Mth.floor(x);
+        int blockZ = net.minecraft.util.Mth.floor(z);
+        BlockPos probe = new BlockPos(blockX, fallbackY, blockZ);
+        if (!level.hasChunkAt(probe)) {
+            return new Vec3(x, Math.max(level.getMinBuildHeight() + 1, fallbackY), z);
+        }
+        int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
+        surfaceY = net.minecraft.util.Mth.clamp(surfaceY, level.getMinBuildHeight() + 1,
+                level.getMaxBuildHeight() - 1);
+        BlockPos ground = new BlockPos(blockX, surfaceY - 1, blockZ);
+        if (level.getBlockState(ground).isAir() || !level.getFluidState(ground).isEmpty()) {
+            // Custom/void dimensions may not have a usable heightmap; search down locally.
+            int scanStart = Math.min(level.getMaxBuildHeight() - 2, Math.max(fallbackY + 32, surfaceY));
+            for (int y = scanStart; y >= level.getMinBuildHeight() + 1; y--) {
+                BlockPos candidate = new BlockPos(blockX, y, blockZ);
+                if (!level.hasChunkAt(candidate)) continue;
+                BlockState state = level.getBlockState(candidate);
+                if (!state.isAir() && !state.getCollisionShape(level, candidate).isEmpty()
+                        && level.getFluidState(candidate).isEmpty()) {
+                    surfaceY = y + 1;
+                    break;
+                }
+            }
+        }
+        return new Vec3(x, surfaceY + 0.04D, z);
+    }
+
+    /**
+     * Performs a bounded, server-authoritative crater at the beam's ground impact.
+     * It obeys mobGriefing and protects block entities and high-resistance/technical blocks.
+     */
+    private record BlastColumn(int x, int z, double distance) {}
+
+    private static void destroyImpactTerrain(ServerLevel level, ServerPlayer owner, Vec3 impact) {
+        if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) return;
+
+        int centerX = net.minecraft.util.Mth.floor(impact.x);
+        int centerZ = net.minecraft.util.Mth.floor(impact.z);
+        List<BlastColumn> columns = new ArrayList<>((TERRAIN_RADIUS * 2 + 1) * (TERRAIN_RADIUS * 2 + 1));
+        for (int dx = -TERRAIN_RADIUS; dx <= TERRAIN_RADIUS; dx++) {
+            for (int dz = -TERRAIN_RADIUS; dz <= TERRAIN_RADIUS; dz++) {
+                double distance = Math.sqrt(dx * dx + dz * dz);
+                if (distance <= TERRAIN_RADIUS) columns.add(new BlastColumn(centerX + dx, centerZ + dz, distance));
+            }
+        }
+        // Process inner columns first so the block-change cap cannot leave a one-sided crater.
+        columns.sort(Comparator.comparingDouble(BlastColumn::distance));
+
+        int changed = 0;
+        for (BlastColumn column : columns) {
+            if (changed >= MAX_TERRAIN_BLOCK_CHANGES) break;
+            int x = column.x();
+            int z = column.z();
+            BlockPos probe = new BlockPos(x, net.minecraft.util.Mth.floor(impact.y), z);
+            if (!level.hasChunkAt(probe)) continue;
+
+            int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+            if (surfaceY <= level.getMinBuildHeight() + 1) continue;
+            int depth = column.distance() < 2.0D ? TERRAIN_MAX_DEPTH
+                    : column.distance() < 4.5D ? 2 : 1;
+            int removedInColumn = 0;
+            for (int layer = 0; layer < depth && changed < MAX_TERRAIN_BLOCK_CHANGES; layer++) {
+                BlockPos pos = new BlockPos(x, surfaceY - layer, z);
+                if (!canCosmicBlastBreak(level, pos)) continue;
+                // No drops: prevents hundreds of loose item entities from causing lag.
+                if (level.destroyBlock(pos, false, owner)) {
+                    changed++;
+                    removedInColumn++;
+                }
+            }
+
+            // The outer rim and crater floor are lined with the mod's scorched stone.
+            if (removedInColumn > 0 && changed < MAX_TERRAIN_BLOCK_CHANGES
+                    && (column.distance() >= TERRAIN_RADIUS - 2.0D || column.distance() < 1.8D)) {
+                BlockPos scar = new BlockPos(x, surfaceY - removedInColumn + 1, z);
+                if (level.hasChunkAt(scar) && level.isEmptyBlock(scar)
+                        && level.getBlockEntity(scar) == null) {
+                    level.setBlock(scar, ModBlocks.CHAOS_SCORCHED_STONE.get().defaultBlockState(), Block.UPDATE_ALL);
+                    changed++;
+                }
+            }
+        }
+    }
+
+    private static boolean canCosmicBlastBreak(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos) || level.getBlockEntity(pos) != null) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || !level.getFluidState(pos).isEmpty()) return false;
+        if (state.is(Blocks.BEDROCK) || state.is(Blocks.BARRIER) || state.is(Blocks.OBSIDIAN)
+                || state.is(Blocks.CRYING_OBSIDIAN) || state.is(Blocks.RESPAWN_ANCHOR)
+                || state.is(Blocks.END_PORTAL_FRAME) || state.is(Blocks.END_PORTAL)
+                || state.is(Blocks.NETHER_PORTAL) || state.is(Blocks.REINFORCED_DEEPSLATE)
+                || state.is(Blocks.COMMAND_BLOCK) || state.is(Blocks.CHAIN_COMMAND_BLOCK)
+                || state.is(Blocks.REPEATING_COMMAND_BLOCK) || state.is(Blocks.STRUCTURE_BLOCK)
+                || state.is(Blocks.STRUCTURE_VOID) || state.is(Blocks.JIGSAW)) return false;
+        float hardness = state.getDestroySpeed(level, pos);
+        return hardness >= 0.0F && hardness <= 7.0F;
     }
 
     private static boolean isValidTarget(LivingEntity target, ServerPlayer owner) {
@@ -253,7 +386,7 @@ public final class UltimateManager {
     private static void applyAccumulatedDamage(ServerLevel level, ServerPlayer owner, State state) {
         if (state.damageCommitted) return;
         state.damageCommitted = true;
-        Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
+        Vec3 impact = state.groundImpact;
 
         for (PendingDamage pending : state.pendingDamage.values()) {
             LivingEntity target = pending.target;
@@ -312,7 +445,7 @@ public final class UltimateManager {
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
                 new UltimateFxPacket(player.getId(), stage,
                         state.lockedPosition.x, state.lockedPosition.y, state.lockedPosition.z,
-                        state.lockedYaw, state.elapsed));
+                        state.groundImpact.y, state.lockedYaw, state.elapsed));
     }
 
     private UltimateManager() {}

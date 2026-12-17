@@ -12,8 +12,14 @@ public final class ModSounds {
     public static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MiniChaos.MOD_ID);
 
+    public static final RegistryObject<SoundEvent> METEOR_LOCK = register("meteor_lock");
     public static final RegistryObject<SoundEvent> METEOR_FALL = register("meteor_fall");
     public static final RegistryObject<SoundEvent> METEOR_IMPACT = register("meteor_impact");
+    public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_INHALE = register("eclipse_howl_inhale");
+    public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_PEAK = register("eclipse_howl_pressure_peak");
+    public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_FIRST = register("eclipse_howl_first");
+    public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_SECOND = register("eclipse_howl_second");
+    public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_FINAL = register("eclipse_howl_final");
     public static final RegistryObject<SoundEvent> GATE_OPEN = register("celestial_gate_open");
     public static final RegistryObject<SoundEvent> DRAGON_EMERGE = register("celestial_dragon_emerge");
     public static final RegistryObject<SoundEvent> DRAGON_ROAR = register("celestial_dragon_roar");

@@ -62,5 +62,20 @@
   "subtitles.mini_chaos.celestial_shockwave": "Shockwave",
   "subtitles.mini_chaos.celestial_dragon_depart": "The dragon returns to its realm",
   "subtitles.mini_chaos.celestial_gate_close": "Dimensional gate closing",
-  "block.mini_chaos.chaos_scorched_stone": "Chaos-Scorched Stone"
+  "block.mini_chaos.chaos_scorched_stone": "Chaos-Scorched Stone",
+  "screen.mini_chaos.abilities.howl.name": "ECLIPSE HOWL",
+  "screen.mini_chaos.abilities.howl.desc": "Three crushing sonic pressure waves",
+  "message.mini_chaos.ability.selected.howl": "✦ ECLIPSE HOWL selected — left-click to cast",
+  "hud.mini_chaos.eclipse.inhale": "THE DRAGON DRAWS IN THE VOID",
+  "hud.mini_chaos.eclipse.first": "FIRST PRESSURE FRONT",
+  "hud.mini_chaos.eclipse.second": "THE ABYSSAL ROAR",
+  "hud.mini_chaos.eclipse.final": "REALITY RUPTURE",
+  "subtitles.mini_chaos.eclipse_howl_inhale": "The cosmic dragon inhales the void",
+  "subtitles.mini_chaos.eclipse_howl_first": "Eclipse Howl — first pressure wave",
+  "subtitles.mini_chaos.eclipse_howl_second": "Eclipse Howl — second pressure wave",
+  "subtitles.mini_chaos.eclipse_howl_final": "Eclipse Howl — final reality rupture",
+  "subtitles.mini_chaos.eclipse_howl_pressure_peak": "Eclipse Howl — pressure peak",
+  "message.mini_chaos.meteor_aim_required": "Aim at a solid block or a living target to call Meteor Rain.",
+  "message.mini_chaos.meteor_target_unloaded": "That target area is not loaded. Aim a little closer.",
+  "subtitles.mini_chaos.meteor_lock": "Meteor target locked"
 }

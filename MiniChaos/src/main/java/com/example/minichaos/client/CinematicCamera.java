@@ -94,6 +94,26 @@ public final class CinematicCamera {
                 desired = origin.add(forward.scale(12.0)).add(right.scale(14.0)).add(0.0, 9.0, 0.0);
                 target = origin.subtract(forward.scale(6.0)).add(0.0, 3.4, 0.0);
             }
+            case 6 -> {
+                // Low three-quarter establishing angle: show the dragon inhaling behind the caster.
+                desired = origin.add(forward.scale(8.5)).add(right.scale(10.5)).add(0.0, 6.2, 0.0);
+                target = origin.subtract(forward.scale(5.6)).add(0.0, 3.7, 0.0);
+            }
+            case 7 -> {
+                // Roar close-up, but offset enough to keep both horns and the open jaw in frame.
+                desired = origin.add(forward.scale(5.5)).add(right.scale(9.5)).add(0.0, 5.2, 0.0);
+                target = origin.subtract(forward.scale(5.1)).add(0.0, 4.0, 0.0);
+            }
+            case 8 -> {
+                // Side-following shot reveals the second, wider pressure front moving downrange.
+                desired = origin.add(forward.scale(17.0)).add(right.scale(16.0)).add(0.0, 8.8, 0.0);
+                target = origin.add(forward.scale(17.0)).add(0.0, 1.4, 0.0);
+            }
+            case 9 -> {
+                // Final wide shot frames the full shock front and the cracked reality curtain.
+                desired = origin.add(forward.scale(26.0)).add(right.scale(20.0)).add(0.0, 16.0, 0.0);
+                target = origin.add(forward.scale(27.0)).add(0.0, 2.4, 0.0);
+            }
             default -> {
                 desired = origin.subtract(forward.scale(8.0)).add(0.0, 3.0, 0.0);
                 target = origin;
@@ -131,6 +151,10 @@ public final class CinematicCamera {
             case 2 -> 0.12F;
             case 3 -> 0.58F;
             case 4 -> Math.max(0.0F, 1.65F * (1.0F - t / 62.0F));
+            case 6 -> 0.10F + 0.06F * (float) Math.sin(t * 0.16F);
+            case 7 -> 0.52F * (float) Math.min(1.0F, t / 8.0F);
+            case 8 -> 0.92F * (float) Math.min(1.0F, t / 10.0F);
+            case 9 -> Math.max(0.0F, 1.55F * (1.0F - t / 76.0F));
             default -> 0.0F;
         };
         float time = fx.elapsedTicks + t;
@@ -178,6 +202,10 @@ public final class CinematicCamera {
             case 3 -> lerp(0.92F, 1.16F, smooth(t / 44.0F));
             case 4 -> lerp(1.28F, 1.04F, smooth(t / 62.0F));
             case 5 -> lerp(1.08F, 1.0F, smooth(t / 70.0F));
+            case 6 -> lerp(1.04F, 0.92F, smooth(t / 52.0F));
+            case 7 -> lerp(0.94F, 1.04F, smooth(t / 30.0F));
+            case 8 -> lerp(1.00F, 1.13F, smooth(t / 34.0F));
+            case 9 -> lerp(1.22F, 1.02F, smooth(t / 76.0F));
             default -> 1.0F;
         };
     }

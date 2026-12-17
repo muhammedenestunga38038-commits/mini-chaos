@@ -2,7 +2,7 @@ package com.example.minichaos.client;
 
 /** Client display mirror; authoritative selection and cooldowns live on the server. */
 public final class ClientAbilityState {
-    public static final int ABILITY_COUNT = 2;
+    public static final int ABILITY_COUNT = 3;
     private static int selectedId = -1;
     private static final int[] cooldowns = new int[ABILITY_COUNT];
 

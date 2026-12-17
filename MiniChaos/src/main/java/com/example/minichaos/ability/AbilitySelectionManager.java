@@ -5,6 +5,7 @@ import com.example.minichaos.network.AbilityMenuStatePacket;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.ultimate.MeteorRainManager;
+import com.example.minichaos.ultimate.EclipseHowlManager;
 import com.example.minichaos.ultimate.UltimateManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -19,14 +20,15 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Server-authoritative selector and cooldowns. Only Meteor Rain and Celestial Judgment are active. */
+/** Server-authoritative selector and cooldowns for Meteor Rain, Celestial Judgment and Eclipse Howl. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AbilitySelectionManager {
     public static final int METEOR_RAIN = 0;
     public static final int CELESTIAL_JUDGMENT = 1;
-    public static final int ABILITY_COUNT = 2;
+    public static final int ECLIPSE_HOWL = 2;
+    public static final int ABILITY_COUNT = 3;
 
-    private static final int[] COOLDOWN_TICKS = {600, 900};
+    private static final int[] COOLDOWN_TICKS = {600, 900, 1200};
     private static final Map<UUID, Integer> SELECTED = new ConcurrentHashMap<>();
     private static final Map<UUID, long[]> COOLDOWNS = new ConcurrentHashMap<>();
 
@@ -92,6 +94,7 @@ public final class AbilitySelectionManager {
         boolean activated = switch (selected) {
             case METEOR_RAIN -> MeteorRainManager.start(player);
             case CELESTIAL_JUDGMENT -> UltimateManager.begin(player);
+            case ECLIPSE_HOWL -> EclipseHowlManager.begin(player);
             default -> false;
         };
         if (activated) readyAt[selected] = now + COOLDOWN_TICKS[selected];
@@ -105,7 +108,13 @@ public final class AbilitySelectionManager {
     }
 
     private static String nameMessageKey(int id) {
-        return "message.mini_chaos.ability.selected." + (id == METEOR_RAIN ? "meteor" : "celestial");
+        String ability = switch (id) {
+            case METEOR_RAIN -> "meteor";
+            case CELESTIAL_JUDGMENT -> "celestial";
+            case ECLIPSE_HOWL -> "howl";
+            default -> "meteor";
+        };
+        return "message.mini_chaos.ability.selected." + ability;
     }
 
     private static void sendState(ServerPlayer player) {

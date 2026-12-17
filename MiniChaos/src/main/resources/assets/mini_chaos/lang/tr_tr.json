@@ -62,5 +62,20 @@
   "subtitles.mini_chaos.celestial_shockwave": "Şok dalgası",
   "subtitles.mini_chaos.celestial_dragon_depart": "Ejderha boyuta dönüyor",
   "subtitles.mini_chaos.celestial_gate_close": "Boyut kapısı kapanıyor",
-  "block.mini_chaos.chaos_scorched_stone": "Kaosla Kavrulmuş Taş"
+  "block.mini_chaos.chaos_scorched_stone": "Kaosla Kavrulmuş Taş",
+  "screen.mini_chaos.abilities.howl.name": "ECLIPSE HOWL",
+  "screen.mini_chaos.abilities.howl.desc": "Üç yıkıcı ses ve basınç dalgası",
+  "message.mini_chaos.ability.selected.howl": "✦ ECLIPSE HOWL seçildi — kullanmak için sol tıkla",
+  "hud.mini_chaos.eclipse.inhale": "EJDERHA BOŞLUĞU İÇİNE ÇEKİYOR",
+  "hud.mini_chaos.eclipse.first": "İLK BASINÇ DALGASI",
+  "hud.mini_chaos.eclipse.second": "UÇURUM KÜKREMESİ",
+  "hud.mini_chaos.eclipse.final": "GERÇEKLİK YARILIYOR",
+  "subtitles.mini_chaos.eclipse_howl_inhale": "Kozmik ejderha boşluğu içine çekiyor",
+  "subtitles.mini_chaos.eclipse_howl_first": "Eclipse Howl — ilk basınç dalgası",
+  "subtitles.mini_chaos.eclipse_howl_second": "Eclipse Howl — ikinci basınç dalgası",
+  "subtitles.mini_chaos.eclipse_howl_final": "Eclipse Howl — son gerçeklik yarılması",
+  "subtitles.mini_chaos.eclipse_howl_pressure_peak": "Eclipse Howl — basınç zirvesi",
+  "message.mini_chaos.meteor_aim_required": "Meteor Yağmuru için bir bloğa veya canlı hedefe nişan al.",
+  "message.mini_chaos.meteor_target_unloaded": "Hedef alanı henüz yüklenmemiş. Biraz daha yakına nişan al.",
+  "subtitles.mini_chaos.meteor_lock": "Meteor hedefi kilitlendi"
 }

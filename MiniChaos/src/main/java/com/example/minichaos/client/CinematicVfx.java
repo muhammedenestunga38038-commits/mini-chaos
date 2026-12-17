@@ -9,16 +9,19 @@ public final class CinematicVfx {
         public final int entityId;
         public final int stage;
         public final double x, y, z;
+        public final double groundY;
         public final float yaw;
         public final int elapsedTicks;
         public final long stageStartedNanos = System.nanoTime();
 
-        Effect(int entityId, int stage, double x, double y, double z, float yaw, int elapsedTicks) {
+        Effect(int entityId, int stage, double x, double y, double z,
+               double groundY, float yaw, int elapsedTicks) {
             this.entityId = entityId;
             this.stage = stage;
             this.x = x;
             this.y = y;
             this.z = z;
+            this.groundY = groundY;
             this.yaw = yaw;
             this.elapsedTicks = elapsedTicks;
         }
@@ -34,18 +37,19 @@ public final class CinematicVfx {
 
     private static final Map<Integer, Effect> EFFECTS = new ConcurrentHashMap<>();
 
-    public static void start(int entityId, int stage, double x, double y, double z, float yaw, int elapsedTicks) {
+    public static void start(int entityId, int stage, double x, double y, double z,
+                             double groundY, float yaw, int elapsedTicks) {
         if (stage < 0) {
             EFFECTS.remove(entityId);
             return;
         }
         // Reject malformed visual packets before they can introduce NaN transforms or
         // invalid stage indices into the render loop. Damage remains server-authoritative.
-        if (stage > 5 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
-                || !Float.isFinite(yaw) || elapsedTicks < 0) {
+        if (stage > 9 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Double.isFinite(groundY) || !Float.isFinite(yaw) || elapsedTicks < 0) {
             return;
         }
-        EFFECTS.put(entityId, new Effect(entityId, stage, x, y, z, yaw, elapsedTicks));
+        EFFECTS.put(entityId, new Effect(entityId, stage, x, y, z, groundY, yaw, elapsedTicks));
     }
 
     public static Map<Integer, Effect> effects() {
