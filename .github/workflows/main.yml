@@ -28,26 +28,20 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Find and build Mini Chaos
-        shell: bash
+      - name: Check Mini Chaos project
+        working-directory: ./MiniChaos
         run: |
-          SETTINGS_FILE=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+          test -f settings.gradle
+          test -f build.gradle
+          echo "Mini Chaos project files found."
 
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: settings.gradle bulunamadi!"
-            find . -maxdepth 4 -type f | head -100
-            exit 1
-          fi
+      - name: Build Mini Chaos
+        working-directory: ./MiniChaos
+        run: gradle build --no-daemon
 
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "Mini Chaos project: $PROJECT_DIR"
-
-          cd "$PROJECT_DIR"
-          gradle build --no-daemon
-
-      - name: Upload Mod JAR
+      - name: Upload Mini Chaos JAR
         uses: actions/upload-artifact@v4
         with:
           name: Mini-Chaos
-          path: '**/build/libs/*.jar'
+          path: MiniChaos/build/libs/*.jar
           if-no-files-found: error
