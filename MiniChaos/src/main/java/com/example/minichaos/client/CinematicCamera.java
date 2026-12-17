@@ -22,6 +22,7 @@ public final class CinematicCamera {
     private static Vec3 smoothedPosition;
     private static Vec3 smoothedTarget;
     private static boolean captured;
+    private static float smoothedFovMultiplier = 1.0F;
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -54,33 +55,43 @@ public final class CinematicCamera {
         Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
         float t = fx.stageAgeTicks();
+        float targetFov = targetFovMultiplier(fx.stage, t);
+        smoothedFovMultiplier = lerp(smoothedFovMultiplier, targetFov, 0.22F);
 
         Vec3 desired;
         Vec3 target;
         switch (fx.stage) {
             case 0 -> {
-                desired = origin.subtract(forward.scale(10.0)).add(right.scale(3.0)).add(0.0, 3.4, 0.0);
-                target = origin.subtract(forward.scale(3.0)).add(0.0, 1.7, 0.0);
+                // Establishing shot from in front of the player; the gate stays behind them.
+                desired = origin.add(forward.scale(9.0)).add(right.scale(7.0)).add(0.0, 4.4, 0.0);
+                target = origin.add(0.0, 1.35, 0.0);
             }
             case 1 -> {
-                desired = origin.subtract(forward.scale(6.8)).add(right.scale(5.3)).add(0.0, 0.8, 0.0);
-                target = origin.subtract(forward.scale(1.0)).add(0.0, 2.6, 0.0);
+                // Wide hero shot: player foreground, complete dragon silhouette in the background.
+                desired = origin.add(forward.scale(10.0)).add(right.scale(13.5)).add(0.0, 8.2, 0.0);
+                target = origin.subtract(forward.scale(6.2)).add(0.0, 3.35, 0.0);
             }
             case 2 -> {
-                desired = origin.add(forward.scale(1.4)).add(right.scale(3.2)).add(0.0, 2.8, 0.0);
-                target = origin.subtract(forward.scale(1.0)).add(0.0, 2.7, 0.0);
+                // Orbit around the dragon's head without pushing the wings/body out of every frame.
+                Vec3 dragonHead = origin.subtract(forward.scale(3.85)).add(0.0, 3.0, 0.0);
+                double orbit = Math.sin(t * 0.035) * 1.15;
+                desired = dragonHead.add(forward.scale(7.4)).add(right.scale(6.6 + orbit)).add(0.0, 2.25, 0.0);
+                target = dragonHead.add(0.0, 0.2, 0.0);
             }
             case 3 -> {
-                desired = origin.add(forward.scale(7.0)).add(right.scale(8.0)).add(0.0, 5.4, 0.0);
-                target = origin.add(forward.scale(18.0)).add(0.0, 1.6, 0.0);
+                // Side tracking view follows the beam, not the dragon's shoulder.
+                desired = origin.add(forward.scale(7.5)).add(right.scale(13.0)).add(0.0, 8.0, 0.0);
+                target = origin.add(forward.scale(13.5)).add(0.0, 2.25, 0.0);
             }
             case 4 -> {
-                desired = origin.subtract(forward.scale(10.5)).add(right.scale(12.0)).add(0.0, 9.0, 0.0);
-                target = origin.add(forward.scale(29.0)).add(0.0, 1.4, 0.0);
+                // A pulled-back impact shot keeps the impact and the expanding shockwave in frame.
+                desired = origin.add(forward.scale(16.0)).add(right.scale(18.0)).add(0.0, 13.5, 0.0);
+                target = origin.add(forward.scale(25.0)).add(0.0, 2.0, 0.0);
             }
             case 5 -> {
-                desired = origin.subtract(forward.scale(8.0)).add(right.scale(3.0)).add(0.0, 4.2, 0.0);
-                target = origin.add(0.0, 1.2, 0.0);
+                // Final wide shot returns to the player/dragon composition before the gate closes.
+                desired = origin.add(forward.scale(10.0)).add(right.scale(12.0)).add(0.0, 8.0, 0.0);
+                target = origin.subtract(forward.scale(5.7)).add(0.0, 3.2, 0.0);
             }
             default -> {
                 desired = origin.subtract(forward.scale(8.0)).add(0.0, 3.0, 0.0);
@@ -89,9 +100,11 @@ public final class CinematicCamera {
         }
 
         // Smooth camera rail between authored shot positions; no hard camera teleport on cuts.
-        float follow = fx.stage == 2 ? 0.105F : 0.16F;
+        // Faster, frame-rate-stable easing prevents the camera from trailing far behind
+        // when a new cinematic shot starts, while retaining a smooth camera rail.
+        float follow = fx.stage == 2 ? 0.25F : (fx.stage == 1 || fx.stage == 4 ? 0.29F : 0.26F);
         smoothedPosition = smoothedPosition.lerp(desired, follow);
-        smoothedTarget = smoothedTarget.lerp(target, Math.min(0.24F, follow * 1.45F));
+        smoothedTarget = smoothedTarget.lerp(target, Math.min(0.34F, follow * 1.18F));
         Vec3 look = smoothedTarget.subtract(smoothedPosition);
         double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
         float cameraYaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
@@ -130,17 +143,7 @@ public final class CinematicCamera {
         CinematicVfx.Effect fx = CinematicVfx.effects().get(mc.player.getId());
         if (fx == null) return;
 
-        float t = fx.stageAgeTicks();
-        double multiplier = switch (fx.stage) {
-            case 0 -> lerp(1.0F, 0.88F, smooth(t / 100.0F));
-            case 1 -> lerp(0.82F, 0.96F, smooth(t / 60.0F));
-            case 2 -> 0.77 + 0.035 * Math.sin(t * 0.06F);
-            case 3 -> lerp(0.76F, 1.08F, smooth(t / 38.0F));
-            case 4 -> lerp(1.16F, 0.92F, smooth(t / 34.0F));
-            case 5 -> lerp(0.90F, 1.0F, smooth(t / 70.0F));
-            default -> 1.0;
-        };
-        event.setFOV(event.getFOV() * multiplier);
+        event.setFOV(event.getFOV() * smoothedFovMultiplier);
     }
 
     private static void restore(Minecraft mc) {
@@ -159,6 +162,19 @@ public final class CinematicCamera {
         smoothedPosition = null;
         smoothedTarget = null;
         captured = false;
+        smoothedFovMultiplier = 1.0F;
+    }
+
+    private static float targetFovMultiplier(int stage, float t) {
+        return switch (stage) {
+            case 0 -> lerp(1.0F, 0.92F, smooth(t / 100.0F));
+            case 1 -> lerp(1.02F, 1.10F, smooth(t / 60.0F));
+            case 2 -> 0.91F + 0.015F * (float) Math.sin(t * 0.06F);
+            case 3 -> lerp(0.92F, 1.12F, smooth(t / 38.0F));
+            case 4 -> lerp(1.12F, 0.96F, smooth(t / 34.0F));
+            case 5 -> lerp(1.08F, 1.0F, smooth(t / 70.0F));
+            default -> 1.0F;
+        };
     }
 
     private static float smooth(float v) {

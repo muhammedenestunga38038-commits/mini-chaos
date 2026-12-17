@@ -1,6 +1,131 @@
 {
-  "parent": "minecraft:item/generated",
+  "loader": "forge:obj",
+  "model": "mini_chaos:models/item/chaos_orb.obj",
+  "flip_v": true,
   "textures": {
-    "layer0": "mini_chaos:item/chaos_orb"
+    "orb": "mini_chaos:item/chaos_orb_surface",
+    "side": "mini_chaos:item/chaos_orb_side",
+    "particle": "mini_chaos:item/chaos_orb"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        75,
+        -8
+      ],
+      "translation": [
+        0,
+        2.5,
+        -2.2
+      ],
+      "scale": [
+        0.78,
+        0.78,
+        0.78
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        -75,
+        8
+      ],
+      "translation": [
+        0,
+        2.5,
+        -2.2
+      ],
+      "scale": [
+        0.78,
+        0.78,
+        0.78
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -35,
+        10
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        145,
+        -10
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "gui": {
+      "rotation": [
+        25,
+        225,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.92,
+        0.92,
+        0.92
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.78,
+        0.78,
+        0.78
+      ]
+    }
   }
 }

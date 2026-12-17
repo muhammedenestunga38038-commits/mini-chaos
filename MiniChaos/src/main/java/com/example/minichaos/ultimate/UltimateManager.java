@@ -20,6 +20,8 @@ import net.minecraftforge.network.PacketDistributor;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Server-authoritative timeline and wide-area damage for Celestial Judgment. */
@@ -37,9 +39,11 @@ public final class UltimateManager {
     private static final int COOLDOWN = 900;
 
     private static final double BEAM_LENGTH = 30.0;
-    private static final double BEAM_HALF_WIDTH = 5.0;
-    private static final double BEAM_HALF_HEIGHT = 6.0;
-    private static final float BEAM_DAMAGE = 12.0F;
+    private static final double BEAM_HALF_WIDTH = 6.8;
+    private static final double BEAM_HALF_HEIGHT = 7.2;
+    private static final float BEAM_DAMAGE = 30.0F;
+    private static final double IMPACT_RADIUS = 14.5;
+    private static final float IMPACT_MAX_DAMAGE = 45.0F;
 
     private static final class State {
         int stage;
@@ -50,7 +54,7 @@ public final class UltimateManager {
         final float lockedPitch;
         final Vec3 forward;
         final ResourceKey<Level> dimension;
-        boolean beamApplied;
+        final Set<UUID> damagedTargets = new HashSet<>();
 
         State(ServerPlayer player) {
             this.lockedPosition = player.position();
@@ -124,23 +128,23 @@ public final class UltimateManager {
             }
             case 3 -> {
                 if (state.ticks == 1) {
-                    play(level, state.lockedPosition.add(state.forward.scale(5.0)), ModSounds.JUDGMENT_FIRE.get(), 2.2F, 0.76F);
+                    play(level, beamStart(state), ModSounds.JUDGMENT_FIRE.get(), 2.2F, 0.76F);
                     applyBeam(level, player, state);
-                    state.beamApplied = true;
                 }
                 if (state.ticks >= BEAM) transition(player, state, 4);
             }
             case 4 -> {
                 if (state.ticks == 1) {
-                    Vec3 impact = state.lockedPosition.add(state.forward.scale(BEAM_LENGTH));
+                    Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
                     play(level, impact, ModSounds.JUDGMENT_IMPACT.get(), 2.0F, 0.82F);
                 }
                 if (state.ticks == 7) {
-                    Vec3 impact = state.lockedPosition.add(state.forward.scale(BEAM_LENGTH));
-                    play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.25F, 0.68F);
+                    Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
+                    play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.5F, 0.68F);
+                    applyImpact(level, player, state);
                 }
                 if (state.ticks == 15) {
-                    Vec3 impact = state.lockedPosition.add(state.forward.scale(BEAM_LENGTH));
+                    Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
                     play(level, impact, ModSounds.SHOCKWAVE.get(), 1.8F, 0.88F);
                 }
                 if (state.ticks >= IMPACT) transition(player, state, 5);
@@ -158,9 +162,16 @@ public final class UltimateManager {
         }
     }
 
+    private static Vec3 beamStart(State state) {
+        // The imported dragon stands behind the player; its muzzle is roughly 5.2 blocks
+        // forward from the dragon root and 3.3 blocks above the player's feet.
+        return state.lockedPosition.subtract(state.forward.scale(5.2)).add(0.0, 3.33, 0.0);
+    }
+
     private static void applyBeam(ServerLevel level, ServerPlayer owner, State state) {
-        Vec3 start = state.lockedPosition.add(0.0, 1.8, 0.0).subtract(state.forward.scale(0.65));
-        AABB broadPhase = new AABB(state.lockedPosition, state.lockedPosition).inflate(BEAM_LENGTH + 4.0, 10.0, BEAM_LENGTH + 4.0);
+        Vec3 start = beamStart(state);
+        AABB broadPhase = new AABB(start, start).inflate(BEAM_LENGTH + 3.0,
+                BEAM_HALF_HEIGHT + 2.0, BEAM_LENGTH + 3.0);
 
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, broadPhase,
                 e -> e.isAlive() && e != owner && !e.isAlliedTo(owner))) {
@@ -170,13 +181,38 @@ public final class UltimateManager {
             if (along < 0.0 || along > BEAM_LENGTH) continue;
 
             Vec3 lateralVector = offset.subtract(state.forward.scale(along));
-            double lateral = lateralVector.length();
-            if (lateral > BEAM_HALF_WIDTH) continue;
-            if (Math.abs(offset.y) > BEAM_HALF_HEIGHT) continue;
+            if (lateralVector.length() > BEAM_HALF_WIDTH || Math.abs(offset.y) > BEAM_HALF_HEIGHT) continue;
+            if (!state.damagedTargets.add(target.getUUID())) continue;
 
             target.hurt(level.damageSources().indirectMagic(owner, owner), BEAM_DAMAGE);
-            Vec3 push = state.forward.scale(1.05).add(0.0, 0.48, 0.0);
+            Vec3 push = state.forward.scale(1.8).add(0.0, 0.82, 0.0);
             target.setDeltaMovement(target.getDeltaMovement().add(push));
+            target.hurtMarked = true;
+        }
+    }
+
+    /** Large final detonation. Damage is authoritative and applied once at the impact phase. */
+    private static void applyImpact(ServerLevel level, ServerPlayer owner, State state) {
+        Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
+        AABB area = new AABB(impact, impact).inflate(IMPACT_RADIUS, IMPACT_RADIUS * 0.78, IMPACT_RADIUS);
+
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
+                e -> e.isAlive() && e != owner && !e.isAlliedTo(owner))) {
+            Vec3 center = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+            double distance = center.distanceTo(impact);
+            if (distance > IMPACT_RADIUS || !state.damagedTargets.add(target.getUUID())) continue;
+
+            float falloff = (float) (1.0 - 0.40 * (distance / IMPACT_RADIUS));
+            float damage = IMPACT_MAX_DAMAGE * Math.max(0.60F, falloff);
+            target.hurt(level.damageSources().indirectMagic(owner, owner), damage);
+
+            Vec3 away = target.position().subtract(impact);
+            away = new Vec3(away.x, 0.0, away.z);
+            if (away.lengthSqr() < 0.0001) away = state.forward;
+            else away = away.normalize();
+            double force = 2.2 + (1.0 - distance / IMPACT_RADIUS) * 1.5;
+            target.setDeltaMovement(target.getDeltaMovement().add(away.scale(force)
+                    .add(0.0, 0.85 + (1.0 - distance / IMPACT_RADIUS) * 0.85, 0.0)));
             target.hurtMarked = true;
         }
     }

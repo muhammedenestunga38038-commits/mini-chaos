@@ -23,6 +23,12 @@ public final class ClientSetup {
         event.register(ULTIMATE_KEY.get());
     }
 
+    @SubscribeEvent
+    public static void preloadDragonMesh(FMLClientSetupEvent event) {
+        // Decode the compressed mesh during client setup, not during the first cinematic frame.
+        event.enqueueWork(DragonMesh::preload);
+    }
+
     @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT)
     public static final class ClientEvents {
         @SubscribeEvent

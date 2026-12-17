@@ -53,7 +53,7 @@ public final class CinematicRenderer {
 
             double yaw = Math.toRadians(fx.yaw);
             Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
-            Vec3 dragonRoot = origin.subtract(forward.scale(4.2)).add(0.0, 1.6, 0.0);
+            Vec3 dragonRoot = origin.subtract(forward.scale(8.5)).add(0.0, 2.55, 0.0);
 
             pose.pushPose();
             pose.translate(dragonRoot.x - cameraPos.x, dragonRoot.y - cameraPos.y, dragonRoot.z - cameraPos.z);
@@ -68,7 +68,9 @@ public final class CinematicRenderer {
                 float emergence = fx.stage == 1 ? smooth(t / 30.0F) : 1.0F;
                 pose.pushPose();
                 pose.translate(0.0, -1.1 * (1.0F - emergence), -0.35 * (1.0F - emergence));
-                drawDragon(buffer, pose, fx.stage, t, emergence);
+                if (!DragonMesh.draw(buffer, pose, fx.stage, t)) {
+                    drawDragon(buffer, pose, fx.stage, t, emergence);
+                }
                 pose.popPose();
             }
 
@@ -102,6 +104,30 @@ public final class CinematicRenderer {
         ellipsoid(b, m, 0, -0.02, 0.82, 0.65, 0.58, 0.70, 0.23F, 0.12F, 0.56F, 1.0F);
         ellipsoid(b, m, 0, -0.02, -0.78, 0.63, 0.53, 0.73, 0.10F, 0.05F, 0.28F, 1.0F);
 
+        // Layered ventral armor: overlapping scutes make the torso read as a plated creature.
+        for (int i = 0; i < 8; i++) {
+            double z = -0.94 + i * 0.31;
+            double width = 0.48 - Math.max(0.0, Math.abs(z) - 0.65) * 0.09;
+            ellipsoid(b, m, 0.0, -0.585 + 0.035 * Math.cos(i * 0.8), z,
+                    width, 0.115, 0.235, 0.19F, 0.105F, 0.43F, 0.98F);
+            tube(b, m, new Vec3(-width * 0.78, -0.56, z - 0.13),
+                    new Vec3(width * 0.78, -0.56, z - 0.13), 0.018,
+                    0.48F, 0.23F, 0.82F, 0.78F);
+        }
+        // Shoulder and hip plates create a stronger, more readable silhouette at a distance.
+        for (int side : new int[]{-1, 1}) {
+            ellipsoid(b, m, side * 0.72, 0.18, 0.76, 0.40, 0.48, 0.67,
+                    0.075F, 0.035F, 0.24F, 1.0F);
+            ellipsoid(b, m, side * 0.66, 0.13, -0.82, 0.36, 0.40, 0.54,
+                    0.09F, 0.045F, 0.30F, 1.0F);
+            for (int plate = 0; plate < 3; plate++) {
+                double z = 0.35 - plate * 0.43;
+                cone(b, m, new Vec3(side * 0.91, 0.42, z),
+                        new Vec3(side * 1.20, 0.58, z - 0.17), 0.16, 0.015,
+                        0.20F, 0.095F, 0.48F, 0.96F);
+            }
+        }
+
         // Neck is built from separate articulated segments, not a single blob.
         for (int i = 0; i < 5; i++) {
             float f = i / 4.0F;
@@ -120,6 +146,23 @@ public final class CinematicRenderer {
         ellipsoid(b, m, 0.0, -0.02 - jawOpen * 0.46F + neckLift, 2.65, 0.43, 0.15, 0.60,
                 0.055F, 0.025F, 0.17F, 1.0F);
         ellipsoid(b, m, 0.0, 0.29 + neckLift, 3.14, 0.37, 0.22, 0.42, 0.075F, 0.04F, 0.23F, 1.0F);
+        // Jaw hinge, cheek shields and muzzle ridges add a more defined skull profile.
+        for (int side : new int[]{-1, 1}) {
+            ellipsoid(b, m, side * 0.43, 0.13 + neckLift, 2.34, 0.25, 0.29, 0.38,
+                    0.20F, 0.085F, 0.48F, 1.0F);
+            ellipsoid(b, m, side * 0.28, 0.20 + neckLift, 3.02, 0.13, 0.085, 0.25,
+                    0.43F, 0.20F, 0.78F, 0.92F);
+            ellipsoid(b, m, side * 0.31, 0.08 + neckLift, 3.08, 0.055, 0.045, 0.07,
+                    0.015F, 0.008F, 0.045F, 1.0F);
+            // Multiple teeth along the lower jaw, not just the two large fangs.
+            for (int tooth = 0; tooth < 3; tooth++) {
+                double x = side * (0.13 + tooth * 0.105);
+                double z = 2.82 + tooth * 0.15;
+                cone(b, m, new Vec3(x, -0.035 - jawOpen * 0.45, z),
+                        new Vec3(x, -0.19 - jawOpen, z + 0.055), 0.045, 0.005,
+                        0.78F, 0.72F, 1.0F, 1.0F);
+            }
+        }
 
         // Glowing eyes, brow ridges and four swept horns.
         for (int side : new int[]{-1, 1}) {
@@ -130,6 +173,19 @@ public final class CinematicRenderer {
             cone(b, m, new Vec3(side * 0.50, 0.64 + neckLift, 2.05), new Vec3(side * 0.92, 1.13 + neckLift, 1.85), 0.15, 0.0, 0.16F, 0.07F, 0.42F, 1.0F);
             // Upper/lower fangs.
             cone(b, m, new Vec3(side * 0.25, 0.03, 3.03), new Vec3(side * 0.23, -0.15 - jawOpen, 3.13), 0.075, 0.0, 0.82F, 0.73F, 1.0F, 1.0F);
+        }
+
+        // Crown ridges and small rear spines frame the horns and catch the violet glow.
+        for (int side : new int[]{-1, 1}) {
+            tube(b, m, new Vec3(side * 0.18, 0.80 + neckLift, 2.10),
+                    new Vec3(side * 0.50, 0.92 + neckLift, 1.78), 0.075,
+                    0.30F, 0.13F, 0.62F, 1.0F);
+            cone(b, m, new Vec3(side * 0.56, 0.49 + neckLift, 1.91),
+                    new Vec3(side * 0.76, 0.86 + neckLift, 1.47), 0.14, 0.0,
+                    0.13F, 0.055F, 0.36F, 1.0F);
+            tube(b, m, new Vec3(side * 0.16, 0.56 + neckLift, 2.84),
+                    new Vec3(side * 0.33, 0.60 + neckLift, 3.18), 0.025,
+                    0.75F, 0.34F, 1.0F, 0.86F);
         }
 
         // Articulated legs with shoulder, forearm, wrist and curved claws.
@@ -175,6 +231,22 @@ public final class CinematicRenderer {
             }
         }
 
+        // Fine scale bands continue across the tail and flanks for a continuous armored surface.
+        for (int segment = 0; segment < 6; segment++) {
+            double f = (segment + 1) / 7.0;
+            double z = -1.25 - f * 3.15;
+            double radius = 0.34 * (1.0 - f) + 0.07;
+            for (int side : new int[]{-1, 1}) {
+                ellipsoid(b, m, side * radius * 0.68, -0.15 - f * 0.22, z,
+                        radius * 0.38, radius * 0.44, 0.13,
+                        0.19F, 0.075F, 0.42F, 0.96F);
+            }
+            cone(b, m, new Vec3(0.0, 0.08 - f * 0.25, z),
+                    new Vec3(0.0, 0.34 - f * 0.25, z - 0.13),
+                    0.095 * (1.0 - f * 0.65), 0.005,
+                    0.23F, 0.10F, 0.58F, 0.98F);
+        }
+
         // A row of overlapping dorsal crystal plates and glowing spinal veins.
         for (int i = 0; i < 11; i++) {
             double z = -1.24 + i * 0.36;
@@ -188,6 +260,10 @@ public final class CinematicRenderer {
         for (int side : new int[]{-1, 1}) {
             tube(b, m, new Vec3(side * 0.62, 0.20, -0.85), new Vec3(side * 0.42, 0.43, 1.84), 0.025,
                     0.54F, 0.20F, 1.0F, 0.88F);
+            tube(b, m, new Vec3(side * 0.60, 0.22, 0.32), new Vec3(side * 0.95, 0.56, 0.95), 0.021,
+                    0.78F, 0.35F, 1.0F, 0.83F);
+            tube(b, m, new Vec3(side * 0.95, 0.56, 0.95), new Vec3(side * 0.70, 0.60, 1.48), 0.018,
+                    0.66F, 0.23F, 1.0F, 0.82F);
         }
 
         drawWing(b, m, -1, wingFold, stage, t);
@@ -219,43 +295,94 @@ public final class CinematicRenderer {
         tube(b, m, hip, knee, 0.31, 0.12F, 0.06F, 0.31F, 1.0F);
         ellipsoid(b, m, knee.x, knee.y, knee.z, 0.26, 0.28, 0.27, 0.17F, 0.08F, 0.43F, 1.0F);
         tube(b, m, knee, ankle, 0.19, 0.10F, 0.05F, 0.28F, 1.0F);
-        ellipsoid(b, m, side * 0.77, -1.31 + swing, z + 0.53, 0.32, 0.13, 0.43,
+        ellipsoid(b, m, side * 0.77, -1.31 + swing, z + 0.53, 0.36, 0.15, 0.46,
                 0.13F, 0.06F, 0.33F, 1.0F);
-        for (int claw = -1; claw <= 1; claw++) {
-            double x = side * 0.77 + claw * 0.18;
-            cone(b, m, new Vec3(x, -1.34 + swing, z + 0.78), new Vec3(x + claw * 0.035, -1.38 + swing, z + 1.08),
-                    0.09, 0.015, 0.68F, 0.47F, 0.94F, 1.0F);
+        // Four individually articulated toes with dark knuckles and hooked crystal claws.
+        for (int digit = 0; digit < 4; digit++) {
+            double toeOffset = (digit - 1.5) * 0.16;
+            double x = side * 0.77 + toeOffset;
+            ellipsoid(b, m, x, -1.30 + swing, z + 0.72, 0.085, 0.075, 0.19,
+                    0.10F, 0.045F, 0.27F, 1.0F);
+            Vec3 toeBase = new Vec3(x, -1.34 + swing, z + 0.78);
+            Vec3 toeTip = new Vec3(x + toeOffset * 0.10, -1.40 + swing, z + 1.11 - Math.abs(toeOffset) * 0.10);
+            tube(b, m, toeBase, toeTip, 0.055, 0.20F, 0.085F, 0.42F, 1.0F);
+            cone(b, m, toeTip, toeTip.add(0.0, -0.04, 0.20),
+                    0.075, 0.004, 0.72F, 0.56F, 1.0F, 1.0F);
         }
+        // Rear dewclaw gives the fore- and hind-feet a more animal-like silhouette.
+        cone(b, m, new Vec3(side * 0.66, -1.15 + swing, z + 0.24),
+                new Vec3(side * 0.78, -1.08 + swing, z - 0.02), 0.085, 0.005,
+                0.38F, 0.20F, 0.70F, 1.0F);
     }
 
     private static void drawWing(BufferBuilder b, Matrix4f m, int side, float fold, int stage, float t) {
         PoseStack wingPose = new PoseStack();
         wingPose.last().pose().set(m);
-        wingPose.translate(side * 0.62, 0.52, -0.34);
-        wingPose.mulPose(Axis.ZP.rotationDegrees(side * fold));
+        wingPose.translate(side * 0.64, 0.58, -0.38);
+        float flap = (float) Math.sin(t * (stage == 1 ? 0.17F : 0.115F) + (side < 0 ? 0.0F : Math.PI))
+                * (stage == 1 ? 4.8F : stage == 2 ? 3.4F : 2.2F);
+        wingPose.mulPose(Axis.ZP.rotationDegrees(side * (fold + flap)));
         Matrix4f wm = wingPose.last().pose();
 
         double s = side;
         Vec3 root = new Vec3(0.0, 0.0, 0.0);
-        Vec3 inner = new Vec3(s * 1.85, 1.05, -0.25);
-        Vec3 tip = new Vec3(s * 4.15, 1.10, -1.35);
-        Vec3 outer = new Vec3(s * 3.60, -1.38, 1.24);
-        Vec3 rear = new Vec3(s * 1.55, -0.86, 1.18);
+        Vec3 shoulder = new Vec3(s * 0.92, 0.34, -0.10);
+        Vec3 elbow = new Vec3(s * 1.92, 0.96, -0.42);
+        Vec3 wrist = new Vec3(s * 2.88, 1.06, -0.96);
+        Vec3 outerTip = new Vec3(s * 4.55, 1.38, -1.82);
+        Vec3 outerRear = new Vec3(s * 4.02, -1.46, 1.08);
+        Vec3 midRear = new Vec3(s * 2.84, -1.26, 1.52);
+        Vec3 innerRear = new Vec3(s * 1.34, -0.75, 1.33);
+        Vec3 innerWeb = new Vec3(s * 1.25, 0.03, 0.72);
 
-        // Triangulated, double-sided 3D wing membrane.
-        triangleDouble(b, wm, root, inner, rear, 0.14F, 0.055F, 0.34F, 0.76F);
-        triangleDouble(b, wm, inner, tip, outer, 0.18F, 0.07F, 0.47F, 0.82F);
-        triangleDouble(b, wm, inner, outer, rear, 0.10F, 0.035F, 0.26F, 0.78F);
-        triangleDouble(b, wm, root, rear, new Vec3(s * 0.70, -0.38, 0.62), 0.12F, 0.04F, 0.28F, 0.78F);
+        // Sculpted membrane panels with a darker outer edge and translucent violet inner surfaces.
+        triangleDouble(b, wm, root, shoulder, innerWeb, 0.13F, 0.045F, 0.32F, 0.82F);
+        triangleDouble(b, wm, shoulder, elbow, innerWeb, 0.16F, 0.06F, 0.42F, 0.84F);
+        triangleDouble(b, wm, elbow, wrist, innerRear, 0.12F, 0.035F, 0.31F, 0.84F);
+        triangleDouble(b, wm, wrist, outerTip, outerRear, 0.18F, 0.07F, 0.48F, 0.88F);
+        triangleDouble(b, wm, wrist, outerRear, midRear, 0.12F, 0.04F, 0.30F, 0.84F);
+        triangleDouble(b, wm, wrist, midRear, innerRear, 0.15F, 0.055F, 0.38F, 0.86F);
+        triangleDouble(b, wm, elbow, innerRear, innerWeb, 0.10F, 0.03F, 0.25F, 0.80F);
+        triangleDouble(b, wm, root, innerWeb, innerRear, 0.11F, 0.035F, 0.28F, 0.80F);
 
-        // Articulated finger bones and luminous membrane veins.
-        tube(b, wm, root, inner, 0.14, 0.13F, 0.06F, 0.40F, 1.0F);
-        tube(b, wm, inner, tip, 0.105, 0.16F, 0.08F, 0.48F, 1.0F);
-        tube(b, wm, root, rear, 0.10, 0.15F, 0.07F, 0.40F, 1.0F);
-        tube(b, wm, rear, outer, 0.085, 0.16F, 0.07F, 0.42F, 1.0F);
-        tube(b, wm, inner, outer, 0.055, 0.65F, 0.23F, 0.94F, 0.94F);
-        tube(b, wm, root, new Vec3(s * 2.65, -0.18, 0.34), 0.045, 0.62F, 0.19F, 0.88F, 0.92F);
-        tube(b, wm, new Vec3(s * 2.65, -0.18, 0.34), outer, 0.04, 0.62F, 0.19F, 0.88F, 0.92F);
+        // Thick shoulder joint, elbow and wrist provide actual volume beneath the membrane.
+        ellipsoid(b, wm, shoulder.x, shoulder.y, shoulder.z, 0.29, 0.24, 0.31,
+                0.10F, 0.045F, 0.28F, 1.0F);
+        ellipsoid(b, wm, elbow.x, elbow.y, elbow.z, 0.19, 0.18, 0.22,
+                0.14F, 0.06F, 0.38F, 1.0F);
+        ellipsoid(b, wm, wrist.x, wrist.y, wrist.z, 0.16, 0.15, 0.18,
+                0.18F, 0.075F, 0.48F, 1.0F);
+
+        // Main wing bones and four long fingers, segmented at their joints.
+        tube(b, wm, root, shoulder, 0.19, 0.13F, 0.055F, 0.38F, 1.0F);
+        tube(b, wm, shoulder, elbow, 0.145, 0.15F, 0.065F, 0.43F, 1.0F);
+        tube(b, wm, elbow, wrist, 0.115, 0.16F, 0.075F, 0.50F, 1.0F);
+        tube(b, wm, wrist, outerTip, 0.095, 0.18F, 0.08F, 0.54F, 1.0F);
+        tube(b, wm, root, innerRear, 0.105, 0.13F, 0.05F, 0.34F, 1.0F);
+        tube(b, wm, innerRear, midRear, 0.085, 0.15F, 0.065F, 0.40F, 1.0F);
+        tube(b, wm, midRear, outerRear, 0.075, 0.16F, 0.07F, 0.45F, 1.0F);
+        tube(b, wm, wrist, midRear, 0.075, 0.16F, 0.07F, 0.45F, 1.0F);
+        tube(b, wm, elbow, innerRear, 0.065, 0.17F, 0.075F, 0.48F, 1.0F);
+
+        // Raised, glowing membrane veins follow the anatomical finger bones.
+        tube(b, wm, shoulder, new Vec3(s * 1.55, -0.05, 0.48), 0.030,
+                0.62F, 0.22F, 0.98F, 0.92F);
+        tube(b, wm, elbow, new Vec3(s * 2.40, -0.34, 0.88), 0.028,
+                0.66F, 0.24F, 1.0F, 0.94F);
+        tube(b, wm, wrist, new Vec3(s * 3.53, -0.48, 0.72), 0.026,
+                0.62F, 0.20F, 0.98F, 0.90F);
+        tube(b, wm, new Vec3(s * 2.40, -0.34, 0.88), midRear, 0.022,
+                0.55F, 0.18F, 0.92F, 0.86F);
+        tube(b, wm, new Vec3(s * 3.53, -0.48, 0.72), outerRear, 0.022,
+                0.60F, 0.20F, 1.0F, 0.90F);
+
+        // Tiny hooked tips finish the three outer wing fingers.
+        cone(b, wm, outerTip, outerTip.add(s * 0.22, 0.15, -0.18), 0.105, 0.004,
+                0.28F, 0.13F, 0.58F, 1.0F);
+        cone(b, wm, outerRear, outerRear.add(s * 0.20, -0.16, 0.14), 0.085, 0.003,
+                0.24F, 0.10F, 0.50F, 1.0F);
+        cone(b, wm, innerRear, innerRear.add(s * 0.05, -0.18, 0.15), 0.07, 0.002,
+                0.22F, 0.09F, 0.46F, 1.0F);
     }
 
     private static void drawGate(BufferBuilder b, Matrix4f m, float open, float t) {
@@ -285,64 +412,88 @@ public final class CinematicRenderer {
         float charge = smooth(t / 60.0F);
         double radius = 0.3 + charge * 1.2;
         double pulse = 1.0 + 0.055 * Math.sin(t * 0.6);
-        ellipsoid(b, m, 0.0, 0.20, 3.52, radius * 0.52 * pulse, radius * 0.52 * pulse, radius * 0.82,
+        ellipsoid(b, m, 0.0, 0.78, 3.42, radius * 0.52 * pulse, radius * 0.52 * pulse, radius * 0.82,
                 0.75F, 0.31F, 1.0F, 0.24F + charge * 0.32F);
-        ellipsoid(b, m, 0.0, 0.20, 3.56, radius * 0.22, radius * 0.22, radius * 0.34,
+        ellipsoid(b, m, 0.0, 0.78, 3.46, radius * 0.22, radius * 0.22, radius * 0.34,
                 0.96F, 0.82F, 1.0F, 0.92F);
         for (int i = 0; i < 9; i++) {
             double a = i * Math.PI * 2.0 / 9.0 + t * 0.09;
-            Vec3 p1 = new Vec3(Math.cos(a) * radius * 1.20, 0.20 + Math.sin(a) * radius * 0.82, 3.20 + Math.sin(a * 2.0) * 0.13);
-            Vec3 p2 = new Vec3(Math.cos(a + 0.38) * radius * 0.42, 0.20 + Math.sin(a + 0.38) * radius * 0.35, 3.52);
+            Vec3 p1 = new Vec3(Math.cos(a) * radius * 1.20, 0.78 + Math.sin(a) * radius * 0.82, 3.20 + Math.sin(a * 2.0) * 0.13);
+            Vec3 p2 = new Vec3(Math.cos(a + 0.38) * radius * 0.42, 0.78 + Math.sin(a + 0.38) * radius * 0.35, 3.45);
             tube(b, m, p1, p2, 0.025, 0.82F, 0.34F, 1.0F, 0.95F);
         }
     }
 
     private static void drawBeam(BufferBuilder b, Matrix4f m, float t) {
-        float grow = smooth(t / 10.0F);
-        float length = 2.5F + grow * 27.5F;
-        double radius = 0.35 + Math.sin(Math.min(1.0F, t / 38.0F) * Math.PI) * 0.30;
-        Vec3 start = new Vec3(0.0, 0.20, 3.55);
-        Vec3 end = new Vec3(0.0, 0.20, 3.55 + length);
-        tube(b, m, start, end, radius * 1.75, 0.30F, 0.07F, 0.82F, 0.16F);
-        tube(b, m, start, end, radius, 0.72F, 0.32F, 1.0F, 0.48F);
-        tube(b, m, start, end, radius * 0.40, 0.96F, 0.88F, 1.0F, 0.92F);
+        float grow = smooth(t / 8.0F);
+        float length = 3.0F + grow * 27.0F;
+        double pulse = 0.88 + 0.12 * Math.sin(t * 0.72);
+        double radius = (0.82 + Math.sin(Math.min(1.0F, t / 38.0F) * Math.PI) * 0.55) * pulse;
+        Vec3 start = new Vec3(0.0, 0.78, 3.44);
+        Vec3 end = new Vec3(0.0, 0.78, 3.44 + length);
 
-        // Twisting energy filaments give the beam visible depth and motion.
-        for (int strand = 0; strand < 6; strand++) {
+        // Broad violet envelope, dense amethyst shell and near-white central lance.
+        tube(b, m, start, end, radius * 3.55, 0.25F, 0.045F, 0.72F, 0.22F);
+        tube(b, m, start, end, radius * 2.35, 0.55F, 0.16F, 1.0F, 0.40F);
+        tube(b, m, start, end, radius * 1.35, 0.82F, 0.55F, 1.0F, 0.78F);
+        tube(b, m, start, end, radius * 0.38, 1.0F, 0.96F, 1.0F, 0.98F);
+
+        // Eight twisting energy cords travel along the beam at different phases.
+        for (int strand = 0; strand < 8; strand++) {
             Vec3 previous = start;
-            for (int i = 1; i <= 16; i++) {
-                double f = i / 16.0;
-                double angle = f * 9.0 + t * 0.18 + strand * Math.PI / 3.0;
-                double r = radius * (0.75 + 0.15 * Math.sin(t * 0.16 + strand));
-                Vec3 next = new Vec3(Math.cos(angle) * r, 0.20 + Math.sin(angle) * r, 3.55 + length * f);
-                tube(b, m, previous, next, 0.035, 0.76F, 0.38F, 1.0F, 0.85F);
+            for (int i = 1; i <= 20; i++) {
+                double f = i / 20.0;
+                double angle = f * 10.5 + t * 0.20 + strand * Math.PI / 4.0;
+                double r = radius * (0.96 + 0.25 * Math.sin(t * 0.14 + strand));
+                Vec3 next = new Vec3(Math.cos(angle) * r, 0.78 + Math.sin(angle) * r,
+                        3.44 + length * f);
+                tube(b, m, previous, next, 0.045, 0.78F, 0.40F, 1.0F, 0.94F);
                 previous = next;
             }
+        }
+
+        // Expanding transverse rings make the beam read as a high-energy 3D column.
+        for (int ring = 0; ring < 5; ring++) {
+            double z = 5.0 + ring * (length - 2.0) / 4.0;
+            double r = radius * (1.18 + 0.18 * Math.sin(t * 0.18 + ring));
+            ellipseTube(b, m, 0.0, 0.78, z, r, r, 0.055,
+                    0.78F, 0.42F, 1.0F, 0.72F, t * 0.08 + ring);
         }
     }
 
     private static void drawImpact(BufferBuilder b, Matrix4f m, float t) {
-        float p = Math.min(1.0F, t / 19.0F);
-        double radius = 0.45 + p * 3.8;
-        double z = 3.55 + 30.0;
-        ellipsoid(b, m, 0.0, 0.20, z, radius * 0.86, radius * 0.86, radius * 0.62,
-                0.70F, 0.22F, 1.0F, 0.18F);
-        ellipsoid(b, m, 0.0, 0.20, z, radius * 0.36, radius * 0.36, radius * 0.30,
-                0.96F, 0.83F, 1.0F, 0.75F * (1.0F - p * 0.35F));
-        ellipseTube(b, m, 0.0, 0.20, z, radius * 1.25, radius * 1.25, 0.09,
-                0.84F, 0.37F, 1.0F, 0.88F, t * 0.055);
-        ellipseTube(b, m, 0.0, 0.20, z - 0.2, radius * 1.70, radius * 1.70, 0.045,
-                0.47F, 0.12F, 0.96F, 0.72F, -t * 0.04);
+        float p = smooth(Math.min(1.0F, t / 24.0F));
+        float fade = 1.0F - smooth(Math.max(0.0F, (t - 22.0F) / 12.0F));
+        double radius = 0.65 + p * 6.6;
+        double z = 3.44 + 30.0;
+        double y = 0.78;
 
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI / 6.0 + t * 0.012;
-            double r1 = radius * 0.8;
-            double r2 = radius * (1.55 + 0.25 * Math.sin(i * 2.3 + t * 0.07));
-            Vec3 p1 = new Vec3(Math.cos(a) * r1, 0.20 + Math.sin(a) * r1, z);
-            Vec3 p2 = new Vec3(Math.cos(a + 0.10) * r2, 0.20 + Math.sin(a + 0.10) * r2, z + 0.05);
-            Vec3 p3 = new Vec3(Math.cos(a + 0.18) * r2 * 1.12, 0.20 + Math.sin(a + 0.18) * r2 * 1.12, z - 0.08);
-            tube(b, m, p1, p2, 0.055, 0.70F, 0.32F, 1.0F, 0.85F);
-            tube(b, m, p2, p3, 0.025, 0.88F, 0.65F, 1.0F, 0.72F);
+        // Dense white-violet detonation core and a wide translucent shock shell.
+        ellipsoid(b, m, 0.0, y, z, radius * 0.92, radius * 0.92, radius * 0.78,
+                0.62F, 0.13F, 1.0F, 0.22F * fade);
+        ellipsoid(b, m, 0.0, y, z, radius * 0.54, radius * 0.54, radius * 0.48,
+                0.88F, 0.48F, 1.0F, 0.34F * fade);
+        ellipsoid(b, m, 0.0, y, z, radius * 0.22, radius * 0.22, radius * 0.24,
+                1.0F, 0.94F, 1.0F, 0.88F * fade);
+
+        // Several expanding circular shock fronts, staggered to create depth.
+        ellipseTube(b, m, 0.0, y, z, radius * 1.18, radius * 1.18, 0.13,
+                0.90F, 0.48F, 1.0F, 0.92F * fade, t * 0.055);
+        ellipseTube(b, m, 0.0, y, z - 0.28, radius * 1.62, radius * 1.62, 0.085,
+                0.58F, 0.18F, 1.0F, 0.78F * fade, -t * 0.043);
+        ellipseTube(b, m, 0.0, y, z + 0.24, radius * 1.94, radius * 1.94, 0.055,
+                0.80F, 0.62F, 1.0F, 0.58F * fade, t * 0.032);
+
+        // Jagged reality fractures radiate outward like broken purple glass.
+        for (int i = 0; i < 20; i++) {
+            double a = i * Math.PI * 2.0 / 20.0 + t * 0.009;
+            double r1 = radius * (0.58 + 0.10 * Math.sin(i * 1.7));
+            double r2 = radius * (1.45 + 0.24 * Math.sin(i * 2.31 + t * 0.06));
+            Vec3 p1 = new Vec3(Math.cos(a) * r1, y + Math.sin(a) * r1, z);
+            Vec3 p2 = new Vec3(Math.cos(a + 0.07) * r2, y + Math.sin(a + 0.07) * r2, z + 0.12);
+            Vec3 p3 = new Vec3(Math.cos(a + 0.13) * r2 * 1.11, y + Math.sin(a + 0.13) * r2 * 1.11, z - 0.10);
+            tube(b, m, p1, p2, 0.075, 0.72F, 0.30F, 1.0F, 0.92F * fade);
+            tube(b, m, p2, p3, 0.032, 0.94F, 0.76F, 1.0F, 0.82F * fade);
         }
     }
 
@@ -369,8 +520,8 @@ public final class CinematicRenderer {
     private static void ellipsoid(BufferBuilder b, Matrix4f m, double cx, double cy, double cz,
                                   double rx, double ry, double rz,
                                   float cr, float cg, float cb, float alpha) {
-        int latitudes = 10;
-        int longitudes = 18;
+        int latitudes = 12;
+        int longitudes = 20;
         for (int lat = 0; lat < latitudes; lat++) {
             double p1 = -Math.PI / 2.0 + Math.PI * lat / latitudes;
             double p2 = -Math.PI / 2.0 + Math.PI * (lat + 1) / latitudes;
