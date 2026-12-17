@@ -46,7 +46,7 @@ public final class CinematicHud {
             case 1 -> 60;
             case 2 -> 60;
             case 3 -> 44;
-            case 4 -> 46;
+            case 4 -> 62;
             case 5 -> 70;
             default -> 1;
         };

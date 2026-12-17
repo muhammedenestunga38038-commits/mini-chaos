@@ -36,16 +36,36 @@ public final class UltimateManager {
     private static final int ARRIVAL = 60;
     private static final int COSMIC_CHARGE = 60;
     private static final int BEAM = 44;
-    private static final int IMPACT = 46;
+    // The impact scene contains three distinct detonations and a final damage release.
+    private static final int IMPACT = 62;
     private static final int FINALE = 70;
     private static final int COOLDOWN = 900;
 
     private static final double BEAM_LENGTH = 36.0;
     private static final double BEAM_HALF_WIDTH = 7.8;
     private static final double BEAM_HALF_HEIGHT = 7.8;
-    private static final float BEAM_DAMAGE = 42.0F;
-    private static final double IMPACT_RADIUS = 17.0;
-    private static final float IMPACT_MAX_DAMAGE = 68.0F;
+    // Damage is accumulated through the four authored beats, then committed once per target.
+    // A target that intersects every beat receives exactly 150 + 100 + 150 + 100 = 500 HP.
+    private static final float BEAM_DAMAGE = 150.0F;
+    private static final double FIRST_IMPACT_RADIUS = 8.5;
+    private static final float FIRST_IMPACT_DAMAGE = 100.0F;
+    private static final double MAJOR_BLAST_RADIUS = 14.5;
+    private static final float MAJOR_BLAST_DAMAGE = 150.0F;
+    private static final double SHOCKWAVE_RADIUS = 19.5;
+    private static final float SHOCKWAVE_DAMAGE = 100.0F;
+    private static final float MAX_TOTAL_DAMAGE = 500.0F;
+    // All damage tuning is kept together here for straightforward balancing.
+
+
+    private static final class PendingDamage {
+        final LivingEntity target;
+        final float amount;
+
+        PendingDamage(LivingEntity target, float amount) {
+            this.target = target;
+            this.amount = amount;
+        }
+    }
 
     private static final class State {
         int stage;
@@ -56,7 +76,9 @@ public final class UltimateManager {
         final float lockedPitch;
         final Vec3 forward;
         final ResourceKey<Level> dimension;
-        final Map<UUID, Float> damageApplied = new HashMap<>();
+        // Each stage adds to a per-target budget; hurt() is called only once at the end.
+        final Map<UUID, PendingDamage> pendingDamage = new HashMap<>();
+        boolean damageCommitted;
 
         State(ServerPlayer player) {
             this.lockedPosition = player.position();
@@ -131,25 +153,27 @@ public final class UltimateManager {
             case 3 -> {
                 if (state.ticks == 1) {
                     play(level, beamStart(state), ModSounds.JUDGMENT_FIRE.get(), 2.2F, 0.76F);
-                    applyBeam(level, player, state);
+                    collectBeamDamage(level, player, state);
                 }
                 if (state.ticks >= BEAM) transition(player, state, 4);
             }
             case 4 -> {
+                Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
                 if (state.ticks == 1) {
-                    Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
-                    play(level, impact, ModSounds.JUDGMENT_IMPACT.get(), 2.0F, 0.82F);
+                    play(level, impact, ModSounds.JUDGMENT_IMPACT.get(), 2.1F, 0.78F);
+                    collectRadialDamage(level, player, state, FIRST_IMPACT_RADIUS, FIRST_IMPACT_DAMAGE);
                 }
-                if (state.ticks == 7) {
-                    Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
-                    play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.5F, 0.68F);
+                if (state.ticks == 8) {
+                    play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.65F, 0.66F);
+                    collectRadialDamage(level, player, state, MAJOR_BLAST_RADIUS, MAJOR_BLAST_DAMAGE);
                 }
-                if (state.ticks == 20) {
-                    Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
-                    play(level, impact, ModSounds.SHOCKWAVE.get(), 1.8F, 0.88F);
+                if (state.ticks == 23) {
+                    play(level, impact, ModSounds.SHOCKWAVE.get(), 2.0F, 0.84F);
+                    collectRadialDamage(level, player, state, SHOCKWAVE_RADIUS, SHOCKWAVE_DAMAGE);
                 }
-                // Damage is released as the expanding shockwave reaches its authored peak.
-                if (state.ticks == 22) applyImpact(level, player, state);
+                // The four phase budgets are committed as one hit per target after the
+                // final wave has reached them. This avoids hurt-resistance and double-hit bugs.
+                if (state.ticks == 40) applyAccumulatedDamage(level, player, state);
                 if (state.ticks >= IMPACT) transition(player, state, 5);
             }
             case 5 -> {
@@ -171,13 +195,15 @@ public final class UltimateManager {
         return state.lockedPosition.subtract(state.forward.scale(5.2)).add(0.0, 3.33, 0.0);
     }
 
-    private static void applyBeam(ServerLevel level, ServerPlayer owner, State state) {
+    private static void collectBeamDamage(ServerLevel level, ServerPlayer owner, State state) {
         Vec3 start = beamStart(state);
-        AABB broadPhase = new AABB(start, start).inflate(BEAM_LENGTH + 3.0,
-                BEAM_HALF_HEIGHT + 2.0, BEAM_LENGTH + 3.0);
+        Vec3 end = start.add(state.forward.scale(BEAM_LENGTH));
+        // Query only the beam corridor instead of scanning a large cube around its origin.
+        AABB broadPhase = new AABB(start, end).inflate(BEAM_HALF_WIDTH + 2.0,
+                BEAM_HALF_HEIGHT + 2.0, BEAM_HALF_WIDTH + 2.0);
 
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, broadPhase,
-                e -> e.isAlive() && e != owner && !e.isAlliedTo(owner))) {
+                e -> isValidTarget(e, owner))) {
             Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
             Vec3 offset = targetCenter.subtract(start);
             double along = offset.dot(state.forward);
@@ -185,54 +211,74 @@ public final class UltimateManager {
 
             Vec3 lateralVector = offset.subtract(state.forward.scale(along));
             if (lateralVector.length() > BEAM_HALF_WIDTH || Math.abs(offset.y) > BEAM_HALF_HEIGHT) continue;
-            float previousDamage = state.damageApplied.getOrDefault(target.getUUID(), 0.0F);
-            if (BEAM_DAMAGE > previousDamage
-                    && target.hurt(level.damageSources().indirectMagic(owner, owner), BEAM_DAMAGE)) {
-                state.damageApplied.put(target.getUUID(), BEAM_DAMAGE);
-            }
-            Vec3 push = state.forward.scale(2.15).add(0.0, 0.95, 0.0);
-            target.setDeltaMovement(target.getDeltaMovement().add(push));
-            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 55, 1, false, true, true));
-            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 65, 0, false, false, false));
+
+            queueDamage(state, target, BEAM_DAMAGE);
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1, false, true, true));
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 90, 0, false, false, false));
+            target.setDeltaMovement(target.getDeltaMovement().add(state.forward.scale(1.35).add(0.0, 0.42, 0.0)));
             target.hurtMarked = true;
         }
     }
 
-    /** Large final detonation. Damage is authoritative and applied once at the impact phase. */
-    private static void applyImpact(ServerLevel level, ServerPlayer owner, State state) {
+    private static void collectRadialDamage(ServerLevel level, ServerPlayer owner, State state,
+                                            double radius, float damage) {
         Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
-        AABB area = new AABB(impact, impact).inflate(IMPACT_RADIUS, IMPACT_RADIUS, IMPACT_RADIUS);
-
+        AABB area = new AABB(impact, impact).inflate(radius + 1.0);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
-                e -> e.isAlive() && e != owner && !e.isAlliedTo(owner))) {
+                e -> isValidTarget(e, owner))) {
             Vec3 center = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
             double distance = center.distanceTo(impact);
-            if (distance > IMPACT_RADIUS) continue;
+            if (distance > radius) continue;
+            float falloff = (float) (1.0 - 0.18 * (distance / radius));
+            queueDamage(state, target, damage * Math.max(0.82F, falloff));
 
-            // Keep the detonation dangerous even at its edge, while rewarding direct hits.
-            float falloff = (float) (1.0 - 0.30 * (distance / IMPACT_RADIUS));
-            float intendedTotalDamage = IMPACT_MAX_DAMAGE * Math.max(0.70F, falloff);
-            float previousDamage = state.damageApplied.getOrDefault(target.getUUID(), 0.0F);
-            // The beam and explosion are separated by more than the hurt-resistance window,
-            // so apply only the remaining amount needed to reach this Ultimate's damage cap.
-            // This prevents a beam hit plus detonation from accidentally becoming two full hits.
-            float remainingDamage = Math.max(0.0F, intendedTotalDamage - previousDamage);
-            if (remainingDamage > 0.0F
-                    && target.hurt(level.damageSources().indirectMagic(owner, owner), remainingDamage)) {
-                state.damageApplied.put(target.getUUID(), intendedTotalDamage);
-                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1, false, true, true));
-                target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0, false, false, false));
-            }
-
-            Vec3 away = target.position().subtract(impact);
-            away = new Vec3(away.x, 0.0, away.z);
-            if (away.lengthSqr() < 0.0001) away = state.forward;
-            else away = away.normalize();
-            double force = 2.8 + (1.0 - distance / IMPACT_RADIUS) * 1.9;
-            target.setDeltaMovement(target.getDeltaMovement().add(away.scale(force)
-                    .add(0.0, 1.05 + (1.0 - distance / IMPACT_RADIUS) * 1.10, 0.0)));
+            // Visual/gameplay response begins with the wave; damage itself remains queued
+            // until the final wave so each entity receives only one hurt() call.
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0, false, false, false));
             target.hurtMarked = true;
         }
+    }
+
+    private static boolean isValidTarget(LivingEntity target, ServerPlayer owner) {
+        return target.isAlive() && target != owner && !target.isAlliedTo(owner);
+    }
+
+    private static void queueDamage(State state, LivingEntity target, float amount) {
+        if (state.damageCommitted || amount <= 0.0F || !Float.isFinite(amount)) return;
+        UUID id = target.getUUID();
+        PendingDamage old = state.pendingDamage.get(id);
+        float previous = old == null ? 0.0F : old.amount;
+        float total = Math.min(MAX_TOTAL_DAMAGE, previous + amount);
+        state.pendingDamage.put(id, new PendingDamage(target, total));
+    }
+
+    /** Applies each target's accumulated four-phase budget exactly once. */
+    private static void applyAccumulatedDamage(ServerLevel level, ServerPlayer owner, State state) {
+        if (state.damageCommitted) return;
+        state.damageCommitted = true;
+        Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
+
+        for (PendingDamage pending : state.pendingDamage.values()) {
+            LivingEntity target = pending.target;
+            if (!target.isAlive() || target.isRemoved() || target.level() != level
+                    || !isValidTarget(target, owner)) continue;
+
+            float finalDamage = Math.min(MAX_TOTAL_DAMAGE, Math.max(0.0F, pending.amount));
+            if (finalDamage <= 0.0F) continue;
+            if (target.hurt(level.damageSources().indirectMagic(owner, owner), finalDamage)) {
+                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 90, 1, false, true, true));
+                target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0, false, false, false));
+
+                Vec3 away = target.position().subtract(impact);
+                away = new Vec3(away.x, 0.0, away.z);
+                if (away.lengthSqr() < 0.0001) away = state.forward;
+                else away = away.normalize();
+                double force = 3.1 + Math.min(1.8, finalDamage / 250.0);
+                target.setDeltaMovement(target.getDeltaMovement().add(away.scale(force).add(0.0, 2.0, 0.0)));
+                target.hurtMarked = true;
+            }
+        }
+        state.pendingDamage.clear();
     }
 
     private static void transition(ServerPlayer player, State state, int nextStage) {

@@ -41,8 +41,8 @@ public final class CinematicRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
-        // Rendering a complete multipart dragon is intentionally expensive. Keep the local
-        // owner's scene first, then the two nearest remote scenes for a balanced multiplayer view.
+        // Keep the local owner at full detail and use a lightweight mesh LOD for remote scenes.
+        // The nearest two remote scenes remain visible so multiplayer spectators still see the attack.
         List<CinematicVfx.Effect> visibleEffects = new ArrayList<>();
         for (CinematicVfx.Effect fx : effects.values()) {
             Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
@@ -69,6 +69,8 @@ public final class CinematicRenderer {
         try {
         for (CinematicVfx.Effect fx : visibleEffects) {
             Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
+            double distanceSq = cameraPos.distanceToSqr(origin);
+            boolean reducedDetail = fx.entityId != localPlayerId || distanceSq > 40.0 * 40.0;
             double yaw = Math.toRadians(fx.yaw);
             Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
             Vec3 dragonRoot = origin.subtract(forward.scale(8.5)).add(0.0, 2.55, 0.0);
@@ -93,7 +95,7 @@ public final class CinematicRenderer {
                 float emergence = fx.stage == 1 ? smooth(t / 30.0F) : 1.0F;
                 pose.pushPose();
                 pose.translate(0.0, -1.1 * (1.0F - emergence), -0.35 * (1.0F - emergence));
-                if (!DragonMesh.draw(buffer, pose, fx.stage, t)) {
+                if (!DragonMesh.draw(buffer, pose, fx.stage, t, reducedDetail)) {
                     drawDragon(buffer, pose, fx.stage, t, emergence);
                 }
                 pose.popPose();
@@ -558,59 +560,75 @@ public final class CinematicRenderer {
     }
 
     private static void drawImpact(BufferBuilder b, Matrix4f m, float t) {
-        float expansion = smooth(Math.min(1.0F, t / 22.0F));
-        float fade = 1.0F - smooth(Math.max(0.0F, (t - 32.0F) / 14.0F));
-        double radius = 0.8 + expansion * 11.6;
+        // Three timed visual beats: first strike (0-8), major detonation (8-23),
+        // then the broad ground shockwave (23-52). All fade out by tick 62.
+        float firstProgress = smooth(Math.min(1.0F, t / 8.0F));
+        float firstFade = 1.0F - smooth(Math.max(0.0F, (t - 5.0F) / 9.0F));
+        float majorProgress = smooth(Math.min(1.0F, Math.max(0.0F, (t - 8.0F) / 19.0F)));
+        float majorFade = 1.0F - smooth(Math.max(0.0F, (t - 27.0F) / 16.0F));
+        float waveProgress = smooth(Math.min(1.0F, Math.max(0.0F, (t - 23.0F) / 29.0F)));
+        float waveFade = 1.0F - smooth(Math.max(0.0F, (t - 47.0F) / 15.0F));
         double z = 3.44 + 36.0;
         double y = 0.78;
 
-        // Detonation core blossoms in three layers and then gradually becomes transparent.
-        ellipsoid(b, m, 0.0, y, z, radius * 0.92, radius * 0.92, radius * 0.82,
-                0.58F, 0.12F, 1.0F, 0.20F * fade);
-        ellipsoid(b, m, 0.0, y, z, radius * 0.58, radius * 0.58, radius * 0.55,
-                0.88F, 0.47F, 1.0F, 0.34F * fade);
-        ellipsoid(b, m, 0.0, y, z, radius * 0.24, radius * 0.24, radius * 0.30,
-                1.0F, 0.95F, 1.0F, 0.88F * fade);
-
-        // Three expanding spherical fronts make the burst read at long range.
-        ellipseTube(b, m, 0.0, y, z, radius * 1.18, radius * 1.18, 0.13,
-                0.92F, 0.48F, 1.0F, 0.90F * fade, t * 0.055);
-        ellipseTube(b, m, 0.0, y, z - 0.34, radius * 1.60, radius * 1.60, 0.085,
-                0.60F, 0.18F, 1.0F, 0.78F * fade, -t * 0.043);
-        ellipseTube(b, m, 0.0, y, z + 0.28, radius * 1.92, radius * 1.92, 0.055,
-                0.82F, 0.64F, 1.0F, 0.60F * fade, t * 0.032);
-
-        // Ground shockwave spreads beneath the aerial detonation across the impact zone.
-        double groundRadius = 0.8 + expansion * 17.0;
-        horizontalRing(b, m, 0.0, -2.42, z, groundRadius, groundRadius * 0.84, 0.12,
-                0.89F, 0.42F, 1.0F, 0.94F * fade, t * 0.025, 56);
-        horizontalRing(b, m, 0.0, -2.38, z, groundRadius * 0.70, groundRadius * 0.58, 0.075,
-                0.66F, 0.25F, 1.0F, 0.72F * fade, -t * 0.032, 48);
-        horizontalRing(b, m, 0.0, -2.34, z, groundRadius * 1.08, groundRadius * 0.94, 0.045,
-                1.0F, 0.83F, 1.0F, 0.58F * fade, t * 0.018, 56);
-
-        // Jagged reality fractures spread in the air around the detonation.
-        for (int i = 0; i < 24; i++) {
-            double a = i * Math.PI * 2.0 / 24.0 + t * 0.009;
-            double r1 = radius * (0.48 + 0.12 * Math.sin(i * 1.7));
-            double r2 = radius * (1.42 + 0.22 * Math.sin(i * 2.31 + t * 0.06));
-            Vec3 p1 = new Vec3(Math.cos(a) * r1, y + Math.sin(a) * r1, z);
-            Vec3 p2 = new Vec3(Math.cos(a + 0.07) * r2, y + Math.sin(a + 0.07) * r2, z + 0.12);
-            Vec3 p3 = new Vec3(Math.cos(a + 0.13) * r2 * 1.10, y + Math.sin(a + 0.13) * r2 * 1.10, z - 0.10);
-            tube(b, m, p1, p2, 0.075, 0.72F, 0.30F, 1.0F, 0.92F * fade);
-            tube(b, m, p2, p3, 0.032, 0.94F, 0.76F, 1.0F, 0.82F * fade);
+        // Beat 1: short, intense white-violet impact flash.
+        if (firstFade > 0.01F) {
+            double firstRadius = 0.75 + firstProgress * 5.2;
+            ellipsoid(b, m, 0.0, y, z, firstRadius * 0.78, firstRadius * 0.78,
+                    firstRadius * 0.70, 0.94F, 0.68F, 1.0F, 0.40F * firstFade);
+            ellipsoid(b, m, 0.0, y, z, firstRadius * 0.30, firstRadius * 0.30,
+                    firstRadius * 0.28, 1.0F, 0.97F, 1.0F, 0.88F * firstFade);
+            ellipseTube(b, m, 0.0, y, z, firstRadius * 1.12, firstRadius * 1.12,
+                    0.14, 0.98F, 0.70F, 1.0F, 0.95F * firstFade, t * 0.11);
         }
 
-        // Ground fissures fan out from the shockwave's center in broken, angular paths.
-        for (int i = 0; i < 18; i++) {
-            double a = i * Math.PI * 2.0 / 18.0 + 0.035 * Math.sin(t * 0.07 + i);
-            double inner = groundRadius * (0.20 + 0.04 * Math.sin(i * 2.0));
-            double outer = groundRadius * (0.72 + 0.22 * Math.sin(i * 1.31 + t * 0.035));
-            Vec3 p1 = new Vec3(Math.cos(a) * inner, -2.39, z + Math.sin(a) * inner * 0.84);
-            Vec3 p2 = new Vec3(Math.cos(a + 0.045) * outer * 0.62, -2.36, z + Math.sin(a + 0.045) * outer * 0.52);
-            Vec3 p3 = new Vec3(Math.cos(a - 0.025) * outer, -2.33, z + Math.sin(a - 0.025) * outer * 0.84);
-            tube(b, m, p1, p2, 0.055, 0.68F, 0.25F, 1.0F, 0.78F * fade);
-            tube(b, m, p2, p3, 0.028, 0.95F, 0.73F, 1.0F, 0.70F * fade);
+        // Beat 2: the main cosmic detonation expands in layered shells.
+        if (majorFade > 0.01F) {
+            double radius = 1.1 + majorProgress * 14.2;
+            ellipsoid(b, m, 0.0, y, z, radius * 0.95, radius * 0.95, radius * 0.78,
+                    0.48F, 0.075F, 0.98F, 0.20F * majorFade);
+            ellipsoid(b, m, 0.0, y, z, radius * 0.61, radius * 0.61, radius * 0.58,
+                    0.82F, 0.30F, 1.0F, 0.34F * majorFade);
+            ellipsoid(b, m, 0.0, y, z, radius * 0.25, radius * 0.25, radius * 0.31,
+                    1.0F, 0.94F, 1.0F, 0.78F * majorFade);
+            ellipseTube(b, m, 0.0, y, z, radius * 1.18, radius * 1.18, 0.13,
+                    0.93F, 0.42F, 1.0F, 0.88F * majorFade, t * 0.06);
+            ellipseTube(b, m, 0.0, y, z - 0.30, radius * 1.58, radius * 1.58, 0.085,
+                    0.58F, 0.15F, 1.0F, 0.68F * majorFade, -t * 0.047);
+
+            // Radial energy lances accent the detonation without spawning vanilla particles.
+            for (int i = 0; i < 20; i++) {
+                double a = i * Math.PI * 2.0 / 20.0 + t * 0.018;
+                double inner = radius * (0.35 + 0.08 * Math.sin(i * 1.7));
+                double outer = radius * (1.10 + 0.18 * Math.sin(i * 2.31 + t * 0.035));
+                Vec3 p1 = new Vec3(Math.cos(a) * inner, y + Math.sin(a) * inner, z);
+                Vec3 p2 = new Vec3(Math.cos(a + 0.04) * outer, y + Math.sin(a + 0.04) * outer, z + 0.08);
+                tube(b, m, p1, p2, 0.052, 0.77F, 0.34F, 1.0F, 0.78F * majorFade);
+            }
+        }
+
+        // Beat 3: ground-level shockwave runs outward, followed by branching reality cracks.
+        if (waveFade > 0.01F) {
+            double groundRadius = 1.0 + waveProgress * 20.0;
+            horizontalRing(b, m, 0.0, -2.42, z, groundRadius, groundRadius * 0.84, 0.13,
+                    0.92F, 0.42F, 1.0F, 0.94F * waveFade, t * 0.033, 64);
+            horizontalRing(b, m, 0.0, -2.38, z, groundRadius * 0.70, groundRadius * 0.58, 0.075,
+                    0.66F, 0.22F, 1.0F, 0.72F * waveFade, -t * 0.041, 56);
+            horizontalRing(b, m, 0.0, -2.34, z, groundRadius * 1.08, groundRadius * 0.94, 0.045,
+                    1.0F, 0.83F, 1.0F, 0.61F * waveFade, t * 0.022, 64);
+
+            for (int i = 0; i < 32; i++) {
+                double a = i * Math.PI * 2.0 / 32.0 + 0.035 * Math.sin(t * 0.045 + i);
+                double inner = groundRadius * (0.18 + 0.035 * Math.sin(i * 2.0));
+                double outer = groundRadius * (0.70 + 0.24 * Math.sin(i * 1.31 + t * 0.025));
+                Vec3 p1 = new Vec3(Math.cos(a) * inner, -2.39, z + Math.sin(a) * inner * 0.84);
+                Vec3 p2 = new Vec3(Math.cos(a + 0.045) * outer * 0.62, -2.36,
+                        z + Math.sin(a + 0.045) * outer * 0.52);
+                Vec3 p3 = new Vec3(Math.cos(a - 0.025) * outer, -2.33,
+                        z + Math.sin(a - 0.025) * outer * 0.84);
+                tube(b, m, p1, p2, 0.052, 0.68F, 0.25F, 1.0F, 0.82F * waveFade);
+                tube(b, m, p2, p3, 0.026, 0.95F, 0.73F, 1.0F, 0.72F * waveFade);
+            }
         }
     }
 

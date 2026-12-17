@@ -31,6 +31,12 @@ public final class DragonMesh {
     }
 
     public static boolean draw(BufferBuilder buffer, PoseStack pose, int stage, float ticks) {
+        return draw(buffer, pose, stage, ticks, false);
+    }
+
+    /** Draws a reduced-detail version for distant remote scenes on mid-range hardware. */
+    public static boolean draw(BufferBuilder buffer, PoseStack pose, int stage, float ticks,
+                               boolean reducedDetail) {
         MeshPart[] parts = getParts();
         if (parts == null || parts.length == 0) return false;
 
@@ -49,9 +55,25 @@ public final class DragonMesh {
         };
         float flapSpeed = stage == 1 || stage == 4 ? 0.155F : 0.105F;
 
+        int partIndex = 0;
+        float breathing = (float) Math.sin(ticks * 0.052F) * 0.012F;
         for (MeshPart part : parts) {
+            // Keep the large silhouette pieces and animated joints, but omit alternating
+            // small static armor/detail groups for distant remote dragons.
+            if (reducedDetail && part.animationPart() == 0
+                    && part.vertices().length < 28_000 && (partIndex % 3 != 0)) {
+                partIndex++;
+                continue;
+            }
             Matrix4f matrix = base;
-            if (part.animationPart() != 0) {
+            if (part.animationPart() == 0) {
+                animatedPose.last().pose().set(base);
+                animatedPose.translate(0.0F, 0.18F, 0.0F);
+                animatedPose.scale(1.0F + breathing * 0.42F,
+                        1.0F + breathing, 1.0F + breathing * 0.42F);
+                animatedPose.translate(0.0F, -0.18F, 0.0F);
+                matrix = animatedPose.last().pose();
+            } else {
                 // Reuse one scratch pose stack for all articulated parts in this frame.
                 animatedPose.last().pose().set(base);
 
@@ -119,6 +141,7 @@ public final class DragonMesh {
                                 Math.min(1.0F, part.blue() * shade), 1.0F)
                         .endVertex();
             }
+            partIndex++;
         }
         return true;
     }

@@ -130,7 +130,7 @@ public final class CinematicCamera {
             case 1 -> 0.24F;
             case 2 -> 0.12F;
             case 3 -> 0.58F;
-            case 4 -> Math.max(0.0F, 1.65F * (1.0F - t / 46.0F));
+            case 4 -> Math.max(0.0F, 1.65F * (1.0F - t / 62.0F));
             default -> 0.0F;
         };
         float time = fx.elapsedTicks + t;
@@ -176,7 +176,7 @@ public final class CinematicCamera {
             case 1 -> lerp(1.02F, 1.10F, smooth(t / 60.0F));
             case 2 -> 0.91F + 0.015F * (float) Math.sin(t * 0.06F);
             case 3 -> lerp(0.92F, 1.16F, smooth(t / 44.0F));
-            case 4 -> lerp(1.22F, 1.05F, smooth(t / 46.0F));
+            case 4 -> lerp(1.28F, 1.04F, smooth(t / 62.0F));
             case 5 -> lerp(1.08F, 1.0F, smooth(t / 70.0F));
             default -> 1.0F;
         };
