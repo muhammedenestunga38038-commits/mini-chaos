@@ -9,7 +9,7 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 public record AbilityMenuStatePacket(int selectedId, int[] cooldowns) {
-    private static final int ABILITY_COUNT = 7;
+    private static final int ABILITY_COUNT = 2;
     public static void encode(AbilityMenuStatePacket msg, FriendlyByteBuf buf) {
         buf.writeInt(msg.selectedId());
         for (int i = 0; i < ABILITY_COUNT; i++) {

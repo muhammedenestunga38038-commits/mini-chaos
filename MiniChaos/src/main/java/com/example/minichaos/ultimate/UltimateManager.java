@@ -39,7 +39,6 @@ public final class UltimateManager {
     // The impact scene contains three distinct detonations and a final damage release.
     private static final int IMPACT = 62;
     private static final int FINALE = 70;
-    private static final int COOLDOWN = 900;
 
     private static final double BEAM_LENGTH = 36.0;
     private static final double BEAM_HALF_WIDTH = 7.8;
@@ -89,18 +88,16 @@ public final class UltimateManager {
         }
     }
 
-    public static void begin(ServerPlayer player) {
+    public static boolean begin(ServerPlayer player) {
         UUID id = player.getUUID();
-        if (ACTIVE.containsKey(id)
-                || player.getCooldowns().isOnCooldown(ModItems.CHAOS_ORB.get())
-                || !player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) return;
+        if (ACTIVE.containsKey(id) || !player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) return false;
 
         State state = new State(player);
         ACTIVE.put(id, state);
-        player.getCooldowns().addCooldown(ModItems.CHAOS_ORB.get(), COOLDOWN);
         player.displayClientMessage(net.minecraft.network.chat.Component.literal("§5✦ CELESTIAL JUDGMENT — AWAKENING"), true);
         play((ServerLevel) player.level(), state.lockedPosition, ModSounds.GATE_OPEN.get(), 1.35F, 0.82F);
         sync(player, state, 0);
+        return true;
     }
 
     @SubscribeEvent

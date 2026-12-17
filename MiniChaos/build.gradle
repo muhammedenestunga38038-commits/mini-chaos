@@ -61,7 +61,7 @@ tasks.named('processResources', ProcessResources).configure {
         mod_license: 'MIT',
         mod_version: project.version,
         mod_authors: 'Mini Chaos',
-        mod_description: 'A cosmic Chaos Orb ability menu with Meteor Rain, five classic powers, and Celestial Judgment.'
+        mod_description: 'A cosmic Chaos Orb with Meteor Rain and Celestial Judgment.'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {

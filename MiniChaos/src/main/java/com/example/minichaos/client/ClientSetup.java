@@ -27,6 +27,7 @@ public final class ClientSetup {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null) {
                 ClientAbilityState.clearSelection();
+                MeteorVfx.clearAll();
                 return;
             }
             ClientAbilityState.clientTick();

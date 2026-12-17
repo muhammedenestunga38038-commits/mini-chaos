@@ -37,7 +37,8 @@ public final class CinematicRenderer {
     public static void renderWorld(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         var effects = CinematicVfx.effects();
-        if (effects.isEmpty()) return;
+        var meteors = MeteorVfx.active();
+        if (effects.isEmpty() && meteors.isEmpty()) return;
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
@@ -54,7 +55,6 @@ public final class CinematicRenderer {
                 .comparing((CinematicVfx.Effect fx) -> fx.entityId != localPlayerId)
                 .thenComparingDouble(fx -> cameraPos.distanceToSqr(new Vec3(fx.x, fx.y, fx.z))));
         if (visibleEffects.size() > 3) visibleEffects = new ArrayList<>(visibleEffects.subList(0, 3));
-        if (visibleEffects.isEmpty()) return;
         PoseStack pose = event.getPoseStack();
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder buffer = tessellator.getBuilder();
@@ -106,6 +106,18 @@ public final class CinematicRenderer {
             if (fx.stage == 4) drawImpact(buffer, matrix, t);
             if (fx.stage == 5) drawDeparture(buffer, matrix, t);
             pose.popPose();
+        }
+
+        // Meteor meshes are rendered independently, so Meteor Rain works even without an active Ultimate.
+        for (MeteorVfx.Meteor meteor : meteors) {
+            Vec3 target = meteor.target();
+            if (cameraPos.distanceToSqr(target) > 112.0 * 112.0) continue;
+            if (meteor.impacted()) {
+                drawMeteorImpact(buffer, cameraPos, meteor);
+            } else {
+                float age = meteor.fallAgeTicks();
+                if (age >= 0.0F && age <= 25.0F) drawMeteor(buffer, cameraPos, meteor, age);
+            }
         }
 
         BufferUploader.drawWithShader(buffer.end());
@@ -629,6 +641,84 @@ public final class CinematicRenderer {
                 tube(b, m, p1, p2, 0.052, 0.68F, 0.25F, 1.0F, 0.82F * waveFade);
                 tube(b, m, p2, p3, 0.026, 0.95F, 0.73F, 1.0F, 0.72F * waveFade);
             }
+        }
+    }
+
+    private static void drawMeteor(BufferBuilder b, Vec3 cameraPos, MeteorVfx.Meteor meteor, float age) {
+        Vec3 target = meteor.target();
+        float progress = smooth(age / 24.0F);
+        Vec3 position = target.add(0.0, 24.0 * (1.0F - progress), 0.0);
+        float pulse = 0.94F + 0.06F * (float) Math.sin(age * 0.55F);
+        PoseStack pose = new PoseStack();
+        pose.translate(position.x - cameraPos.x, position.y - cameraPos.y, position.z - cameraPos.z);
+        pose.mulPose(Axis.YP.rotationDegrees(age * 17.0F));
+        pose.mulPose(Axis.XP.rotationDegrees(age * 11.0F));
+        Matrix4f m = pose.last().pose();
+
+        // Faceted, volumetric meteor core with a hot violet-white inner mantle.
+        ellipsoid(b, m, 0.0, 0.0, 0.0, 0.78 * pulse, 0.92 * pulse, 0.76 * pulse,
+                0.075F, 0.025F, 0.22F, 1.0F);
+        ellipsoid(b, m, 0.08, 0.08, -0.02, 0.54, 0.68, 0.52,
+                0.28F, 0.055F, 0.67F, 0.96F);
+        ellipsoid(b, m, -0.04, 0.12, -0.08, 0.28, 0.42, 0.28,
+                0.88F, 0.49F, 1.0F, 0.88F);
+
+        // Jagged crystalline plates protrude from the meteor's shell.
+        for (int i = 0; i < 8; i++) {
+            double a = Math.PI * 2.0 * i / 8.0 + age * 0.035;
+            Vec3 base = new Vec3(Math.cos(a) * 0.48, Math.sin(a * 1.7) * 0.32, Math.sin(a) * 0.48);
+            Vec3 tip = base.add(Math.cos(a) * 0.38, 0.20 + 0.12 * Math.sin(age * 0.12 + i), Math.sin(a) * 0.38);
+            cone(b, m, base, tip, 0.18, 0.012, 0.20F, 0.045F, 0.52F, 0.95F);
+        }
+
+        // Multi-strand ionized tail trails upward behind the falling core.
+        for (int strand = 0; strand < 5; strand++) {
+            double phase = strand * Math.PI * 2.0 / 5.0 + age * 0.12;
+            Vec3 previous = new Vec3(Math.cos(phase) * 0.12, 0.82, Math.sin(phase) * 0.12);
+            for (int i = 1; i <= 5; i++) {
+                double f = i / 5.0;
+                Vec3 next = new Vec3(Math.cos(phase + f * 0.42) * (0.12 + f * 0.14),
+                        0.82 + f * (2.2 + 0.35 * Math.sin(age * 0.1 + strand)),
+                        Math.sin(phase + f * 0.42) * (0.12 + f * 0.14));
+                tube(b, m, previous, next, 0.075 * (1.0 - f * 0.78),
+                        strand % 2 == 0 ? 0.78F : 0.42F, 0.16F, 1.0F, 0.78F * (1.0F - f * 0.42F));
+                previous = next;
+            }
+        }
+        taperedTube(b, m, new Vec3(0.0, 0.85, 0.0), new Vec3(0.0, 3.0, 0.0),
+                0.56, 0.045, 0.30F, 0.06F, 0.72F, 0.34F);
+        taperedTube(b, m, new Vec3(0.0, 0.92, 0.0), new Vec3(0.0, 2.5, 0.0),
+                0.24, 0.018, 0.94F, 0.55F, 1.0F, 0.58F);
+    }
+
+    private static void drawMeteorImpact(BufferBuilder b, Vec3 cameraPos, MeteorVfx.Meteor meteor) {
+        float age = meteor.impactAgeTicks();
+        if (age < 0.0F || age > 30.0F) return;
+        Vec3 target = meteor.target();
+        float progress = smooth(age / 22.0F);
+        float fade = 1.0F - smooth(age / 30.0F);
+        PoseStack pose = new PoseStack();
+        pose.translate(target.x - cameraPos.x, target.y - cameraPos.y + 0.08, target.z - cameraPos.z);
+        Matrix4f m = pose.last().pose();
+
+        double radius = 0.8 + progress * 5.6;
+        ellipsoid(b, m, 0.0, 0.38 * (1.0F - progress), 0.0,
+                0.55 + progress * 1.4, 0.42 + progress * 0.18, 0.55 + progress * 1.4,
+                0.48F, 0.10F, 0.95F, 0.32F * fade);
+        horizontalRing(b, m, 0.0, 0.05, 0.0, radius, radius * 0.88, 0.105 * (1.0 - progress * 0.45),
+                0.85F, 0.38F, 1.0F, 0.92F * fade, age * 0.055, 56);
+        horizontalRing(b, m, 0.0, 0.09, 0.0, radius * 0.68, radius * 0.68, 0.055,
+                0.98F, 0.78F, 1.0F, 0.76F * fade, -age * 0.08, 48);
+        ellipsoid(b, m, 0.0, 0.22, 0.0, 0.34 + progress * 0.62, 0.26 + progress * 0.28,
+                0.34 + progress * 0.62, 0.94F, 0.61F, 1.0F, 0.78F * fade);
+
+        for (int i = 0; i < 16; i++) {
+            double a = Math.PI * 2.0 * i / 16.0 + (i % 2 == 0 ? age * 0.008 : -age * 0.006);
+            double inner = 0.35 + progress * 0.65;
+            double outer = radius * (0.66 + 0.18 * Math.sin(i * 1.9));
+            Vec3 from = new Vec3(Math.cos(a) * inner, 0.08, Math.sin(a) * inner);
+            Vec3 to = new Vec3(Math.cos(a + 0.045) * outer, 0.025, Math.sin(a + 0.045) * outer);
+            tube(b, m, from, to, 0.035 * fade, 0.63F, 0.22F, 1.0F, 0.82F * fade);
         }
     }
 

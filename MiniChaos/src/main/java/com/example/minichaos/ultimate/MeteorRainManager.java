@@ -2,8 +2,10 @@ package com.example.minichaos.ultimate;
 
 import com.example.minichaos.MiniChaos;
 import com.example.minichaos.registry.ModSounds;
+import com.example.minichaos.network.ModNetwork;
+import com.example.minichaos.network.MeteorVfxPacket;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -63,7 +65,13 @@ public final class MeteorRainManager {
         if (flatForward.lengthSqr() < 1.0E-5) flatForward = new Vec3(0, 0, 1);
         flatForward = flatForward.normalize();
         Vec3 right = new Vec3(-flatForward.z, 0.0, flatForward.x).normalize();
-        ACTIVE.put(player.getUUID(), new Attack(player, base, right));
+        Attack attack = new Attack(player, base, right);
+        ACTIVE.put(player.getUUID(), attack);
+        for (int i = 0; i < COUNT; i++) {
+            Vec3 target = attack.targets[i];
+            ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                    new MeteorVfxPacket(player.getId(), i, 0, target.x, target.y, target.z, i * STAGGER_TICKS));
+        }
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                 "message.mini_chaos.ability.meteor_rain"), true);
         return true;
@@ -87,16 +95,7 @@ public final class MeteorRainManager {
                 level.playSound(null, top.x, top.y, top.z, ModSounds.METEOR_FALL.get(),
                         SoundSource.PLAYERS, 1.35F, 0.82F + i * 0.04F);
             }
-            if (localTick < FALL_TICKS) {
-                double progress = localTick / (double) FALL_TICKS;
-                Vec3 pos = target.add(0.0, FALL_HEIGHT * (1.0 - progress), 0.0);
-                level.sendParticles(ParticleTypes.FLAME, pos.x, pos.y, pos.z, 7, 0.18, 0.18, 0.18, 0.015);
-                level.sendParticles(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 3, 0.12, 0.12, 0.12, 0.01);
-                level.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 2, 0.10, 0.10, 0.10, 0.01);
-                if (localTick % 4 == 0) {
-                    level.sendParticles(ParticleTypes.PORTAL, pos.x, pos.y, pos.z, 4, 0.20, 0.20, 0.20, 0.02);
-                }
-            } else {
+            if (localTick == FALL_TICKS) {
                 impact(level, player, target, i);
             }
         }
@@ -105,11 +104,9 @@ public final class MeteorRainManager {
 
     private static void impact(ServerLevel level, ServerPlayer owner, Vec3 target, int index) {
         level.playSound(null, target.x, target.y, target.z, ModSounds.METEOR_IMPACT.get(),
-                SoundSource.PLAYERS, 1.8F, 0.78F + index * 0.05F);
-        level.sendParticles(ParticleTypes.EXPLOSION, target.x, target.y, target.z, 2, 0.25, 0.20, 0.25, 0.0);
-        level.sendParticles(ParticleTypes.FLAME, target.x, target.y, target.z, 34, 1.5, 0.35, 1.5, 0.08);
-        level.sendParticles(ParticleTypes.END_ROD, target.x, target.y + 0.2, target.z, 26, 1.1, 0.9, 1.1, 0.04);
-        level.sendParticles(ParticleTypes.PORTAL, target.x, target.y, target.z, 44, 1.3, 0.8, 1.3, 0.12);
+                SoundSource.PLAYERS, 2.0F, 0.82F + index * 0.045F);
+        ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> owner),
+                new MeteorVfxPacket(owner.getId(), index, 1, target.x, target.y, target.z, 0));
 
         AABB bounds = new AABB(target, target).inflate(IMPACT_RADIUS, 3.0, IMPACT_RADIUS);
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, bounds,
