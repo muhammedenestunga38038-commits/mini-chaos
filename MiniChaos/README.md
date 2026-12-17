@@ -1,10 +1,9 @@
 # Mini Chaos
 
-Minecraft Forge 1.20.1 mod for Java 17.
+Minecraft Forge 1.20.1 mod targeting Java 17.
 
-- Mod ID: `mini_chaos`
-- Item: Chaos Orb
-- Five existing normal abilities are retained.
-- Ultimate: Celestial Judgment, featuring a multipart animated cosmic dragon, a long-range layered beam, and a large impact shockwave.
+## Chaos Orb ability menu
 
-Build with Gradle 8.8 and Java 17 using `gradle build --no-daemon`.
+Right-click the Chaos Orb to open the custom cosmic ability matrix. Select a power, then left-click in the world to activate it. The five original random Orb powers are preserved as individually selectable powers. Meteor Rain and Celestial Judgment are also available in the menu.
+
+The menu is client-only; selection, cooldown validation, damage and ability activation are server-authoritative.

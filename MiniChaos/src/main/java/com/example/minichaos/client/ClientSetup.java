@@ -1,31 +1,21 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.network.ActivateSelectedAbilityPacket;
 import com.example.minichaos.network.ModNetwork;
-import com.example.minichaos.network.StartUltimatePacket;
-import net.minecraft.client.KeyMapping;
+import com.example.minichaos.registry.ModItems;
+import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraftforge.common.util.Lazy;
-import org.lwjgl.glfw.GLFW;
 
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
-    public static final Lazy<KeyMapping> ULTIMATE_KEY = Lazy.of(() ->
-            new KeyMapping("key.mini_chaos.ultimate", GLFW.GLFW_KEY_R, "key.categories.mini_chaos"));
-
-    @SubscribeEvent
-    public static void registerKeys(RegisterKeyMappingsEvent event) {
-        event.register(ULTIMATE_KEY.get());
-    }
-
     @SubscribeEvent
     public static void preloadDragonMesh(FMLClientSetupEvent event) {
-        // Decode the compressed mesh during client setup, not during the first cinematic frame.
         event.enqueueWork(DragonMesh::preload);
     }
 
@@ -33,14 +23,34 @@ public final class ClientSetup {
     public static final class ClientEvents {
         @SubscribeEvent
         public static void clientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase != TickEvent.Phase.END
-                    || net.minecraft.client.Minecraft.getInstance().player == null) {
+            if (event.phase != TickEvent.Phase.END) return;
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player == null) {
+                ClientAbilityState.clearSelection();
                 return;
             }
-            while (ULTIMATE_KEY.get().consumeClick()) {
-                ModNetwork.CHANNEL.sendToServer(new StartUltimatePacket());
+            ClientAbilityState.clientTick();
+            if (!minecraft.player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) {
+                if (ClientAbilityState.selectedId() >= 0) ClientAbilityState.clearSelection();
+                if (minecraft.screen instanceof AbilityMenuScreen) minecraft.setScreen(null);
+            }
+        }
+
+        @SubscribeEvent
+        public static void onAttackInput(InputEvent.InteractionKeyMappingTriggered event) {
+            if (!event.isAttack()) return;
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player == null || minecraft.screen != null
+                    || !minecraft.player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) return;
+
+            if (ClientAbilityState.selectedId() >= 0) {
+                event.setCanceled(true);
+                event.setSwingHand(false);
+                ModNetwork.CHANNEL.sendToServer(new ActivateSelectedAbilityPacket());
+                ClientAbilityState.clearSelection();
             }
         }
     }
+
     private ClientSetup() {}
 }

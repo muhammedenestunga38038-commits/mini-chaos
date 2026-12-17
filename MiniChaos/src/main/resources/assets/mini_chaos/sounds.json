@@ -128,5 +128,25 @@
         "pitch": 1.0
       }
     ]
+  },
+  "meteor_fall": {
+    "subtitle": "subtitles.mini_chaos.meteor_fall",
+    "sounds": [
+      {
+        "name": "mini_chaos:meteor/meteor_fall",
+        "volume": 0.9,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "meteor_impact": {
+    "subtitle": "subtitles.mini_chaos.meteor_impact",
+    "sounds": [
+      {
+        "name": "mini_chaos:meteor/meteor_impact",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
   }
 }
