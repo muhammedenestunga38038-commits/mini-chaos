@@ -1,0 +1,22 @@
+package com.example.minichaos;
+
+import com.example.minichaos.registry.ModItems;
+import com.example.minichaos.registry.ModCreativeTabs;
+import com.example.minichaos.registry.ModSounds;
+import com.example.minichaos.network.ModNetwork;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+
+@Mod(MiniChaos.MOD_ID)
+public final class MiniChaos {
+    public static final String MOD_ID = "mini_chaos";
+
+    public MiniChaos() {
+        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ModItems.ITEMS.register(modBus);
+        ModCreativeTabs.CREATIVE_MODE_TABS.register(modBus);
+        ModSounds.SOUNDS.register(modBus);
+        ModNetwork.register();
+    }
+}
