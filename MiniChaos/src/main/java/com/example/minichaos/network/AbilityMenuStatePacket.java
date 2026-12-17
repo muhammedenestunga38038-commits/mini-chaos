@@ -1,5 +1,6 @@
 package com.example.minichaos.network;
 
+import com.example.minichaos.client.ClientAbilityState;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
