@@ -3,6 +3,7 @@ package com.example.minichaos.ultimate;
 import com.example.minichaos.MiniChaos;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.network.UltimateFxPacket;
+import com.example.minichaos.registry.ModBlocks;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
 import net.minecraft.resources.ResourceKey;
