@@ -681,7 +681,7 @@ public final class CinematicRenderer {
                         0.82 + f * (2.2 + 0.35 * Math.sin(age * 0.1 + strand)),
                         Math.sin(phase + f * 0.42) * (0.12 + f * 0.14));
                 tube(b, m, previous, next, 0.075 * (1.0 - f * 0.78),
-                        strand % 2 == 0 ? 0.78F : 0.42F, 0.16F, 1.0F, 0.78F * (1.0F - f * 0.42F));
+                        strand % 2 == 0 ? 0.78F : 0.42F, 0.16F, 1.0F, (float) (0.78F * (1.0 - f * 0.42)));
                 previous = next;
             }
         }
