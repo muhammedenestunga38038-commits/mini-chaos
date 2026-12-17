@@ -15,5 +15,19 @@
   "subtitle.mini_chaos.celestial_cosmic_explosion": "Kozmik patlama",
   "subtitle.mini_chaos.celestial_shockwave": "Şok dalgası",
   "subtitle.mini_chaos.celestial_dragon_depart": "Ejderha boyuta dönüyor",
-  "subtitle.mini_chaos.celestial_gate_close": "Boyut kapısı kapanıyor"
+  "subtitle.mini_chaos.celestial_gate_close": "Boyut kapısı kapanıyor",
+  "message.mini_chaos.ability.speed": "✦ Hız yeteneği etkinleştirildi!",
+  "message.mini_chaos.ability.jump": "✦ Zıplama yeteneği etkinleştirildi!",
+  "message.mini_chaos.ability.levitation": "✦ Havalanma yeteneği etkinleştirildi!",
+  "message.mini_chaos.ability.magic_burst": "✦ Büyü patlaması etkinleştirildi!",
+  "message.mini_chaos.ability.fireworks": "✦ Kozmik havai fişekler etkinleştirildi!",
+  "tooltip.mini_chaos.chaos_orb.description": "Sağ tıkla rastgele bir kaotik güç kullan.",
+  "tooltip.mini_chaos.chaos_orb.abilities": "5 rastgele normal yetenek",
+  "tooltip.mini_chaos.chaos_orb.ultimate": "R: Celestial Judgment (45 sn bekleme)",
+  "hud.mini_chaos.celestial.awakening": "CELESTIAL JUDGMENT  /  UYANIŞ",
+  "hud.mini_chaos.celestial.arrival": "KOZMİK EJDERHA ORTAYA ÇIKIYOR",
+  "hud.mini_chaos.celestial.charge": "KOZMİK ÇEKİRDEK — TAM GÜÇ",
+  "hud.mini_chaos.celestial.judgment": "CELESTIAL JUDGMENT",
+  "hud.mini_chaos.celestial.impact": "GERÇEKLİK PARÇALANIYOR",
+  "hud.mini_chaos.celestial.final": "GÖKLER YENİDEN SESSİZLİĞE BÜRÜNÜYOR"
 }

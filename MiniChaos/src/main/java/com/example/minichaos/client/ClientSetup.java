@@ -29,14 +29,16 @@ public final class ClientSetup {
         event.enqueueWork(DragonMesh::preload);
     }
 
-    @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT)
+    @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
     public static final class ClientEvents {
         @SubscribeEvent
         public static void clientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase == TickEvent.Phase.END && net.minecraft.client.Minecraft.getInstance().player != null) {
-                while (ULTIMATE_KEY.get().consumeClick()) {
-                    ModNetwork.CHANNEL.sendToServer(new StartUltimatePacket());
-                }
+            if (event.phase != TickEvent.Phase.END
+                    || net.minecraft.client.Minecraft.getInstance().player == null) {
+                return;
+            }
+            while (ULTIMATE_KEY.get().consumeClick()) {
+                ModNetwork.CHANNEL.sendToServer(new StartUltimatePacket());
             }
         }
     }

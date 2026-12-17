@@ -1,5 +1,6 @@
 package com.example.minichaos.ultimate;
 
+import com.example.minichaos.MiniChaos;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.network.UltimateFxPacket;
 import com.example.minichaos.registry.ModItems;
@@ -8,6 +9,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -20,12 +23,11 @@ import net.minecraftforge.network.PacketDistributor;
 
 import java.util.Map;
 import java.util.UUID;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Server-authoritative timeline and wide-area damage for Celestial Judgment. */
-@Mod.EventBusSubscriber
+@Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class UltimateManager {
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
 
@@ -33,17 +35,17 @@ public final class UltimateManager {
     private static final int AWAKENING = 100;
     private static final int ARRIVAL = 60;
     private static final int COSMIC_CHARGE = 60;
-    private static final int BEAM = 38;
-    private static final int IMPACT = 34;
+    private static final int BEAM = 44;
+    private static final int IMPACT = 46;
     private static final int FINALE = 70;
     private static final int COOLDOWN = 900;
 
-    private static final double BEAM_LENGTH = 30.0;
-    private static final double BEAM_HALF_WIDTH = 6.8;
-    private static final double BEAM_HALF_HEIGHT = 7.2;
-    private static final float BEAM_DAMAGE = 30.0F;
-    private static final double IMPACT_RADIUS = 14.5;
-    private static final float IMPACT_MAX_DAMAGE = 45.0F;
+    private static final double BEAM_LENGTH = 36.0;
+    private static final double BEAM_HALF_WIDTH = 7.8;
+    private static final double BEAM_HALF_HEIGHT = 7.8;
+    private static final float BEAM_DAMAGE = 42.0F;
+    private static final double IMPACT_RADIUS = 17.0;
+    private static final float IMPACT_MAX_DAMAGE = 68.0F;
 
     private static final class State {
         int stage;
@@ -54,7 +56,7 @@ public final class UltimateManager {
         final float lockedPitch;
         final Vec3 forward;
         final ResourceKey<Level> dimension;
-        final Set<UUID> damagedTargets = new HashSet<>();
+        final Map<UUID, Float> damageApplied = new HashMap<>();
 
         State(ServerPlayer player) {
             this.lockedPosition = player.position();
@@ -141,12 +143,13 @@ public final class UltimateManager {
                 if (state.ticks == 7) {
                     Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
                     play(level, impact, ModSounds.COSMIC_EXPLOSION.get(), 2.5F, 0.68F);
-                    applyImpact(level, player, state);
                 }
-                if (state.ticks == 15) {
+                if (state.ticks == 20) {
                     Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
                     play(level, impact, ModSounds.SHOCKWAVE.get(), 1.8F, 0.88F);
                 }
+                // Damage is released as the expanding shockwave reaches its authored peak.
+                if (state.ticks == 22) applyImpact(level, player, state);
                 if (state.ticks >= IMPACT) transition(player, state, 5);
             }
             case 5 -> {
@@ -163,8 +166,8 @@ public final class UltimateManager {
     }
 
     private static Vec3 beamStart(State state) {
-        // The imported dragon stands behind the player; its muzzle is roughly 5.2 blocks
-        // forward from the dragon root and 3.3 blocks above the player's feet.
+        // The dragon stands behind and above the player; its muzzle aligns with the
+        // visual beam origin. The 36-block corridor is also the server damage corridor.
         return state.lockedPosition.subtract(state.forward.scale(5.2)).add(0.0, 3.33, 0.0);
     }
 
@@ -182,11 +185,15 @@ public final class UltimateManager {
 
             Vec3 lateralVector = offset.subtract(state.forward.scale(along));
             if (lateralVector.length() > BEAM_HALF_WIDTH || Math.abs(offset.y) > BEAM_HALF_HEIGHT) continue;
-            if (!state.damagedTargets.add(target.getUUID())) continue;
-
-            target.hurt(level.damageSources().indirectMagic(owner, owner), BEAM_DAMAGE);
-            Vec3 push = state.forward.scale(1.8).add(0.0, 0.82, 0.0);
+            float previousDamage = state.damageApplied.getOrDefault(target.getUUID(), 0.0F);
+            if (BEAM_DAMAGE > previousDamage
+                    && target.hurt(level.damageSources().indirectMagic(owner, owner), BEAM_DAMAGE)) {
+                state.damageApplied.put(target.getUUID(), BEAM_DAMAGE);
+            }
+            Vec3 push = state.forward.scale(2.15).add(0.0, 0.95, 0.0);
             target.setDeltaMovement(target.getDeltaMovement().add(push));
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 55, 1, false, true, true));
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 65, 0, false, false, false));
             target.hurtMarked = true;
         }
     }
@@ -194,25 +201,36 @@ public final class UltimateManager {
     /** Large final detonation. Damage is authoritative and applied once at the impact phase. */
     private static void applyImpact(ServerLevel level, ServerPlayer owner, State state) {
         Vec3 impact = beamStart(state).add(state.forward.scale(BEAM_LENGTH));
-        AABB area = new AABB(impact, impact).inflate(IMPACT_RADIUS, IMPACT_RADIUS * 0.78, IMPACT_RADIUS);
+        AABB area = new AABB(impact, impact).inflate(IMPACT_RADIUS, IMPACT_RADIUS, IMPACT_RADIUS);
 
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
                 e -> e.isAlive() && e != owner && !e.isAlliedTo(owner))) {
             Vec3 center = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
             double distance = center.distanceTo(impact);
-            if (distance > IMPACT_RADIUS || !state.damagedTargets.add(target.getUUID())) continue;
+            if (distance > IMPACT_RADIUS) continue;
 
-            float falloff = (float) (1.0 - 0.40 * (distance / IMPACT_RADIUS));
-            float damage = IMPACT_MAX_DAMAGE * Math.max(0.60F, falloff);
-            target.hurt(level.damageSources().indirectMagic(owner, owner), damage);
+            // Keep the detonation dangerous even at its edge, while rewarding direct hits.
+            float falloff = (float) (1.0 - 0.30 * (distance / IMPACT_RADIUS));
+            float intendedTotalDamage = IMPACT_MAX_DAMAGE * Math.max(0.70F, falloff);
+            float previousDamage = state.damageApplied.getOrDefault(target.getUUID(), 0.0F);
+            // The beam and explosion are separated by more than the hurt-resistance window,
+            // so apply only the remaining amount needed to reach this Ultimate's damage cap.
+            // This prevents a beam hit plus detonation from accidentally becoming two full hits.
+            float remainingDamage = Math.max(0.0F, intendedTotalDamage - previousDamage);
+            if (remainingDamage > 0.0F
+                    && target.hurt(level.damageSources().indirectMagic(owner, owner), remainingDamage)) {
+                state.damageApplied.put(target.getUUID(), intendedTotalDamage);
+                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1, false, true, true));
+                target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0, false, false, false));
+            }
 
             Vec3 away = target.position().subtract(impact);
             away = new Vec3(away.x, 0.0, away.z);
             if (away.lengthSqr() < 0.0001) away = state.forward;
             else away = away.normalize();
-            double force = 2.2 + (1.0 - distance / IMPACT_RADIUS) * 1.5;
+            double force = 2.8 + (1.0 - distance / IMPACT_RADIUS) * 1.9;
             target.setDeltaMovement(target.getDeltaMovement().add(away.scale(force)
-                    .add(0.0, 0.85 + (1.0 - distance / IMPACT_RADIUS) * 0.85, 0.0)));
+                    .add(0.0, 1.05 + (1.0 - distance / IMPACT_RADIUS) * 1.10, 0.0)));
             target.hurtMarked = true;
         }
     }

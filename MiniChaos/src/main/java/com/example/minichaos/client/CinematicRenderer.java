@@ -1,5 +1,6 @@
 package com.example.minichaos.client;
 
+import com.example.minichaos.MiniChaos;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -8,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -15,6 +17,9 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 /**
@@ -22,7 +27,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
  * Uses Minecraft's position/color pipeline as a shader-independent fallback;
  * geometry is volumetric and is not a billboard or a flat dragon image.
  */
-@Mod.EventBusSubscriber(value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
+@Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CinematicRenderer {
     private static final float DARK_R = 0.055F;
     private static final float DARK_G = 0.025F;
@@ -36,6 +41,20 @@ public final class CinematicRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
+        // Rendering a complete multipart dragon is intentionally expensive. Keep the local
+        // owner's scene first, then the two nearest remote scenes for a balanced multiplayer view.
+        List<CinematicVfx.Effect> visibleEffects = new ArrayList<>();
+        for (CinematicVfx.Effect fx : effects.values()) {
+            Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
+            if (cameraPos.distanceToSqr(origin) <= 72.0 * 72.0) visibleEffects.add(fx);
+        }
+        int localPlayerId = Minecraft.getInstance().player == null
+                ? Integer.MIN_VALUE : Minecraft.getInstance().player.getId();
+        visibleEffects.sort(Comparator
+                .comparing((CinematicVfx.Effect fx) -> fx.entityId != localPlayerId)
+                .thenComparingDouble(fx -> cameraPos.distanceToSqr(new Vec3(fx.x, fx.y, fx.z))));
+        if (visibleEffects.size() > 3) visibleEffects = new ArrayList<>(visibleEffects.subList(0, 3));
+        if (visibleEffects.isEmpty()) return;
         PoseStack pose = event.getPoseStack();
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder buffer = tessellator.getBuilder();
@@ -47,10 +66,9 @@ public final class CinematicRenderer {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 
-        for (CinematicVfx.Effect fx : effects.values()) {
+        try {
+        for (CinematicVfx.Effect fx : visibleEffects) {
             Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
-            if (cameraPos.distanceToSqr(origin) > 72.0 * 72.0) continue;
-
             double yaw = Math.toRadians(fx.yaw);
             Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
             Vec3 dragonRoot = origin.subtract(forward.scale(8.5)).add(0.0, 2.55, 0.0);
@@ -63,6 +81,13 @@ public final class CinematicRenderer {
             float t = fx.stageAgeTicks();
             float gateOpen = gateProgress(fx.stage, t);
             if (gateOpen > 0.015F) drawGate(buffer, matrix, gateOpen, t);
+            if (fx.stage == 0 || (fx.stage == 1 && t < 18.0F)) {
+                pose.pushPose();
+                pose.translate(0.0, -2.48, 8.5);
+                float sigilFade = fx.stage == 0 ? smooth(t / 34.0F) : 1.0F - smooth(t / 18.0F);
+                drawAwakeningSigil(buffer, pose.last().pose(), t, sigilFade);
+                pose.popPose();
+            }
 
             if (fx.stage >= 1) {
                 float emergence = fx.stage == 1 ? smooth(t / 30.0F) : 1.0F;
@@ -82,9 +107,12 @@ public final class CinematicRenderer {
         }
 
         BufferUploader.drawWithShader(buffer.end());
-        RenderSystem.enableCull();
-        RenderSystem.enableDepthTest();
-        RenderSystem.disableBlend();
+        } finally {
+            // Restore shared renderer state even if a malformed effect fails during drawing.
+            RenderSystem.enableCull();
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+        }
     }
 
     private static void drawDragon(BufferBuilder b, PoseStack pose, int stage, float t, float emergence) {
@@ -408,92 +436,181 @@ public final class CinematicRenderer {
         }
     }
 
+    private static void drawAwakeningSigil(BufferBuilder b, Matrix4f m, float t, float fade) {
+        if (fade <= 0.01F) return;
+        double radius = 1.2 + smooth(t / 42.0F) * 4.9;
+        horizontalRing(b, m, 0.0, 0.0, 0.0, radius, radius, 0.065,
+                0.63F, 0.18F, 1.0F, 0.86F * fade, t * 0.012, 48);
+        horizontalRing(b, m, 0.0, 0.025, 0.0, radius * 0.78, radius * 0.78, 0.035,
+                0.95F, 0.72F, 1.0F, 0.72F * fade, -t * 0.018, 40);
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6.0 + t * 0.006;
+            double inner = radius * 0.60;
+            double outer = radius * (0.91 + 0.06 * Math.sin(t * 0.09 + i));
+            Vec3 from = new Vec3(Math.cos(a) * inner, 0.035, Math.sin(a) * inner);
+            Vec3 to = new Vec3(Math.cos(a + 0.035) * outer, 0.05, Math.sin(a + 0.035) * outer);
+            tube(b, m, from, to, 0.035, 0.70F, 0.26F, 1.0F, 0.84F * fade);
+        }
+        ellipsoid(b, m, 0.0, 0.08, 0.0, 0.42, 0.12, 0.42,
+                0.72F, 0.34F, 1.0F, 0.45F * fade);
+    }
+
     private static void drawCharge(BufferBuilder b, Matrix4f m, float t) {
         float charge = smooth(t / 60.0F);
-        double radius = 0.3 + charge * 1.2;
-        double pulse = 1.0 + 0.055 * Math.sin(t * 0.6);
-        ellipsoid(b, m, 0.0, 0.78, 3.42, radius * 0.52 * pulse, radius * 0.52 * pulse, radius * 0.82,
-                0.75F, 0.31F, 1.0F, 0.24F + charge * 0.32F);
-        ellipsoid(b, m, 0.0, 0.78, 3.46, radius * 0.22, radius * 0.22, radius * 0.34,
-                0.96F, 0.82F, 1.0F, 0.92F);
-        for (int i = 0; i < 9; i++) {
-            double a = i * Math.PI * 2.0 / 9.0 + t * 0.09;
-            Vec3 p1 = new Vec3(Math.cos(a) * radius * 1.20, 0.78 + Math.sin(a) * radius * 0.82, 3.20 + Math.sin(a * 2.0) * 0.13);
-            Vec3 p2 = new Vec3(Math.cos(a + 0.38) * radius * 0.42, 0.78 + Math.sin(a + 0.38) * radius * 0.35, 3.45);
-            tube(b, m, p1, p2, 0.025, 0.82F, 0.34F, 1.0F, 0.95F);
+        double radius = 0.34 + charge * 1.35;
+        double pulse = 1.0 + 0.07 * Math.sin(t * 0.58);
+        Vec3 core = new Vec3(0.0, 0.78, 3.44);
+
+        // Three nested cores: a diffuse violet shell, bright plasma and a white-hot center.
+        ellipsoid(b, m, core.x, core.y, core.z,
+                radius * 0.76 * pulse, radius * 0.72 * pulse, radius * 0.93,
+                0.57F, 0.17F, 1.0F, 0.20F + charge * 0.34F);
+        ellipsoid(b, m, core.x, core.y, core.z + 0.025,
+                radius * 0.43, radius * 0.43, radius * 0.60,
+                0.86F, 0.52F, 1.0F, 0.52F + charge * 0.25F);
+        ellipsoid(b, m, core.x, core.y, core.z + 0.055,
+                radius * 0.19, radius * 0.19, radius * 0.30,
+                1.0F, 0.96F, 1.0F, 0.98F);
+
+        // Orbiting energy rings precess around the dragon's muzzle in different planes.
+        ellipseTube(b, m, core.x, core.y, core.z, radius * 1.08, radius * 0.82, 0.045,
+                0.77F, 0.34F, 1.0F, 0.88F, t * 0.075);
+        ellipseTube(b, m, core.x, core.y, core.z + 0.06, radius * 0.82, radius * 1.12, 0.032,
+                0.95F, 0.68F, 1.0F, 0.76F, -t * 0.061);
+
+        // Twelve small plasma nodes orbit and stream inward as the charge peaks.
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI * 2.0 / 12.0 + t * 0.105;
+            double orbit = radius * (1.48 - 0.36 * charge);
+            Vec3 node = new Vec3(Math.cos(a) * orbit,
+                    core.y + Math.sin(a) * orbit * 0.78,
+                    core.z + Math.sin(a * 2.0 + t * 0.04) * 0.28);
+            ellipsoid(b, m, node.x, node.y, node.z, 0.075 + charge * 0.055,
+                    0.075 + charge * 0.055, 0.11 + charge * 0.06,
+                    0.78F, 0.35F, 1.0F, 0.80F);
+            Vec3 inward = core.add(node.subtract(core).scale(0.40 - charge * 0.12));
+            tube(b, m, node, inward, 0.018 + charge * 0.012,
+                    0.83F, 0.45F, 1.0F, 0.72F);
+        }
+
+        // Uneven electrical forks keep the charge from looking like a static orb.
+        for (int i = 0; i < 10; i++) {
+            double a = i * Math.PI * 2.0 / 10.0 + t * 0.13;
+            double r1 = radius * (0.72 + 0.12 * Math.sin(t * 0.19 + i));
+            double r2 = radius * (1.25 + 0.18 * Math.cos(t * 0.14 + i * 1.7));
+            Vec3 p1 = new Vec3(Math.cos(a) * r1, core.y + Math.sin(a) * r1 * 0.78, core.z);
+            Vec3 p2 = new Vec3(Math.cos(a + 0.13) * r2, core.y + Math.sin(a + 0.13) * r2 * 0.9, core.z + 0.12);
+            Vec3 p3 = new Vec3(Math.cos(a + 0.24) * r1 * 0.54, core.y + Math.sin(a + 0.24) * r1 * 0.45, core.z + 0.24);
+            tube(b, m, p1, p2, 0.026, 0.91F, 0.55F, 1.0F, 0.90F);
+            tube(b, m, p2, p3, 0.018, 1.0F, 0.88F, 1.0F, 0.86F);
         }
     }
 
     private static void drawBeam(BufferBuilder b, Matrix4f m, float t) {
+        final double beamLength = 36.0;
         float grow = smooth(t / 8.0F);
-        float length = 3.0F + grow * 27.0F;
-        double pulse = 0.88 + 0.12 * Math.sin(t * 0.72);
-        double radius = (0.82 + Math.sin(Math.min(1.0F, t / 38.0F) * Math.PI) * 0.55) * pulse;
+        float fadeOut = 1.0F - smooth((t - 38.0F) / 6.0F);
+        float visibility = smooth(t / 2.5F) * fadeOut;
+        double length = 2.0 + grow * (beamLength - 2.0);
+        double pulse = 0.94 + 0.06 * Math.sin(t * 0.78);
+        double radius = (0.90 + 0.25 * Math.sin(Math.min(1.0F, t / 44.0F) * Math.PI)) * pulse;
         Vec3 start = new Vec3(0.0, 0.78, 3.44);
         Vec3 end = new Vec3(0.0, 0.78, 3.44 + length);
 
-        // Broad violet envelope, dense amethyst shell and near-white central lance.
-        tube(b, m, start, end, radius * 3.55, 0.25F, 0.045F, 0.72F, 0.22F);
-        tube(b, m, start, end, radius * 2.35, 0.55F, 0.16F, 1.0F, 0.40F);
-        tube(b, m, start, end, radius * 1.35, 0.82F, 0.55F, 1.0F, 0.78F);
-        tube(b, m, start, end, radius * 0.38, 1.0F, 0.96F, 1.0F, 0.98F);
+        // A tapered, layered beam: broad dark-violet halo, plasma casing and white core.
+        taperedTube(b, m, start, end, radius * 0.65, radius * 5.75,
+                0.24F, 0.035F, 0.68F, 0.18F * visibility);
+        taperedTube(b, m, start, end, radius * 0.43, radius * 4.05,
+                0.57F, 0.15F, 1.0F, 0.34F * visibility);
+        taperedTube(b, m, start, end, radius * 0.23, radius * 2.35,
+                0.84F, 0.57F, 1.0F, 0.68F * visibility);
+        taperedTube(b, m, start, end, radius * 0.075, radius * 0.72,
+                1.0F, 0.97F, 1.0F, 0.98F * visibility);
 
-        // Eight twisting energy cords travel along the beam at different phases.
-        for (int strand = 0; strand < 8; strand++) {
+        // Four rotating filaments form a visible corkscrew inside the beam.
+        for (int strand = 0; strand < 4; strand++) {
             Vec3 previous = start;
-            for (int i = 1; i <= 20; i++) {
-                double f = i / 20.0;
-                double angle = f * 10.5 + t * 0.20 + strand * Math.PI / 4.0;
-                double r = radius * (0.96 + 0.25 * Math.sin(t * 0.14 + strand));
+            for (int i = 1; i <= 22; i++) {
+                double f = i / 22.0;
+                double angle = f * 13.0 + t * 0.23 + strand * Math.PI * 0.5;
+                double r = radius * (0.52 + f * 0.88) * (0.88 + 0.12 * Math.sin(t * 0.15 + strand));
                 Vec3 next = new Vec3(Math.cos(angle) * r, 0.78 + Math.sin(angle) * r,
                         3.44 + length * f);
-                tube(b, m, previous, next, 0.045, 0.78F, 0.40F, 1.0F, 0.94F);
+                tube(b, m, previous, next, 0.048, 0.82F, 0.43F, 1.0F, 0.86F * visibility);
                 previous = next;
             }
         }
 
-        // Expanding transverse rings make the beam read as a high-energy 3D column.
+        // Pulsing transverse hoops travel toward the impact point.
         for (int ring = 0; ring < 5; ring++) {
-            double z = 5.0 + ring * (length - 2.0) / 4.0;
-            double r = radius * (1.18 + 0.18 * Math.sin(t * 0.18 + ring));
-            ellipseTube(b, m, 0.0, 0.78, z, r, r, 0.055,
-                    0.78F, 0.42F, 1.0F, 0.72F, t * 0.08 + ring);
+            double f = (ring + 1) / 6.0;
+            double z = 3.44 + length * f;
+            double r = radius * (0.82 + f * 3.45) * (1.0 + 0.10 * Math.sin(t * 0.22 + ring));
+            ellipseTube(b, m, 0.0, 0.78, z, r, r, 0.050,
+                    0.84F, 0.48F, 1.0F, 0.76F * visibility, t * 0.10 + ring * 0.45);
         }
+
+        // White-violet muzzle flash and a charged impact lens at the far end.
+        ellipsoid(b, m, 0.0, 0.78, 3.48, radius * 0.62, radius * 0.62, radius * 0.42,
+                1.0F, 0.86F, 1.0F, 0.70F * visibility);
+        ellipsoid(b, m, 0.0, 0.78, 3.44 + length, radius * 2.2, radius * 2.2, 0.75,
+                0.78F, 0.35F, 1.0F, 0.28F * visibility);
     }
 
     private static void drawImpact(BufferBuilder b, Matrix4f m, float t) {
-        float p = smooth(Math.min(1.0F, t / 24.0F));
-        float fade = 1.0F - smooth(Math.max(0.0F, (t - 22.0F) / 12.0F));
-        double radius = 0.65 + p * 6.6;
-        double z = 3.44 + 30.0;
+        float expansion = smooth(Math.min(1.0F, t / 22.0F));
+        float fade = 1.0F - smooth(Math.max(0.0F, (t - 32.0F) / 14.0F));
+        double radius = 0.8 + expansion * 11.6;
+        double z = 3.44 + 36.0;
         double y = 0.78;
 
-        // Dense white-violet detonation core and a wide translucent shock shell.
-        ellipsoid(b, m, 0.0, y, z, radius * 0.92, radius * 0.92, radius * 0.78,
-                0.62F, 0.13F, 1.0F, 0.22F * fade);
-        ellipsoid(b, m, 0.0, y, z, radius * 0.54, radius * 0.54, radius * 0.48,
-                0.88F, 0.48F, 1.0F, 0.34F * fade);
-        ellipsoid(b, m, 0.0, y, z, radius * 0.22, radius * 0.22, radius * 0.24,
-                1.0F, 0.94F, 1.0F, 0.88F * fade);
+        // Detonation core blossoms in three layers and then gradually becomes transparent.
+        ellipsoid(b, m, 0.0, y, z, radius * 0.92, radius * 0.92, radius * 0.82,
+                0.58F, 0.12F, 1.0F, 0.20F * fade);
+        ellipsoid(b, m, 0.0, y, z, radius * 0.58, radius * 0.58, radius * 0.55,
+                0.88F, 0.47F, 1.0F, 0.34F * fade);
+        ellipsoid(b, m, 0.0, y, z, radius * 0.24, radius * 0.24, radius * 0.30,
+                1.0F, 0.95F, 1.0F, 0.88F * fade);
 
-        // Several expanding circular shock fronts, staggered to create depth.
+        // Three expanding spherical fronts make the burst read at long range.
         ellipseTube(b, m, 0.0, y, z, radius * 1.18, radius * 1.18, 0.13,
-                0.90F, 0.48F, 1.0F, 0.92F * fade, t * 0.055);
-        ellipseTube(b, m, 0.0, y, z - 0.28, radius * 1.62, radius * 1.62, 0.085,
-                0.58F, 0.18F, 1.0F, 0.78F * fade, -t * 0.043);
-        ellipseTube(b, m, 0.0, y, z + 0.24, radius * 1.94, radius * 1.94, 0.055,
-                0.80F, 0.62F, 1.0F, 0.58F * fade, t * 0.032);
+                0.92F, 0.48F, 1.0F, 0.90F * fade, t * 0.055);
+        ellipseTube(b, m, 0.0, y, z - 0.34, radius * 1.60, radius * 1.60, 0.085,
+                0.60F, 0.18F, 1.0F, 0.78F * fade, -t * 0.043);
+        ellipseTube(b, m, 0.0, y, z + 0.28, radius * 1.92, radius * 1.92, 0.055,
+                0.82F, 0.64F, 1.0F, 0.60F * fade, t * 0.032);
 
-        // Jagged reality fractures radiate outward like broken purple glass.
-        for (int i = 0; i < 20; i++) {
-            double a = i * Math.PI * 2.0 / 20.0 + t * 0.009;
-            double r1 = radius * (0.58 + 0.10 * Math.sin(i * 1.7));
-            double r2 = radius * (1.45 + 0.24 * Math.sin(i * 2.31 + t * 0.06));
+        // Ground shockwave spreads beneath the aerial detonation across the impact zone.
+        double groundRadius = 0.8 + expansion * 17.0;
+        horizontalRing(b, m, 0.0, -2.42, z, groundRadius, groundRadius * 0.84, 0.12,
+                0.89F, 0.42F, 1.0F, 0.94F * fade, t * 0.025, 56);
+        horizontalRing(b, m, 0.0, -2.38, z, groundRadius * 0.70, groundRadius * 0.58, 0.075,
+                0.66F, 0.25F, 1.0F, 0.72F * fade, -t * 0.032, 48);
+        horizontalRing(b, m, 0.0, -2.34, z, groundRadius * 1.08, groundRadius * 0.94, 0.045,
+                1.0F, 0.83F, 1.0F, 0.58F * fade, t * 0.018, 56);
+
+        // Jagged reality fractures spread in the air around the detonation.
+        for (int i = 0; i < 24; i++) {
+            double a = i * Math.PI * 2.0 / 24.0 + t * 0.009;
+            double r1 = radius * (0.48 + 0.12 * Math.sin(i * 1.7));
+            double r2 = radius * (1.42 + 0.22 * Math.sin(i * 2.31 + t * 0.06));
             Vec3 p1 = new Vec3(Math.cos(a) * r1, y + Math.sin(a) * r1, z);
             Vec3 p2 = new Vec3(Math.cos(a + 0.07) * r2, y + Math.sin(a + 0.07) * r2, z + 0.12);
-            Vec3 p3 = new Vec3(Math.cos(a + 0.13) * r2 * 1.11, y + Math.sin(a + 0.13) * r2 * 1.11, z - 0.10);
+            Vec3 p3 = new Vec3(Math.cos(a + 0.13) * r2 * 1.10, y + Math.sin(a + 0.13) * r2 * 1.10, z - 0.10);
             tube(b, m, p1, p2, 0.075, 0.72F, 0.30F, 1.0F, 0.92F * fade);
             tube(b, m, p2, p3, 0.032, 0.94F, 0.76F, 1.0F, 0.82F * fade);
+        }
+
+        // Ground fissures fan out from the shockwave's center in broken, angular paths.
+        for (int i = 0; i < 18; i++) {
+            double a = i * Math.PI * 2.0 / 18.0 + 0.035 * Math.sin(t * 0.07 + i);
+            double inner = groundRadius * (0.20 + 0.04 * Math.sin(i * 2.0));
+            double outer = groundRadius * (0.72 + 0.22 * Math.sin(i * 1.31 + t * 0.035));
+            Vec3 p1 = new Vec3(Math.cos(a) * inner, -2.39, z + Math.sin(a) * inner * 0.84);
+            Vec3 p2 = new Vec3(Math.cos(a + 0.045) * outer * 0.62, -2.36, z + Math.sin(a + 0.045) * outer * 0.52);
+            Vec3 p3 = new Vec3(Math.cos(a - 0.025) * outer, -2.33, z + Math.sin(a - 0.025) * outer * 0.84);
+            tube(b, m, p1, p2, 0.055, 0.68F, 0.25F, 1.0F, 0.78F * fade);
+            tube(b, m, p2, p3, 0.028, 0.95F, 0.73F, 1.0F, 0.70F * fade);
         }
     }
 
@@ -589,10 +706,49 @@ public final class CinematicRenderer {
         }
     }
 
+    private static void taperedTube(BufferBuilder b, Matrix4f m, Vec3 start, Vec3 end,
+                                    double startRadius, double endRadius,
+                                    float cr, float cg, float cb, float alpha) {
+        Vec3 axis = end.subtract(start);
+        double length = axis.length();
+        if (length < 0.0001 || startRadius <= 0.0 || endRadius <= 0.0) return;
+        axis = axis.scale(1.0 / length);
+        Vec3 reference = Math.abs(axis.y) < 0.88 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+        Vec3 u = axis.cross(reference).normalize();
+        Vec3 v = axis.cross(u).normalize();
+        int segments = 22;
+        for (int i = 0; i < segments; i++) {
+            double a1 = i * Math.PI * 2.0 / segments;
+            double a2 = (i + 1) * Math.PI * 2.0 / segments;
+            Vec3 s1 = start.add(u.scale(Math.cos(a1) * startRadius)).add(v.scale(Math.sin(a1) * startRadius));
+            Vec3 s2 = start.add(u.scale(Math.cos(a2) * startRadius)).add(v.scale(Math.sin(a2) * startRadius));
+            Vec3 e1 = end.add(u.scale(Math.cos(a1) * endRadius)).add(v.scale(Math.sin(a1) * endRadius));
+            Vec3 e2 = end.add(u.scale(Math.cos(a2) * endRadius)).add(v.scale(Math.sin(a2) * endRadius));
+            triangle(b, m, s1, s2, e2, cr, cg, cb, alpha);
+            triangle(b, m, s1, e2, e1, cr, cg, cb, alpha);
+        }
+    }
+
+    private static void horizontalRing(BufferBuilder b, Matrix4f m, double cx, double y, double cz,
+                                       double rx, double rz, double thickness,
+                                       float cr, float cg, float cb, float alpha,
+                                       double rotation, int segments) {
+        if (rx <= 0.0 || rz <= 0.0 || segments < 8) return;
+        Vec3 previous = new Vec3(cx + Math.cos(rotation) * rx, y,
+                cz + Math.sin(rotation) * rz);
+        for (int i = 1; i <= segments; i++) {
+            double a = rotation + Math.PI * 2.0 * i / segments;
+            Vec3 next = new Vec3(cx + Math.cos(a) * rx, y,
+                    cz + Math.sin(a) * rz);
+            tube(b, m, previous, next, thickness, cr, cg, cb, alpha);
+            previous = next;
+        }
+    }
+
     private static void ellipseTube(BufferBuilder b, Matrix4f m, double cx, double cy, double cz,
                                     double rx, double ry, double thickness, float cr, float cg, float cb,
                                     float alpha, double rotation) {
-        int segments = 58;
+        int segments = 44;
         Vec3 previous = new Vec3(cx + Math.cos(rotation) * rx, cy + Math.sin(rotation) * ry, cz);
         for (int i = 1; i <= segments; i++) {
             double a = rotation + Math.PI * 2.0 * i / segments;

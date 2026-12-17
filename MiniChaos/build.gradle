@@ -61,7 +61,7 @@ tasks.named('processResources', ProcessResources).configure {
         mod_license: 'MIT',
         mod_version: project.version,
         mod_authors: 'Mini Chaos',
-        mod_description: 'A small chaos orb with five random magical effects.'
+        mod_description: 'A magical Chaos Orb with five random abilities and the Celestial Judgment ultimate.'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {

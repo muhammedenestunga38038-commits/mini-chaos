@@ -35,59 +35,79 @@ public final class DragonMesh {
         if (parts == null || parts.length == 0) return false;
 
         Matrix4f base = pose.last().pose();
+        PoseStack animatedPose = new PoseStack();
         float fold = stage == 1
-                ? lerp(32.0F, 0.0F, smooth(ticks / 42.0F))
-                : stage == 5 ? lerp(0.0F, 44.0F, smooth(ticks / 68.0F)) : 0.0F;
-        float flapAmount = stage == 1 ? 8.5F : stage == 2 ? 5.5F : stage == 5 ? 3.5F : 2.8F;
-        float flapSpeed = stage == 1 ? 0.20F : 0.115F;
+                ? lerp(38.0F, 0.0F, smooth(ticks / 46.0F))
+                : stage == 5 ? lerp(0.0F, 52.0F, smooth(ticks / 70.0F)) : 0.0F;
+        float flapAmount = switch (stage) {
+            case 1 -> 10.5F;
+            case 2 -> 6.8F;
+            case 3 -> 4.2F;
+            case 4 -> 8.8F;
+            case 5 -> 5.2F;
+            default -> 3.2F;
+        };
+        float flapSpeed = stage == 1 || stage == 4 ? 0.155F : 0.105F;
 
         for (MeshPart part : parts) {
             Matrix4f matrix = base;
             if (part.animationPart() != 0) {
-                PoseStack animated = new PoseStack();
-                animated.last().pose().set(base);
+                // Reuse one scratch pose stack for all articulated parts in this frame.
+                animatedPose.last().pose().set(base);
 
                 switch (part.animationPart()) {
                     case 1, 2 -> {
                         int side = part.animationPart() == 1 ? -1 : 1;
-                        float flap = (float) Math.sin(ticks * flapSpeed + (side < 0 ? 0.0 : Math.PI)) * flapAmount;
-                        animated.translate(side * 0.72F, 0.82F, -0.28F);
-                        // Fold toward the rear during entry/exit, then breathe with a restrained wing beat.
-                        animated.mulPose(Axis.YP.rotationDegrees(side * fold));
-                        animated.mulPose(Axis.ZP.rotationDegrees(side * flap));
-                        animated.translate(-side * 0.72F, -0.82F, 0.28F);
+                        float phase = ticks * flapSpeed + (side < 0 ? 0.0F : (float) Math.PI);
+                        float cycle = (float) Math.sin(phase);
+                        // Downstrokes are strong and quick; upstrokes are softer and slower.
+                        float flap = (cycle >= 0.0F ? cycle : cycle * 0.62F) * flapAmount;
+                        float secondary = (float) Math.sin(phase * 0.5F + 0.4F) * 2.2F;
+                        animatedPose.translate(side * 0.72F, 0.82F, -0.28F);
+                        animatedPose.mulPose(Axis.YP.rotationDegrees(side * (fold + secondary)));
+                        animatedPose.mulPose(Axis.XP.rotationDegrees(side * flap * 0.22F));
+                        animatedPose.mulPose(Axis.ZP.rotationDegrees(side * flap));
+                        animatedPose.translate(-side * 0.72F, -0.82F, 0.28F);
                     }
                     case 3 -> {
-                        float headPitch = stage == 1
-                                ? -10.0F * (1.0F - smooth(ticks / 34.0F))
-                                : stage == 2 ? -2.5F + (float) Math.sin(ticks * 0.13F) * 2.2F
-                                : stage == 5 ? 7.0F * smooth(ticks / 30.0F) : 0.0F;
-                        animated.translate(0.0F, 0.78F, 2.08F);
-                        animated.mulPose(Axis.XP.rotationDegrees(headPitch));
-                        animated.translate(0.0F, -0.78F, -2.08F);
+                        float headPitch = switch (stage) {
+                            case 1 -> -13.0F * (1.0F - smooth(ticks / 38.0F));
+                            case 2 -> -4.0F + (float) Math.sin(ticks * 0.105F) * 2.8F;
+                            case 3 -> -6.0F + 2.0F * smooth(ticks / 12.0F);
+                            case 4 -> 4.5F * (1.0F - smooth(ticks / 18.0F));
+                            case 5 -> 10.0F * smooth(ticks / 32.0F);
+                            default -> 0.0F;
+                        };
+                        float headYaw = stage == 2 ? (float) Math.sin(ticks * 0.045F) * 3.0F : 0.0F;
+                        animatedPose.translate(0.0F, 0.78F, 2.08F);
+                        animatedPose.mulPose(Axis.YP.rotationDegrees(headYaw));
+                        animatedPose.mulPose(Axis.XP.rotationDegrees(headPitch));
+                        animatedPose.translate(0.0F, -0.78F, -2.08F);
                     }
                     case 4 -> {
-                        float tailYaw = (float) Math.sin(ticks * 0.075F) * (stage == 5 ? 13.0F : 8.0F);
-                        animated.translate(0.0F, 0.32F, -2.18F);
-                        animated.mulPose(Axis.YP.rotationDegrees(tailYaw));
-                        animated.translate(0.0F, -0.32F, 2.18F);
+                        float tailYaw = (float) (Math.sin(ticks * 0.072F) * 8.5F
+                                + Math.sin(ticks * 0.031F + 0.8F) * 4.0F) * (stage == 5 ? 1.35F : 1.0F);
+                        animatedPose.translate(0.0F, 0.32F, -2.18F);
+                        animatedPose.mulPose(Axis.YP.rotationDegrees(tailYaw));
+                        animatedPose.translate(0.0F, -0.32F, 2.18F);
                     }
                     case 5 -> {
                         float jawOpen = switch (stage) {
                             case 1 -> 13.0F * smooth((ticks - 12.0F) / 10.0F)
                                     * (1.0F - smooth((ticks - 38.0F) / 9.0F));
-                            case 2 -> 9.0F + (float) Math.sin(ticks * 0.10F) * 1.5F;
-                            case 3 -> 3.0F;
-                            case 5 -> 8.0F * (1.0F - smooth(ticks / 25.0F));
+                            case 2 -> 12.0F + (float) Math.sin(ticks * 0.10F) * 2.0F;
+                            case 3 -> 7.0F;
+                            case 4 -> 3.0F;
+                            case 5 -> 10.0F * (1.0F - smooth(ticks / 28.0F));
                             default -> 0.0F;
                         };
-                        animated.translate(0.0F, 0.94F, 2.72F);
-                        animated.mulPose(Axis.XP.rotationDegrees(jawOpen));
-                        animated.translate(0.0F, -0.94F, -2.72F);
+                        animatedPose.translate(0.0F, 0.94F, 2.72F);
+                        animatedPose.mulPose(Axis.XP.rotationDegrees(jawOpen));
+                        animatedPose.translate(0.0F, -0.94F, -2.72F);
                     }
                     default -> { }
                 }
-                matrix = animated.last().pose();
+                matrix = animatedPose.last().pose();
             }
 
             float[] vertices = part.vertices();

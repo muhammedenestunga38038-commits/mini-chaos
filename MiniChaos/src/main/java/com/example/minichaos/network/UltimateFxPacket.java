@@ -1,10 +1,13 @@
 package com.example.minichaos.network;
 
-import com.example.minichaos.client.CinematicVfx;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
+
 import java.util.function.Supplier;
 
+/** Client visual-state packet. The client-only class is resolved only on physical clients. */
 public record UltimateFxPacket(int entityId, int stage, double x, double y, double z,
                                float yaw, int elapsedTicks) {
     public static void encode(UltimateFxPacket msg, FriendlyByteBuf buf) {
@@ -25,8 +28,9 @@ public record UltimateFxPacket(int entityId, int stage, double x, double y, doub
 
     public static void handle(UltimateFxPacket msg, Supplier<NetworkEvent.Context> context) {
         NetworkEvent.Context ctx = context.get();
-        ctx.enqueueWork(() -> CinematicVfx.start(msg.entityId(), msg.stage(),
-                msg.x(), msg.y(), msg.z(), msg.yaw(), msg.elapsedTicks()));
+        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                com.example.minichaos.client.CinematicVfx.start(
+                        msg.entityId(), msg.stage(), msg.x(), msg.y(), msg.z(), msg.yaw(), msg.elapsedTicks())));
         ctx.setPacketHandled(true);
     }
 }

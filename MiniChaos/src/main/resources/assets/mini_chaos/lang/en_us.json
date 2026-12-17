@@ -15,5 +15,19 @@
   "subtitle.mini_chaos.celestial_cosmic_explosion": "Cosmic explosion",
   "subtitle.mini_chaos.celestial_shockwave": "Shockwave",
   "subtitle.mini_chaos.celestial_dragon_depart": "The dragon returns to its realm",
-  "subtitle.mini_chaos.celestial_gate_close": "Dimensional gate closing"
+  "subtitle.mini_chaos.celestial_gate_close": "Dimensional gate closing",
+  "message.mini_chaos.ability.speed": "✦ Speed ability activated!",
+  "message.mini_chaos.ability.jump": "✦ Jump ability activated!",
+  "message.mini_chaos.ability.levitation": "✦ Levitation ability activated!",
+  "message.mini_chaos.ability.magic_burst": "✦ Magic Burst activated!",
+  "message.mini_chaos.ability.fireworks": "✦ Cosmic fireworks activated!",
+  "tooltip.mini_chaos.chaos_orb.description": "Right-click to unleash a random chaotic power.",
+  "tooltip.mini_chaos.chaos_orb.abilities": "5 random normal abilities",
+  "tooltip.mini_chaos.chaos_orb.ultimate": "R: Celestial Judgment (45s cooldown)",
+  "hud.mini_chaos.celestial.awakening": "CELESTIAL JUDGMENT  /  AWAKENING",
+  "hud.mini_chaos.celestial.arrival": "THE CELESTIAL DRAGON HAS ARRIVED",
+  "hud.mini_chaos.celestial.charge": "COSMIC CORE — MAXIMUM CHARGE",
+  "hud.mini_chaos.celestial.judgment": "CELESTIAL JUDGMENT",
+  "hud.mini_chaos.celestial.impact": "REALITY SHATTER",
+  "hud.mini_chaos.celestial.final": "THE HEAVENS FALL SILENT"
 }

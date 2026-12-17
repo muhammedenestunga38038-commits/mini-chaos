@@ -30,6 +30,7 @@ public final class CinematicCamera {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) {
             restore(mc);
+            CinematicVfx.clearAll();
             return;
         }
 
@@ -68,30 +69,30 @@ public final class CinematicCamera {
             }
             case 1 -> {
                 // Wide hero shot: player foreground, complete dragon silhouette in the background.
-                desired = origin.add(forward.scale(10.0)).add(right.scale(13.5)).add(0.0, 8.2, 0.0);
-                target = origin.subtract(forward.scale(6.2)).add(0.0, 3.35, 0.0);
+                desired = origin.add(forward.scale(12.5)).add(right.scale(15.5)).add(0.0, 9.2, 0.0);
+                target = origin.subtract(forward.scale(6.8)).add(0.0, 3.55, 0.0);
             }
             case 2 -> {
                 // Orbit around the dragon's head without pushing the wings/body out of every frame.
                 Vec3 dragonHead = origin.subtract(forward.scale(3.85)).add(0.0, 3.0, 0.0);
-                double orbit = Math.sin(t * 0.035) * 1.15;
-                desired = dragonHead.add(forward.scale(7.4)).add(right.scale(6.6 + orbit)).add(0.0, 2.25, 0.0);
+                double orbit = Math.sin(t * 0.030) * 2.0;
+                desired = dragonHead.add(forward.scale(8.2)).add(right.scale(7.8 + orbit)).add(0.0, 2.7, 0.0);
                 target = dragonHead.add(0.0, 0.2, 0.0);
             }
             case 3 -> {
                 // Side tracking view follows the beam, not the dragon's shoulder.
-                desired = origin.add(forward.scale(7.5)).add(right.scale(13.0)).add(0.0, 8.0, 0.0);
-                target = origin.add(forward.scale(13.5)).add(0.0, 2.25, 0.0);
+                desired = origin.add(forward.scale(10.0)).add(right.scale(15.0)).add(0.0, 9.5, 0.0);
+                target = origin.add(forward.scale(19.0)).add(0.0, 2.7, 0.0);
             }
             case 4 -> {
                 // A pulled-back impact shot keeps the impact and the expanding shockwave in frame.
-                desired = origin.add(forward.scale(16.0)).add(right.scale(18.0)).add(0.0, 13.5, 0.0);
-                target = origin.add(forward.scale(25.0)).add(0.0, 2.0, 0.0);
+                desired = origin.add(forward.scale(23.0)).add(right.scale(23.0)).add(0.0, 17.0, 0.0);
+                target = origin.add(forward.scale(33.0)).add(0.0, 1.3, 0.0);
             }
             case 5 -> {
                 // Final wide shot returns to the player/dragon composition before the gate closes.
-                desired = origin.add(forward.scale(10.0)).add(right.scale(12.0)).add(0.0, 8.0, 0.0);
-                target = origin.subtract(forward.scale(5.7)).add(0.0, 3.2, 0.0);
+                desired = origin.add(forward.scale(12.0)).add(right.scale(14.0)).add(0.0, 9.0, 0.0);
+                target = origin.subtract(forward.scale(6.0)).add(0.0, 3.4, 0.0);
             }
             default -> {
                 desired = origin.subtract(forward.scale(8.0)).add(0.0, 3.0, 0.0);
@@ -110,10 +111,12 @@ public final class CinematicCamera {
         float cameraYaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
         float cameraPitch = (float) -Math.toDegrees(Math.atan2(look.y, Math.max(0.0001, horizontal)));
 
+        // Snapshot the prior tick first, then assign this tick's transform. The renderer
+        // interpolates the camera entity using partialTick, removing visible 20 Hz stepping.
+        cameraAnchor.setOldPosAndRot();
         cameraAnchor.setPos(smoothedPosition.x, smoothedPosition.y, smoothedPosition.z);
         cameraAnchor.setYRot(cameraYaw);
         cameraAnchor.setXRot(cameraPitch);
-        cameraAnchor.setOldPosAndRot();
     }
 
     @SubscribeEvent
@@ -124,16 +127,18 @@ public final class CinematicCamera {
         if (fx == null) return;
         float t = fx.stageAgeTicks();
         float strength = switch (fx.stage) {
-            case 1 -> 0.22F;
-            case 2 -> 0.10F;
-            case 3 -> 0.46F;
-            case 4 -> Math.max(0.0F, 1.4F * (1.0F - t / 34.0F));
+            case 1 -> 0.24F;
+            case 2 -> 0.12F;
+            case 3 -> 0.58F;
+            case 4 -> Math.max(0.0F, 1.65F * (1.0F - t / 46.0F));
             default -> 0.0F;
         };
-        float pulse = (float) Math.sin((fx.elapsedTicks + t) * 0.88F) * strength;
-        event.setRoll(event.getRoll() + pulse * 0.75F);
-        event.setYaw(event.getYaw() + pulse * 0.12F);
-        event.setPitch(event.getPitch() + pulse * 0.08F);
+        float time = fx.elapsedTicks + t;
+        float pulse = (float) Math.sin(time * 0.92F) * strength;
+        float secondary = (float) Math.sin(time * 1.73F + 0.7F) * strength * 0.34F;
+        event.setRoll(event.getRoll() + pulse * 0.66F + secondary * 0.35F);
+        event.setYaw(event.getYaw() + pulse * 0.11F + secondary * 0.05F);
+        event.setPitch(event.getPitch() + pulse * 0.08F - secondary * 0.035F);
     }
 
     @SubscribeEvent
@@ -170,8 +175,8 @@ public final class CinematicCamera {
             case 0 -> lerp(1.0F, 0.92F, smooth(t / 100.0F));
             case 1 -> lerp(1.02F, 1.10F, smooth(t / 60.0F));
             case 2 -> 0.91F + 0.015F * (float) Math.sin(t * 0.06F);
-            case 3 -> lerp(0.92F, 1.12F, smooth(t / 38.0F));
-            case 4 -> lerp(1.12F, 0.96F, smooth(t / 34.0F));
+            case 3 -> lerp(0.92F, 1.16F, smooth(t / 44.0F));
+            case 4 -> lerp(1.22F, 1.05F, smooth(t / 46.0F));
             case 5 -> lerp(1.08F, 1.0F, smooth(t / 70.0F));
             default -> 1.0F;
         };

@@ -35,13 +35,27 @@ public final class CinematicVfx {
     private static final Map<Integer, Effect> EFFECTS = new ConcurrentHashMap<>();
 
     public static void start(int entityId, int stage, double x, double y, double z, float yaw, int elapsedTicks) {
-        if (stage < 0) EFFECTS.remove(entityId);
-        else EFFECTS.put(entityId, new Effect(entityId, stage, x, y, z, yaw, elapsedTicks));
+        if (stage < 0) {
+            EFFECTS.remove(entityId);
+            return;
+        }
+        // Reject malformed visual packets before they can introduce NaN transforms or
+        // invalid stage indices into the render loop. Damage remains server-authoritative.
+        if (stage > 5 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(yaw) || elapsedTicks < 0) {
+            return;
+        }
+        EFFECTS.put(entityId, new Effect(entityId, stage, x, y, z, yaw, elapsedTicks));
     }
 
     public static Map<Integer, Effect> effects() {
         EFFECTS.entrySet().removeIf(entry -> entry.getValue().stageAgeSeconds() > 18.0F);
         return EFFECTS;
+    }
+
+    /** Remove stale scene state when the client leaves a world or disconnects. */
+    public static void clearAll() {
+        EFFECTS.clear();
     }
 
     private CinematicVfx() {}
