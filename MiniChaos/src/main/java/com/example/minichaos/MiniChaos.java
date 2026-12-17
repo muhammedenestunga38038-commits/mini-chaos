@@ -2,6 +2,7 @@ package com.example.minichaos;
 
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModCreativeTabs;
+import com.example.minichaos.registry.ModSounds;
 import com.example.minichaos.network.ModNetwork;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -15,6 +16,7 @@ public final class MiniChaos {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModItems.ITEMS.register(modBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modBus);
+        ModSounds.SOUNDS.register(modBus);
         ModNetwork.register();
     }
 }

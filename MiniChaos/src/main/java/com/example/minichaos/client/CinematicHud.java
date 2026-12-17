@@ -14,28 +14,31 @@ public final class CinematicHud {
     public static void render(RenderGuiOverlayEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
-        for (CinematicVfx.Effect fx : CinematicVfx.effects().values()) {
-            if (fx.entityId != mc.player.getId()) continue;
-            String label = switch (fx.stage) {
-                case 0 -> "CHAOS BREAKER  •  AWAKENING";
-                case 1 -> "THE ORB HAS AWAKENED";
-                case 2 -> "DIMENSIONAL VORTEX";
-                case 3 -> "COLLAPSE THE VOID";
-                case 4 -> "CHAOS BREAKER — DETONATION";
-                case 5 -> "AFTERMATH";
-                default -> "CHAOS BREAKER";
-            };
-            int w = mc.getWindow().getGuiScaledWidth();
-            int h = mc.getWindow().getGuiScaledHeight();
-            var gui = event.getGuiGraphics();
-            // Anime-style letterbox bars, fading during the aftermath.
-            float fade = fx.stage == 5 ? Math.max(0.0F, 1.0F - fx.age() / 2.5F) : 1.0F;
-            int alpha = (int)(150 * fade) << 24;
-            gui.fill(0, 0, w, 12, alpha);
-            gui.fill(0, h - 12, w, h, alpha);
-            gui.drawCenteredString(mc.font, Component.literal(label), w / 2, h - 38, 0xFFF0B8FF);
-            break;
-        }
+        CinematicVfx.Effect fx = CinematicVfx.effects().get(mc.player.getId());
+        if (fx == null) return;
+
+        String label = switch (fx.stage) {
+            case 0 -> "CELESTIAL JUDGMENT  /  AWAKENING";
+            case 1 -> "THE CELESTIAL DRAGON HAS ARRIVED";
+            case 2 -> "COSMIC CORE — MAXIMUM CHARGE";
+            case 3 -> "CELESTIAL JUDGMENT";
+            case 4 -> "REALITY SHATTER";
+            case 5 -> "THE HEAVENS FALL SILENT";
+            default -> "CELESTIAL JUDGMENT";
+        };
+
+        int width = mc.getWindow().getGuiScaledWidth();
+        int height = mc.getWindow().getGuiScaledHeight();
+        var gui = event.getGuiGraphics();
+        float fade = fx.stage == 5 ? Math.max(0.0F, 1.0F - fx.stageAgeTicks() / 70.0F) : 1.0F;
+        int barAlpha = ((int) (185 * fade)) << 24;
+        int accent = ((int) (220 * fade) << 24) | 0x00D58CFF;
+        int barHeight = Math.max(14, height / 18);
+        gui.fill(0, 0, width, barHeight, barAlpha);
+        gui.fill(0, height - barHeight, width, height, barAlpha);
+        gui.fill(width / 2 - 52, height - barHeight - 4, width / 2 + 52, height - barHeight - 2, accent);
+        gui.drawCenteredString(mc.font, Component.literal(label), width / 2, height - barHeight - 17, 0xFFF2D9FF);
     }
+
     private CinematicHud() {}
 }

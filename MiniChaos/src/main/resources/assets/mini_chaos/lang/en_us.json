@@ -1,6 +1,19 @@
 {
   "item.mini_chaos.chaos_orb": "Chaos Orb",
   "itemGroup.mini_chaos": "Mini Chaos",
-  "key.mini_chaos.ultimate": "Activate Chaos Breaker",
-  "key.categories.mini_chaos": "Mini Chaos"
+  "key.mini_chaos.ultimate": "Activate Celestial Judgment",
+  "key.categories.mini_chaos": "Mini Chaos",
+  "subtitle.mini_chaos.celestial_gate_open": "Dimensional gate opening",
+  "subtitle.mini_chaos.celestial_dragon_roar": "Cosmic dragon roar",
+  "subtitle.mini_chaos.celestial_dragon_emerge": "The cosmic dragon emerges",
+  "subtitle.mini_chaos.celestial_wing_unfurl": "The dragon spreads its wings",
+  "subtitle.mini_chaos.celestial_wing_flap": "Dragon wing flap",
+  "subtitle.mini_chaos.celestial_cosmic_charge": "Cosmic energy charging",
+  "subtitle.mini_chaos.celestial_charge_peak": "Cosmic charge peak",
+  "subtitle.mini_chaos.celestial_judgment_fire": "Celestial Judgment beam fired",
+  "subtitle.mini_chaos.celestial_judgment_impact": "Cosmic beam impact",
+  "subtitle.mini_chaos.celestial_cosmic_explosion": "Cosmic explosion",
+  "subtitle.mini_chaos.celestial_shockwave": "Shockwave",
+  "subtitle.mini_chaos.celestial_dragon_depart": "The dragon returns to its realm",
+  "subtitle.mini_chaos.celestial_gate_close": "Dimensional gate closing"
 }
