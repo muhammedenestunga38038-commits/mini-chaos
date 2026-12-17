@@ -108,18 +108,18 @@ public final class CinematicRenderer {
             double z = 0.78 + f * 1.45;
             double y = 0.12 + f * (0.32 + neckLift);
             double radius = 0.53 - f * 0.13;
-            ellipsoid(b, m, 0, 0.0, y, z, radius, radius * 0.91, 0.43,
+            ellipsoid(b, m, 0.0, y, z, radius, radius * 0.91, 0.43,
                     0.13F + f * 0.12F, 0.07F + f * 0.07F, 0.34F + f * 0.28F, 1.0F);
-            ellipsoid(b, m, 0, 0.0, y + radius * 0.56, z, radius * 0.40, 0.09, 0.31,
+            ellipsoid(b, m, 0.0, y + radius * 0.56, z, radius * 0.40, 0.09, 0.31,
                     0.45F, 0.20F, 0.82F, 0.98F);
         }
 
         // Skull, cheek plates, muzzle and a separate moving jaw.
-        ellipsoid(b, m, 0, 0.0, 0.40 + neckLift, 2.22, 0.67, 0.58, 0.78, 0.12F, 0.07F, 0.34F, 1.0F);
-        ellipsoid(b, m, 0, 0.0, 0.13 + neckLift, 2.77, 0.49, 0.30, 0.67, 0.18F, 0.09F, 0.48F, 1.0F);
-        ellipsoid(b, m, 0, 0.0, -0.02 - jawOpen * 0.46F + neckLift, 2.65, 0.43, 0.15, 0.60,
+        ellipsoid(b, m, 0.0, 0.40 + neckLift, 2.22, 0.67, 0.58, 0.78, 0.12F, 0.07F, 0.34F, 1.0F);
+        ellipsoid(b, m, 0.0, 0.13 + neckLift, 2.77, 0.49, 0.30, 0.67, 0.18F, 0.09F, 0.48F, 1.0F);
+        ellipsoid(b, m, 0.0, -0.02 - jawOpen * 0.46F + neckLift, 2.65, 0.43, 0.15, 0.60,
                 0.055F, 0.025F, 0.17F, 1.0F);
-        ellipsoid(b, m, 0, 0.0, 0.29 + neckLift, 3.14, 0.37, 0.22, 0.42, 0.075F, 0.04F, 0.23F, 1.0F);
+        ellipsoid(b, m, 0.0, 0.29 + neckLift, 3.14, 0.37, 0.22, 0.42, 0.075F, 0.04F, 0.23F, 1.0F);
 
         // Glowing eyes, brow ridges and four swept horns.
         for (int side : new int[]{-1, 1}) {
