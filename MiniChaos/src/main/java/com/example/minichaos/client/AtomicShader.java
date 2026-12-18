@@ -2,7 +2,7 @@ package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterShadersEvent;
