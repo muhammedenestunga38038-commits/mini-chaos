@@ -16,7 +16,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Hides the caster's hands and held items only in the caster's own cinematic view. */
+/** Hides the held Orb in the caster's cinematic view while keeping the full player model visible. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT,
         bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CinematicItemVisibility {
@@ -53,12 +53,8 @@ public final class CinematicItemVisibility {
                 model.leftSleeve.visible, model.rightSleeve.visible,
                 player.getMainHandItem(), player.getOffhandItem()));
 
-        model.leftArm.visible = false;
-        model.rightArm.visible = false;
-        model.leftSleeve.visible = false;
-        model.rightSleeve.visible = false;
-        // ItemInHandLayer is independent of the arm model, so temporarily empty both local
-        // render stacks. The exact original stacks are restored in RenderPlayerEvent.Post.
+        // Keep both arms and sleeves visible. Only suppress the held item: ItemInHandLayer
+        // is independent of the arm model, so temporarily empty both local render stacks.
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
     }

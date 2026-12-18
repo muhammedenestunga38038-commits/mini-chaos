@@ -68,3 +68,7 @@ Maximum damage is 160 HP (35 + 45 + 80), with a 60-second cooldown. The attack u
 The Chaos Orb uses a Forge `BlockEntityWithoutLevelRenderer` (BEWLR) instead of a flat/generated item sprite. Its baked item model intentionally uses `minecraft:builtin/entity`; this is required so `BakedModel#isCustomRenderer()` routes GUI, hand, fixed and dropped-item rendering through `ChaosOrbRenderer`.
 
 The renderer draws a UV sphere with the animated-looking obsidian/amethyst crystal surface, a layered luminous core, two rotating volumetric energy rings, crawling surface filaments, shell shards and orbiting crystal fragments. Geometry is generated at render time and uses two lightweight detail levels (GUI/fixed versus hand/ground). The display transforms remain in `assets/mini_chaos/models/item/chaos_orb.json`.
+
+
+## Cinematic presentation update
+See `CINEMATIC_PRESENTATION_UPDATE.md` for the camera and scene review. This update preserves ability mechanics and focuses on camera interpolation and subtle per-shot camera-rail motion.

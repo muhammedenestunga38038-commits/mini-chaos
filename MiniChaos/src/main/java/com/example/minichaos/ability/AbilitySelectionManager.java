@@ -41,7 +41,10 @@ public final class AbilitySelectionManager {
     }
 
     public static void select(ServerPlayer player, int abilityId) {
-        if (!isHoldingOrb(player) || abilityId < -1 || abilityId >= ABILITY_COUNT) return;
+        if (!isHoldingOrb(player)) return;
+        // The three previous menu powers have been retired from the public selector.
+        // Only the clear-selection command is accepted until replacement abilities are added.
+        if (abilityId != -1) return;
         if (abilityId == -1) {
             SELECTED.remove(player.getUUID());
             sendState(player);
@@ -66,12 +69,14 @@ public final class AbilitySelectionManager {
 
     public static void activateSelected(ServerPlayer player) {
         UUID id = player.getUUID();
+        // No retired ability can remain armed or be triggered by a stale left-click.
+        SELECTED.remove(id);
         if (!isHoldingOrb(player)) {
-            clearSelection(player);
+            sendState(player);
             return;
         }
 
-        Integer selected = SELECTED.remove(id);
+        Integer selected = null;
         if (selected == null || selected < 0 || selected >= ABILITY_COUNT) {
             sendState(player);
             return;

@@ -23,6 +23,7 @@ public final class CinematicCamera {
     private static Vec3 smoothedTarget;
     private static boolean captured;
     private static float smoothedFovMultiplier = 1.0F;
+    private static long lastUpdateNanos;
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -47,6 +48,7 @@ public final class CinematicCamera {
             smoothedPosition = mc.gameRenderer.getMainCamera().getPosition();
             smoothedTarget = mc.player.getEyePosition();
             captured = true;
+            lastUpdateNanos = System.nanoTime();
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             mc.setCameraEntity(cameraAnchor);
         }
@@ -56,8 +58,13 @@ public final class CinematicCamera {
         Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
         float t = fx.stageAgeTicks();
+        long now = System.nanoTime();
+        float deltaSeconds = Math.max(0.001F, Math.min(0.10F,
+                (now - (lastUpdateNanos == 0L ? now : lastUpdateNanos)) / 1_000_000_000.0F));
+        lastUpdateNanos = now;
         float targetFov = targetFovMultiplier(fx.stage, t);
-        smoothedFovMultiplier = lerp(smoothedFovMultiplier, targetFov, 0.22F);
+        float fovEase = 1.0F - (float) Math.exp(-deltaSeconds * 7.2F);
+        smoothedFovMultiplier = lerp(smoothedFovMultiplier, targetFov, fovEase);
 
         Vec3 desired;
         Vec3 target;
@@ -120,12 +127,32 @@ public final class CinematicCamera {
             }
         }
 
-        // Smooth camera rail between authored shot positions; no hard camera teleport on cuts.
-        // Faster, frame-rate-stable easing prevents the camera from trailing far behind
-        // when a new cinematic shot starts, while retaining a smooth camera rail.
-        float follow = fx.stage == 2 ? 0.25F : (fx.stage == 1 || fx.stage == 4 ? 0.29F : 0.26F);
+        // A subtle authored camera rail adds motion inside each shot, rather than leaving
+        // the camera parked at one coordinate for an entire phase.
+        float phase = t * 0.035F;
+        switch (fx.stage) {
+            case 0 -> desired = desired.add(right.scale((float) Math.sin(phase) * 0.32F))
+                    .add(0.0, smooth(t / 90.0F) * 0.48F, 0.0);
+            case 1 -> desired = desired.add(right.scale((float) Math.sin(phase * 0.72F) * 0.62F))
+                    .add(0.0, smooth(t / 58.0F) * 0.58F, 0.0);
+            case 2 -> desired = desired.add(right.scale((float) Math.sin(phase * 0.9F) * 0.48F));
+            case 3 -> desired = desired.add(right.scale(smooth(t / 42.0F) * 0.9F))
+                    .add(0.0, (float) Math.sin(phase) * 0.18F, 0.0);
+            case 4 -> desired = desired.add(right.scale((float) Math.sin(phase * 0.6F) * 0.45F));
+            case 5 -> desired = desired.add(right.scale((float) Math.sin(phase * 0.7F) * 0.35F))
+                    .add(0.0, (1.0F - smooth(t / 70.0F)) * 0.22F, 0.0);
+            case 6 -> desired = desired.add(right.scale((float) Math.sin(phase) * 0.30F));
+            case 7, 8 -> desired = desired.add(right.scale((float) Math.sin(phase * 0.8F) * 0.55F));
+            case 9 -> desired = desired.add(right.scale((float) Math.sin(phase * 0.6F) * 0.38F));
+            default -> { }
+        }
+
+        // Frame-rate-independent exponential easing: the camera follows authored rails
+        // consistently on 30/60/120 FPS displays and does not snap between phase shots.
+        float followRate = fx.stage == 2 ? 6.2F : (fx.stage == 1 || fx.stage == 4 ? 7.0F : 6.5F);
+        float follow = 1.0F - (float) Math.exp(-deltaSeconds * followRate);
         smoothedPosition = smoothedPosition.lerp(desired, follow);
-        smoothedTarget = smoothedTarget.lerp(target, Math.min(0.34F, follow * 1.18F));
+        smoothedTarget = smoothedTarget.lerp(target, Math.min(0.95F, follow * 1.18F));
         Vec3 look = smoothedTarget.subtract(smoothedPosition);
         double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
         float cameraYaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
@@ -191,6 +218,7 @@ public final class CinematicCamera {
         smoothedPosition = null;
         smoothedTarget = null;
         captured = false;
+        lastUpdateNanos = 0L;
         smoothedFovMultiplier = 1.0F;
     }
 
