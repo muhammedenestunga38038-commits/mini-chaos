@@ -129,7 +129,7 @@ public final class AtomicRenderer {
         for(int i=0;i<n;i++){
             double a0=2*Math.PI*i/n,a1=2*Math.PI*(i+1)/n;
             for(int side=0;side<2;side++){
-                double rr=radius+(side==0?0:thickness);
+                float rr=radius+(side==0?0.0F:thickness);
                 float x0=x+(float)Math.cos(a0)*rr, z0=z+(float)Math.sin(a0)*rr;
                 float x1=x+(float)Math.cos(a1)*rr, z1=z+(float)Math.sin(a1)*rr;
                 float y0=y+(float)Math.sin(a0)*rr*(float)Math.sin(tilt);
