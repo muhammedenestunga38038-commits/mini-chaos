@@ -23,7 +23,7 @@ public final class AtomicVfx {
         ACTIVE.put(id,new Effect(id,stage,x,y,z,yaw,elapsed));
     }
     public static Map<Integer,Effect> active() {
-        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 500);
+        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 1_000);
         return ACTIVE;
     }
     public static void clearAll() { ACTIVE.clear(); }

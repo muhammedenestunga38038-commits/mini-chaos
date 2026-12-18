@@ -95,10 +95,10 @@ public final class AtomicRenderer {
 
     /** Long, controlled power-up: ground seal, crown halo, vertical rings and three ribbons. */
     private static void drawAscension(BufferBuilder b, Matrix4f m, float t) {
-        float charge = smooth(t / 160.0F);
+        float charge = smooth(t / 360.0F);
         float pulse = 1.0F + 0.035F * (float) Math.sin(t * 0.21F);
         float alpha = 0.28F + 0.58F * charge;
-        float compressed = smooth((t - 132.0F) / 25.0F);
+        float compressed = smooth((t - 318.0F) / 38.0F);
 
         // A layered floor sigil anchors the caster, rather than a single flat ring.
         drawTorus(b, m, new Vec3(0.0D, 0.075D, 0.0D), 2.2F + charge * 1.45F,
@@ -149,7 +149,7 @@ public final class AtomicRenderer {
         }
         drawFloatingShards(b, m, t, 0.55F + 0.3F * charge);
 
-        // The final half-second visually compresses the entire array before release.
+        // The final two seconds visually compress the entire array before release.
         if (compressed > 0.0F) {
             float beamAlpha = smooth(compressed) * 0.82F;
             drawTorus(b, m, new Vec3(0, 2.7D, 0), 4.2F - 1.5F * compressed,
@@ -160,9 +160,9 @@ public final class AtomicRenderer {
 
     /** Expanding white-violet plasma body, turbulent filaments and a distorted pressure front. */
     private static void drawAtomicRelease(BufferBuilder b, Matrix4f m, float t) {
-        float p = smooth(Math.min(1.0F, t / 120.0F));
-        float flash = 1.0F - smooth(t / 14.0F);
-        float radius = 2.6F + 30.0F * p;
+        float p = smooth(Math.min(1.0F, t / 320.0F));
+        float flash = 1.0F - smooth(t / 36.0F);
+        float radius = 4.0F + 48.0F * p;
         float fade = 1.0F - 0.72F * p;
 
         // The core has three separately moving shells: dark containment, violet plasma and white-hot center.
@@ -190,8 +190,8 @@ public final class AtomicRenderer {
                 34, t, 0.72F * fade);
 
         // The signature anime-like vertical column: a hot inner lance wrapped in turbulent violet shells.
-        float columnFade = 1.0F - smooth(t / 100.0F);
-        float columnHeight = 88.0F - 12.0F * smooth(t / 100.0F);
+        float columnFade = 1.0F - smooth(t / 250.0F);
+        float columnHeight = 112.0F - 20.0F * smooth(t / 250.0F);
         drawEnergyColumn(b, m, 0.86F + 0.52F * flash, columnHeight, t, 0.92F * columnFade);
 
         // Fine energy fractures race outward across the ground below the expanding pressure front.
@@ -204,7 +204,7 @@ public final class AtomicRenderer {
 
         // The burst keeps a few sharp rays, but the plasma shell and turbulence carry the image.
         drawBurstRays(b, m, radius * 1.12F, t, 0.38F * fade);
-        drawVerticalLance(b, m, 1.0F + 0.65F * (1.0F - p), 9.0F * (1.0F - smooth(t / 28.0F)), 0.62F * flash);
+        drawVerticalLance(b, m, 1.0F + 0.65F * (1.0F - p), 9.0F * (1.0F - smooth(t / 60.0F)), 0.62F * flash);
     }
 
     /** High-resolution displaced sphere mesh. The fragment shader adds animated plasma turbulence. */
@@ -337,13 +337,13 @@ public final class AtomicRenderer {
 
     /** The finale retains broken orbit arcs and a few sparks instead of cutting to nothing. */
     private static void drawAfterglow(BufferBuilder b, Matrix4f m, float t) {
-        float fade = 1.0F - smooth(Math.min(1.0F, t / 100.0F));
-        float radius = 30.0F + 5.0F * smooth(t / 100.0F);
+        float fade = 1.0F - smooth(Math.min(1.0F, t / 200.0F));
+        float radius = 48.0F + 9.0F * smooth(t / 200.0F);
         drawTorus(b, m, new Vec3(0, 0.11D, 0), radius, 0.10F,
                 new Vec3(0, 1, 0), 0.47F, 0.18F, 0.92F, 0.62F * fade);
         drawTorus(b, m, new Vec3(0, 2.1D, 0), radius * 0.63F, 0.07F,
                 new Vec3(0.35D, 0.92D, 0.18D), 0.75F, 0.40F, 1.0F, 0.42F * fade);
-        drawFloatingShards(b, m, t + 120.0F, 0.28F * fade);
+        drawFloatingShards(b, m, t + 360.0F, 0.28F * fade);
         drawEllipsoid(b, m, 0, 1.0F, 0, 5.0F * fade, 3.0F * fade, 5.0F * fade,
                 0.38F, 0.11F, 0.85F, 0.05F * fade);
     }

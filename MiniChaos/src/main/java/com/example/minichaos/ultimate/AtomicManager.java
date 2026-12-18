@@ -30,21 +30,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * I AM ATOMIC: extended staged charge, detonation and afterglow.
- * Entity damage and limited terrain destruction are server-authoritative.
+ * Entity damage and large-area, batched terrain destruction are server-authoritative.
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicManager {
-    // 8 s charge + 6 s release + 5 s afterglow = a 19 s cinematic.
-    private static final int CHARGE_TICKS = 160;
-    private static final int DETONATION_TICKS = 120;
-    private static final int FADE_TICKS = 100;
+    // 18 s charge + 16 s expanding release + 10 s afterglow = a 44 s cinematic.
+    private static final int CHARGE_TICKS = 360;
+    private static final int DETONATION_TICKS = 320;
+    private static final int FADE_TICKS = 200;
 
-    // Gameplay tuning. Terrain destruction is capped to avoid runaway server load.
-    public static final double EFFECT_RADIUS = 18.0D;
-    public static final float DAMAGE = 48.0F;
-    private static final int TERRAIN_RADIUS = 10;
-    private static final int MAX_DESTROYED_BLOCKS = 520;
-    private static final float MAX_BLOCK_HARDNESS = 18.0F;
+    // Large, shallow roughly 70-block-wide crater. Blocks are removed in small server batches.
+    public static final double EFFECT_RADIUS = 48.0D;
+    public static final float DAMAGE = 100.0F;
+    private static final int TERRAIN_RADIUS = 38;
+    private static final int TERRAIN_VERTICAL_RADIUS = 14;
+    private static final double TERRAIN_VERTICAL_STRETCH = 2.2D;
+    private static final int MAX_TERRAIN_POSITIONS = 80_000;
+    private static final int TERRAIN_BLOCKS_PER_TICK = 650;
+    private static final float MAX_BLOCK_HARDNESS = 50.0F;
+    private static final List<BlockPos> TERRAIN_OFFSETS = buildTerrainOffsets();
 
     private static final class State {
         final Vec3 origin;
@@ -52,6 +56,8 @@ public final class AtomicManager {
         final ResourceKey<Level> dimension;
         final Vec3 forward;
         int stage, ticks;
+        BlockPos terrainBase;
+        int terrainCursor;
         State(ServerPlayer p) {
             origin = p.position(); yaw = p.getYRot(); pitch = p.getXRot();
             dimension = p.level().dimension();
@@ -95,7 +101,10 @@ public final class AtomicManager {
             if (s.ticks == 10) player.swing(InteractionHand.OFF_HAND);
             if (s.ticks == 38) player.swing(InteractionHand.MAIN_HAND);
             if (s.ticks == 76) player.swing(InteractionHand.OFF_HAND);
-            if (s.ticks == 78) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 2.0F, 0.76F);
+            if (s.ticks == 150) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 228) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 306) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 308) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 2.0F, 0.76F);
             if (s.ticks >= CHARGE_TICKS) {
                 s.stage = 1; s.ticks = 0;
                 sync(player, s);
@@ -117,6 +126,9 @@ public final class AtomicManager {
             finish(player, s);
             return;
         }
+        if (s.stage == 1 && s.terrainBase != null) {
+            processTerrainBatch((ServerLevel) player.level(), player, s);
+        }
         if (s.ticks % 5 == 0) sync(player, s);
     }
 
@@ -128,7 +140,7 @@ public final class AtomicManager {
     }
 
     private static void applyBlast(ServerLevel level, ServerPlayer owner, State s) {
-        Vec3 center = s.origin.add(s.forward.scale(3.0D)).add(0, 1.0D, 0);
+        Vec3 center = s.origin.add(s.forward.scale(8.0D)).add(0, 1.0D, 0);
         AABB bounds = new AABB(center, center).inflate(EFFECT_RADIUS);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
                 e -> e != owner && e.isAlive() && !e.isSpectator() && e.isPickable() && !e.isAlliedTo(owner))) {
@@ -142,42 +154,54 @@ public final class AtomicManager {
             target.setDeltaMovement(target.getDeltaMovement().add(push));
             target.hurtMarked = true;
         }
-        destroyTerrain(level, owner, center);
+        if (level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
+            s.terrainBase = BlockPos.containing(center);
+            s.terrainCursor = 0;
+        }
     }
 
-    /**
-     * Breaks a forward-biased, flattened blast crater. Block entities and blocks with
-     * negative or extreme hardness are skipped; mobGriefing is respected as an opt-out.
-     */
-    private static void destroyTerrain(ServerLevel level, ServerPlayer owner, Vec3 center) {
-        if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) return;
-
-        BlockPos base = BlockPos.containing(center);
-        List<BlockPos> candidates = new ArrayList<>();
-        int verticalRadius = 6;
+    /** Build one shared, distance-sorted ellipsoid so each cast does not allocate/sort it again. */
+    private static List<BlockPos> buildTerrainOffsets() {
+        List<BlockPos> offsets = new ArrayList<>(100_000);
         double radiusSq = TERRAIN_RADIUS * (double) TERRAIN_RADIUS;
         for (int dx = -TERRAIN_RADIUS; dx <= TERRAIN_RADIUS; dx++) {
-            for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
+            for (int dy = -TERRAIN_VERTICAL_RADIUS; dy <= TERRAIN_VERTICAL_RADIUS; dy++) {
                 for (int dz = -TERRAIN_RADIUS; dz <= TERRAIN_RADIUS; dz++) {
-                    double flattenedY = dy * 1.45D;
-                    double distanceSq = dx * (double) dx + dz * (double) dz + flattenedY * flattenedY;
-                    if (distanceSq <= radiusSq) {
-                        candidates.add(base.offset(dx, dy, dz));
-                    }
+                    double y = dy * TERRAIN_VERTICAL_STRETCH;
+                    double distanceSq = dx * (double) dx + dz * (double) dz + y * y;
+                    if (distanceSq <= radiusSq) offsets.add(new BlockPos(dx, dy, dz));
                 }
             }
         }
-        candidates.sort(Comparator.comparingDouble(pos -> pos.distSqr(base)));
+        offsets.sort(Comparator.comparingDouble(pos -> {
+            double y = pos.getY() * TERRAIN_VERTICAL_STRETCH;
+            return pos.getX() * (double) pos.getX() + pos.getZ() * (double) pos.getZ() + y * y;
+        }));
+        return List.copyOf(offsets);
+    }
 
-        int destroyed = 0;
-        for (BlockPos pos : candidates) {
-            if (destroyed >= MAX_DESTROYED_BLOCKS) break;
+    /**
+     * Gradually removes the 76-block-wide shallow crater. No item entities are spawned:
+     * dropping tens of thousands of blocks would overwhelm the world with entities.
+     * Block entities, unbreakable blocks and very hard blocks remain protected.
+     */
+    private static void processTerrainBatch(ServerLevel level, ServerPlayer owner, State s) {
+        if (s.terrainBase == null || s.terrainCursor >= MAX_TERRAIN_POSITIONS
+                || s.terrainCursor >= TERRAIN_OFFSETS.size()) return;
+        int processed = 0;
+        while (processed < TERRAIN_BLOCKS_PER_TICK
+                && s.terrainCursor < MAX_TERRAIN_POSITIONS
+                && s.terrainCursor < TERRAIN_OFFSETS.size()) {
+            BlockPos offset = TERRAIN_OFFSETS.get(s.terrainCursor++);
+            processed++;
+            BlockPos pos = s.terrainBase.offset(offset.getX(), offset.getY(), offset.getZ());
+            if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()) continue;
             if (!level.hasChunkAt(pos)) continue;
             BlockState state = level.getBlockState(pos);
             if (state.isAir() || state.hasBlockEntity() || level.getBlockEntity(pos) != null) continue;
             float hardness = state.getDestroySpeed(level, pos);
             if (hardness < 0.0F || hardness > MAX_BLOCK_HARDNESS) continue;
-            if (level.destroyBlock(pos, true, owner)) destroyed++;
+            level.destroyBlock(pos, false, owner);
         }
     }
 
