@@ -1,9 +1,9 @@
 # I AM ATOMIC — implementation notes
 
 ## Cinematic structure
-- Charge: 100 ticks (5 seconds), with a restrained three-quarter camera orbit and a reversible full-body pose.
-- Release: 46 ticks, with a brief white-violet core flash, expanding 3D shock front, ground ring, vertical energy rays, and spherical ritual rings.
-- Afterglow: 56 ticks, with fading broken orbit geometry and a smooth camera settle.
+- Charge: 160 ticks (8 seconds), with an extended three-quarter camera orbit, slower gestures, and a reversible full-body pose.
+- Release: 120 ticks (6 seconds), with a white-violet core flash, a sustained 88-block-tall layered energy column, expanding 3D shock fronts, ground fractures, and turbulent plasma shells.
+- Afterglow: 100 ticks (5 seconds), with a wide lingering ground ring, fading orbit geometry, and a smooth camera settle.
 - The look is an original anime-inspired arcane ascension: overhead halo, floor seal, vertical ritual arrays, three rising energy ribbons, and a dramatic release. It does not reproduce exact frames, dialogue, or audio from the referenced series.
 
 ## Character and camera
@@ -13,8 +13,9 @@
 - Camera, pose, and local VFX state clear on effect end, death, world change, or disconnect.
 
 ## Gameplay
-- Server-authoritative 24 HP base radial damage with 13-block radius and distance falloff.
-- Caster and allied entities are excluded. One damage application per target. No terrain alteration.
+- Server-authoritative 48 HP base radial damage with an 18-block radius, distance falloff, and stronger radial/upward knockback.
+- Caster and allied entities are excluded. One damage application per target.
+- The blast makes a forward-biased crater of up to 520 blocks, sorted from the blast center outwards. Block entities and blocks with negative or extreme hardness are skipped. Terrain destruction respects `/gamerule mobGriefing`.
 - Cooldown: 90 seconds. Other existing ability managers and their values were not changed.
 
 ## Technical checks
@@ -35,3 +36,10 @@
 - Added branching ground-energy fractures that expand with the shock front; increased plasma shell mesh tessellation and tendril density.
 - The renderer continues to use the Forge/Minecraft OpenGL shader pipeline and additive blending. This is a high-detail shader-based game effect, not hardware ray tracing; RTX 4070-class hardware is a performance target, not a switch that enables real RT in Forge 1.20.1.
 - Validation: Java delimiters are balanced and `javac` emitted no syntax diagnostics for the renderer before stopping at missing Minecraft/Forge dependencies. GLSL was reviewed but could not be compiled by a shader validator in this environment. A full ForgeGradle build and in-game visual/performance test remain outstanding.
+
+## Extended gameplay and cinematic pass (2026-12-18)
+- Extended the full sequence to 19 seconds: 8-second charge, 6-second release and 5-second afterglow.
+- Matched the camera, character-pose, shader and VFX timelines to the new stage lengths; the release crane-back and energy column now stay on screen longer.
+- Increased the blast to 48 HP base damage in an 18-block entity radius with stronger knockback. Damage is applied once per eligible target on the server.
+- Added a bounded, forward-biased terrain crater, capped at 520 block changes per cast. Block entities and blocks with negative or extreme hardness are skipped; `/gamerule mobGriefing false` disables terrain changes.
+- Build note: source edits and ZIP integrity are checked, but a full ForgeGradle build and in-game balance/performance test are not available in this environment.

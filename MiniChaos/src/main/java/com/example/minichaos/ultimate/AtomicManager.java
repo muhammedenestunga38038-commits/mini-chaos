@@ -6,6 +6,9 @@ import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,22 +21,30 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * I AM ATOMIC: staged charge, detonation and fade. Damage is applied once per target
- * on the server; terrain is intentionally untouched. Tuning is isolated below.
+ * I AM ATOMIC: extended staged charge, detonation and afterglow.
+ * Entity damage and limited terrain destruction are server-authoritative.
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicManager {
-    private static final int CHARGE_TICKS = 100;
-    private static final int DETONATION_TICKS = 46;
-    private static final int FADE_TICKS = 56;
-    // Conservative first-pass tuning; values can be balanced independently.
-    public static final double EFFECT_RADIUS = 13.0D;
-    public static final float DAMAGE = 24.0F;
+    // 8 s charge + 6 s release + 5 s afterglow = a 19 s cinematic.
+    private static final int CHARGE_TICKS = 160;
+    private static final int DETONATION_TICKS = 120;
+    private static final int FADE_TICKS = 100;
+
+    // Gameplay tuning. Terrain destruction is capped to avoid runaway server load.
+    public static final double EFFECT_RADIUS = 18.0D;
+    public static final float DAMAGE = 48.0F;
+    private static final int TERRAIN_RADIUS = 10;
+    private static final int MAX_DESTROYED_BLOCKS = 520;
+    private static final float MAX_BLOCK_HARDNESS = 18.0F;
 
     private static final class State {
         final Vec3 origin;
@@ -117,19 +128,56 @@ public final class AtomicManager {
     }
 
     private static void applyBlast(ServerLevel level, ServerPlayer owner, State s) {
-        Vec3 center = s.origin.add(s.forward.scale(2.0D)).add(0, 1.0D, 0);
+        Vec3 center = s.origin.add(s.forward.scale(3.0D)).add(0, 1.0D, 0);
         AABB bounds = new AABB(center, center).inflate(EFFECT_RADIUS);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
                 e -> e != owner && e.isAlive() && !e.isSpectator() && e.isPickable() && !e.isAlliedTo(owner))) {
             double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
             if (distance > EFFECT_RADIUS) continue;
-            float falloff = (float)Math.max(0.45D, 1.0D - (distance / EFFECT_RADIUS) * 0.45D);
+            float falloff = (float)Math.max(0.40D, 1.0D - (distance / EFFECT_RADIUS) * 0.60D);
             target.hurt(level.damageSources().playerAttack(owner), DAMAGE * falloff);
             Vec3 away = target.position().subtract(center);
             if (away.lengthSqr() < 1.0E-6D) away = s.forward;
-            Vec3 push = away.normalize().scale(1.15D).add(0, 0.45D, 0);
+            Vec3 push = away.normalize().scale(1.85D).add(0, 0.72D, 0);
             target.setDeltaMovement(target.getDeltaMovement().add(push));
             target.hurtMarked = true;
+        }
+        destroyTerrain(level, owner, center);
+    }
+
+    /**
+     * Breaks a forward-biased, flattened blast crater. Block entities and blocks with
+     * negative or extreme hardness are skipped; mobGriefing is respected as an opt-out.
+     */
+    private static void destroyTerrain(ServerLevel level, ServerPlayer owner, Vec3 center) {
+        if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) return;
+
+        BlockPos base = BlockPos.containing(center);
+        List<BlockPos> candidates = new ArrayList<>();
+        int verticalRadius = 6;
+        double radiusSq = TERRAIN_RADIUS * (double) TERRAIN_RADIUS;
+        for (int dx = -TERRAIN_RADIUS; dx <= TERRAIN_RADIUS; dx++) {
+            for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
+                for (int dz = -TERRAIN_RADIUS; dz <= TERRAIN_RADIUS; dz++) {
+                    double flattenedY = dy * 1.45D;
+                    double distanceSq = dx * (double) dx + dz * (double) dz + flattenedY * flattenedY;
+                    if (distanceSq <= radiusSq) {
+                        candidates.add(base.offset(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        candidates.sort(Comparator.comparingDouble(pos -> pos.distSqr(base)));
+
+        int destroyed = 0;
+        for (BlockPos pos : candidates) {
+            if (destroyed >= MAX_DESTROYED_BLOCKS) break;
+            if (!level.hasChunkAt(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir() || state.hasBlockEntity() || level.getBlockEntity(pos) != null) continue;
+            float hardness = state.getDestroySpeed(level, pos);
+            if (hardness < 0.0F || hardness > MAX_BLOCK_HARDNESS) continue;
+            if (level.destroyBlock(pos, true, owner)) destroyed++;
         }
     }
 

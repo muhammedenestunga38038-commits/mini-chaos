@@ -63,10 +63,10 @@ public final class AtomicCinematicCamera {
         if (fx.stage == 0) {
             // Four deliberate anime-style shots: establishing, low-angle orbit, face/hand detail,
             // then a pullback that shows the complete caster and the gathering field.
-            float establish = smooth(t / 22.0F);
-            float orbitBlend = smooth((t - 22.0F) / 34.0F);
-            float detailBlend = smooth((t - 58.0F) / 18.0F);
-            float releasePrep = smooth((t - 82.0F) / 17.0F);
+            float establish = smooth(t / 34.0F);
+            float orbitBlend = smooth((t - 34.0F) / 54.0F);
+            float detailBlend = smooth((t - 88.0F) / 32.0F);
+            float releasePrep = smooth((t - 124.0F) / 30.0F);
             double orbitAngle = -0.34D + t * 0.0105D;
             double orbitSide = Math.sin(orbitAngle) * (2.4D + 1.2D * orbitBlend);
             double frontDistance = 9.2D - 1.8D * detailBlend + 2.4D * releasePrep;
@@ -78,14 +78,14 @@ public final class AtomicCinematicCamera {
             look = origin.add(0.0D, lookY, 0.0D);
         } else if (fx.stage == 1) {
             // A rapid but eased crane-back reveals the expanding sphere instead of cropping it.
-            float expand = smooth(t / 46.0F);
-            double distance = 20.0D + 20.0D * expand;
-            desired = origin.add(forward.scale(distance)).add(right.scale(8.0D + 5.0D * expand))
-                    .add(0.0D, 10.0D + 8.0D * expand, 0.0D);
+            float expand = smooth(t / 120.0F);
+            double distance = 22.0D + 28.0D * expand;
+            desired = origin.add(forward.scale(distance)).add(right.scale(9.0D + 6.0D * expand))
+                    .add(0.0D, 11.0D + 10.0D * expand, 0.0D);
             look = origin.add(forward.scale(1.0D)).add(0.0D, 2.0D, 0.0D);
         } else {
             // A wide aftermath shot slowly descends into a composed hero shot.
-            float settle = smooth(t / 56.0F);
+            float settle = smooth(t / 100.0F);
             desired = origin.add(forward.scale(25.0D - 15.0D * settle)
                     .add(right.scale(11.0D - 7.0D * settle)).add(0.0D, 11.0D - 6.5D * settle, 0.0D));
             look = origin.add(0.0D, 1.55D, 0.0D);
@@ -131,8 +131,8 @@ public final class AtomicCinematicCamera {
         float breath = (float) Math.sin(t * 0.105F) * 0.025F;
         if (fx.stage == 0) {
             // The caster begins composed, draws both hands inward, then opens into the release pose.
-            float gather = smooth(t / 34.0F);
-            float open = smooth((t - 48.0F) / 34.0F);
+            float gather = smooth(t / 64.0F);
+            float open = smooth((t - 76.0F) / 66.0F);
             float armX = lerp(-0.18F, -1.78F, gather);
             armX = lerp(armX, -2.58F, open);
             float spread = lerp(0.12F, 0.34F, gather);
@@ -165,7 +165,7 @@ public final class AtomicCinematicCamera {
             model.rightLeg.xRot = -0.10F * recoil;
             model.leftLeg.xRot = -0.10F * recoil;
         } else {
-            float lower = smooth(t / 56.0F);
+            float lower = smooth(t / 100.0F);
             float armX = lerp(-2.34F, -0.10F, lower);
             float spread = lerp(0.92F, 0.12F, lower);
             model.rightArm.xRot = armX + gesture * (1.0F - lower);
@@ -197,9 +197,9 @@ public final class AtomicCinematicCamera {
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
         if (fx == null) return;
         float t = fx.ageTicks();
-        float strength = fx.stage == 0 ? 0.025F + 0.035F * smooth(t / 100.0F)
-                : fx.stage == 1 ? 1.25F * (1.0F - smooth(t / 16.0F))
-                : 0.14F * (1.0F - smooth(t / 56.0F));
+        float strength = fx.stage == 0 ? 0.025F + 0.035F * smooth(t / 160.0F)
+                : fx.stage == 1 ? 1.35F * (1.0F - smooth(t / 22.0F))
+                : 0.14F * (1.0F - smooth(t / 100.0F));
         float pulse = (float) Math.sin((fx.elapsed + t) * 1.17F) * strength;
         event.setRoll(event.getRoll() + pulse * 0.70F);
         event.setYaw(event.getYaw() + pulse * 0.10F);
@@ -213,9 +213,9 @@ public final class AtomicCinematicCamera {
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
         if (fx == null) return;
         float t = fx.ageTicks();
-        float multiplier = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 100.0F))
-                : fx.stage == 1 ? lerp(1.24F, 1.05F, smooth(t / 46.0F))
-                : lerp(1.05F, 1.0F, smooth(t / 56.0F));
+        float multiplier = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 160.0F))
+                : fx.stage == 1 ? lerp(1.28F, 1.02F, smooth(t / 120.0F))
+                : lerp(1.05F, 1.0F, smooth(t / 100.0F));
         event.setFOV(event.getFOV() * multiplier);
     }
 
