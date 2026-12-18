@@ -5,7 +5,7 @@ Minecraft Forge 1.20.1 mod targeting Java 17. Mod ID: `mini_chaos`.
 ## Chaos Orb controls
 
 - Right-click the Chaos Orb to open the custom cosmic ability menu.
-- The active menu contains only **Meteor Rain** and **Celestial Judgment**.
+- The active menu contains **I AM ATOMIC** and two empty future slots. The older attack managers remain in the source but are not selectable from this menu.
 - Choose a card to arm the power, close the menu, then left-click in the world to cast it.
 - Ability cooldowns are server-authoritative custom timers shown inside the menu only. The Orb does not use Minecraft's item cooldown overlay, so right-click can reopen the menu at any time.
 
@@ -74,6 +74,8 @@ The renderer draws a UV sphere with the animated-looking obsidian/amethyst cryst
 See `CINEMATIC_PRESENTATION_UPDATE.md` for the camera and scene review. This update preserves ability mechanics and focuses on camera interpolation and subtle per-shot camera-rail motion.
 
 
-## I AM ATOMIC (new)
+## I AM ATOMIC
 
-A server-authoritative cinematic ability is included in the ability matrix. Select I AM ATOMIC, close the menu, and left-click while holding the Chaos Orb. Initial tuning: 24 HP base damage, 13-block radius, 90-second cooldown, 5-second charge. This first implementation has not yet been verified with a full ForgeGradle build or in-game test.
+I AM ATOMIC is the only active card in the current ability matrix. Select it, close the menu, and left-click while holding the Chaos Orb. The sequence uses a five-second charge, a 46-tick release, and a 56-tick afterglow. Its presentation uses an overhead halo, layered floor seal, rotating vertical ritual rings, rising energy ribbons, a short white-violet core flash, and an expanding 3D shock front. The caster's arms and full player model remain visible; the held Orb is hidden only during the render pass.
+
+Gameplay tuning remains isolated: 24 HP base damage, 13-block radius, and 90-second cooldown. The effect is server-authoritative, excludes the caster and allies, and does not alter terrain. The scene uses the project's own sound cues and original geometric effects rather than copying an anime frame or audio track.

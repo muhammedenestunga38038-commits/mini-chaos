@@ -92,14 +92,14 @@ public final class CinematicHud {
         int height = mc.getWindow().getGuiScaledHeight();
         var gui = event.getGuiGraphics();
         float t = fx.ageTicks();
-        int duration = fx.stage == 0 ? 100 : fx.stage == 1 ? 28 : 48;
+        int duration = fx.stage == 0 ? 100 : fx.stage == 1 ? 46 : 56;
         float progress = Math.max(0.0F, Math.min(1.0F, t / duration));
         float fade = fx.stage == 2 ? Math.max(0.0F, 1.0F - progress) : 1.0F;
         int alpha = (int) (175 * fade) << 24;
         gui.fill(0, 0, width, Math.max(14, height / 18), alpha);
         gui.fill(0, height - Math.max(14, height / 18), width, height, alpha);
         if (fx.stage == 1 && t < 5.0F) {
-            int flash = (int) (78.0F * (1.0F - t / 5.0F));
+            int flash = (int) (104.0F * (1.0F - t / 5.0F));
             gui.fill(0, 0, width, height, (flash << 24) | 0x00E4D5FF);
         }
         String title = "I AM ATOMIC";

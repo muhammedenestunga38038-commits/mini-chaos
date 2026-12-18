@@ -3,34 +3,48 @@ package com.example.minichaos.client;
 import com.example.minichaos.MiniChaos;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.phys.Vec3;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
 
-/** Local-only camera rail and reversible caster pose for I AM ATOMIC. */
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/** Local camera rail and reversible full-body caster choreography for I AM ATOMIC. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicCinematicCamera {
+    private record Angles(float x, float y, float z) {
+        static Angles of(net.minecraft.client.model.geom.ModelPart p) { return new Angles(p.xRot, p.yRot, p.zRot); }
+        void apply(net.minecraft.client.model.geom.ModelPart p) { p.xRot=x; p.yRot=y; p.zRot=z; }
+    }
+    private record ModelPose(Angles head, Angles body, Angles leftArm, Angles rightArm,
+                             Angles leftLeg, Angles rightLeg) {
+        static ModelPose capture(PlayerModel<?> m) {
+            return new ModelPose(Angles.of(m.head), Angles.of(m.body), Angles.of(m.leftArm),
+                    Angles.of(m.rightArm), Angles.of(m.leftLeg), Angles.of(m.rightLeg));
+        }
+        void restore(PlayerModel<?> m) {
+            head.apply(m.head); body.apply(m.body); leftArm.apply(m.leftArm); rightArm.apply(m.rightArm);
+            leftLeg.apply(m.leftLeg); rightLeg.apply(m.rightLeg);
+        }
+    }
+
     private static Entity previousCamera;
     private static CameraType previousType;
     private static Marker anchor;
     private static Vec3 smoothPos;
     private static boolean active;
     private static long lastNanos;
-    private static final Set<PoseStack> ACTIVE_POSE_STACKS =
-            Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Map<PlayerModel<?>, ModelPose> MODEL_POSES = new IdentityHashMap<>();
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
@@ -47,15 +61,34 @@ public final class AtomicCinematicCamera {
         float t = fx.ageTicks();
         Vec3 desired, look;
         if (fx.stage == 0) {
-            double orbit = Math.sin(t * 0.025) * 1.7;
-            desired = origin.add(forward.scale(7.0)).add(right.scale(3.8 + orbit)).add(0, 2.6, 0);
-            look = origin.add(0, 1.2, 0);
+            // Four deliberate anime-style shots: establishing, low-angle orbit, face/hand detail,
+            // then a pullback that shows the complete caster and the gathering field.
+            float establish = smooth(t / 22.0F);
+            float orbitBlend = smooth((t - 22.0F) / 34.0F);
+            float detailBlend = smooth((t - 58.0F) / 18.0F);
+            float releasePrep = smooth((t - 82.0F) / 17.0F);
+            double orbitAngle = -0.34D + t * 0.0105D;
+            double orbitSide = Math.sin(orbitAngle) * (2.4D + 1.2D * orbitBlend);
+            double frontDistance = 9.2D - 1.8D * detailBlend + 2.4D * releasePrep;
+            double height = 2.7D + 0.9D * orbitBlend + 0.7D * detailBlend + 0.5D * releasePrep;
+            desired = origin.add(forward.scale(frontDistance * (1.0D - 0.18D * establish)))
+                    .add(right.scale(3.2D + orbitSide)).add(0.0D, height, 0.0D);
+            // The gaze shifts from the full pose to the chest core, then returns to full-body framing.
+            double lookY = 1.55D + 0.25D * detailBlend - 0.15D * releasePrep;
+            look = origin.add(0.0D, lookY, 0.0D);
         } else if (fx.stage == 1) {
-            desired = origin.add(forward.scale(17.0)).add(right.scale(10.0)).add(0, 8.0, 0);
-            look = origin.add(forward.scale(2.0)).add(0, 1.1, 0);
+            // A rapid but eased crane-back reveals the expanding sphere instead of cropping it.
+            float expand = smooth(t / 46.0F);
+            double distance = 20.0D + 20.0D * expand;
+            desired = origin.add(forward.scale(distance)).add(right.scale(8.0D + 5.0D * expand))
+                    .add(0.0D, 10.0D + 8.0D * expand, 0.0D);
+            look = origin.add(forward.scale(1.0D)).add(0.0D, 2.0D, 0.0D);
         } else {
-            desired = origin.add(forward.scale(10.0)).add(right.scale(8.0)).add(0, 5.0, 0);
-            look = origin.add(0, 1.1, 0);
+            // A wide aftermath shot slowly descends into a composed hero shot.
+            float settle = smooth(t / 56.0F);
+            desired = origin.add(forward.scale(25.0D - 15.0D * settle)
+                    .add(right.scale(11.0D - 7.0D * settle)).add(0.0D, 11.0D - 6.5D * settle, 0.0D));
+            look = origin.add(0.0D, 1.55D, 0.0D);
         }
         if (!active) {
             previousCamera = mc.getCameraEntity();
@@ -64,14 +97,14 @@ public final class AtomicCinematicCamera {
             smoothPos = mc.gameRenderer.getMainCamera().getPosition();
             active = true;
             lastNanos = System.nanoTime();
-            // Third-person mode is intentional: it renders the complete player avatar and both arms.
+            // Third-person mode deliberately keeps the complete player avatar and both arms visible.
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             mc.setCameraEntity(anchor);
         }
         long now = System.nanoTime();
         float dt = (float) Math.max(0.001D, Math.min(0.10D, (now - lastNanos) / 1_000_000_000.0D));
         lastNanos = now;
-        float follow = 1.0F - (float) Math.exp(-dt * 5.8F);
+        float follow = 1.0F - (float) Math.exp(-dt * (fx.stage == 1 ? 4.8F : 5.8F));
         smoothPos = smoothPos.lerp(desired, follow);
         Vec3 delta = look.subtract(smoothPos);
         float camYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
@@ -83,30 +116,78 @@ public final class AtomicCinematicCamera {
         anchor.setXRot(camPitch);
     }
 
+    /** Pose both arms, shoulders, head and legs; restore the renderer's original angles in Post. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void animateCaster(RenderPlayerEvent.Pre event) {
         if (event.isCanceled()) return;
         AtomicVfx.Effect fx = AtomicVfx.active().get(event.getEntity().getId());
         if (fx == null) return;
-        PoseStack pose = event.getPoseStack();
+        PlayerModel<?> model = event.getRenderer().getModel();
+        MODEL_POSES.putIfAbsent(model, ModelPose.capture(model));
+
         float t = fx.ageTicks();
-        float charge = fx.stage == 0 ? smooth(Math.min(1.0F, t / 58.0F))
-                : fx.stage == 1 ? 1.0F : 1.0F - smooth(Math.min(1.0F, t / 48.0F));
-        float lean = (float) Math.sin(t * 0.055F) * 1.8F + 6.0F * charge;
-        float twist = (float) Math.sin(t * 0.032F) * 1.1F;
-        // A reversible full-body power stance; hand gestures are synchronized by the server.
-        pose.pushPose();
-        pose.translate(0.0D, 0.92D, 0.0D);
-        pose.mulPose(Axis.ZP.rotationDegrees(lean));
-        pose.mulPose(Axis.YP.rotationDegrees(twist));
-        pose.translate(0.0D, -0.92D, 0.0D);
-        ACTIVE_POSE_STACKS.add(pose);
+        float raise = fx.stage == 0 ? smooth(t / 82.0F) : 1.0F;
+        float gesture = (float) Math.sin(t * 0.075F) * 0.055F;
+        float breath = (float) Math.sin(t * 0.105F) * 0.025F;
+        if (fx.stage == 0) {
+            // The caster begins composed, draws both hands inward, then opens into the release pose.
+            float gather = smooth(t / 34.0F);
+            float open = smooth((t - 48.0F) / 34.0F);
+            float armX = lerp(-0.18F, -1.78F, gather);
+            armX = lerp(armX, -2.58F, open);
+            float spread = lerp(0.12F, 0.34F, gather);
+            spread = lerp(spread, 0.78F, open);
+            model.rightArm.xRot = armX + gesture;
+            model.leftArm.xRot = armX - gesture;
+            model.rightArm.yRot = lerp(-0.12F, -0.30F, open);
+            model.leftArm.yRot = lerp(0.12F, 0.30F, open);
+            model.rightArm.zRot = -spread;
+            model.leftArm.zRot = spread;
+            model.body.xRot = -0.045F * gather + 0.035F * open + breath;
+            model.body.yRot = (float) Math.sin(t * 0.022F) * 0.035F;
+            model.head.xRot = lerp(0.08F, -0.16F, gather) + 0.035F * (float)Math.sin(t * 0.04F);
+            model.head.yRot = 0.045F * (float)Math.sin(t * 0.027F);
+            model.rightLeg.xRot = -0.035F * gather;
+            model.leftLeg.xRot = -0.035F * gather;
+        } else if (fx.stage == 1) {
+            // A strong open-chest release silhouette; both arms remain fully rendered.
+            float recoil = 1.0F - smooth(t / 15.0F);
+            model.rightArm.xRot = -2.34F - gesture * 0.35F;
+            model.leftArm.xRot = -2.34F + gesture * 0.35F;
+            model.rightArm.yRot = -0.34F;
+            model.leftArm.yRot = 0.34F;
+            model.rightArm.zRot = -0.92F - 0.12F * recoil;
+            model.leftArm.zRot = 0.92F + 0.12F * recoil;
+            model.body.xRot = 0.055F * recoil;
+            model.body.yRot = (float)Math.sin(t * 0.11F) * 0.025F;
+            model.head.xRot = -0.12F;
+            model.head.yRot = 0.0F;
+            model.rightLeg.xRot = -0.10F * recoil;
+            model.leftLeg.xRot = -0.10F * recoil;
+        } else {
+            float lower = smooth(t / 56.0F);
+            float armX = lerp(-2.34F, -0.10F, lower);
+            float spread = lerp(0.92F, 0.12F, lower);
+            model.rightArm.xRot = armX + gesture * (1.0F - lower);
+            model.leftArm.xRot = armX - gesture * (1.0F - lower);
+            model.rightArm.yRot = -0.12F * (1.0F - lower);
+            model.leftArm.yRot = 0.12F * (1.0F - lower);
+            model.rightArm.zRot = -spread;
+            model.leftArm.zRot = spread;
+            model.body.xRot = 0.035F * (1.0F - lower);
+            model.body.yRot = 0.0F;
+            model.head.xRot = lerp(-0.12F, 0.025F, lower);
+            model.head.yRot = 0.0F;
+            model.rightLeg.xRot = lerp(-0.10F, 0.0F, lower);
+            model.leftLeg.xRot = lerp(-0.10F, 0.0F, lower);
+        }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void restoreCaster(RenderPlayerEvent.Post event) {
-        PoseStack pose = event.getPoseStack();
-        if (ACTIVE_POSE_STACKS.remove(pose)) pose.popPose();
+        PlayerModel<?> model = event.getRenderer().getModel();
+        ModelPose old = MODEL_POSES.remove(model);
+        if (old != null) old.restore(model);
     }
 
     @SubscribeEvent
@@ -116,9 +197,9 @@ public final class AtomicCinematicCamera {
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
         if (fx == null) return;
         float t = fx.ageTicks();
-        float strength = fx.stage == 0 ? 0.025F + 0.06F * smooth(t / 100.0F)
-                : fx.stage == 1 ? 0.9F * (1.0F - smooth(t / 28.0F))
-                : 0.10F * (1.0F - smooth(t / 48.0F));
+        float strength = fx.stage == 0 ? 0.025F + 0.035F * smooth(t / 100.0F)
+                : fx.stage == 1 ? 1.25F * (1.0F - smooth(t / 16.0F))
+                : 0.14F * (1.0F - smooth(t / 56.0F));
         float pulse = (float) Math.sin((fx.elapsed + t) * 1.17F) * strength;
         event.setRoll(event.getRoll() + pulse * 0.70F);
         event.setYaw(event.getYaw() + pulse * 0.10F);
@@ -132,25 +213,27 @@ public final class AtomicCinematicCamera {
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
         if (fx == null) return;
         float t = fx.ageTicks();
-        float multiplier = fx.stage == 0 ? lerp(0.96F, 0.88F, smooth(t / 100.0F))
-                : fx.stage == 1 ? lerp(1.18F, 1.04F, smooth(t / 28.0F))
-                : lerp(1.04F, 1.0F, smooth(t / 48.0F));
+        float multiplier = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 100.0F))
+                : fx.stage == 1 ? lerp(1.24F, 1.05F, smooth(t / 46.0F))
+                : lerp(1.05F, 1.0F, smooth(t / 56.0F));
         event.setFOV(event.getFOV() * multiplier);
     }
 
     private static void restore(Minecraft mc) {
-        if (!active) return;
-        if (mc != null) {
+        if (!active && MODEL_POSES.isEmpty()) return;
+        if (mc != null && active) {
             Entity target = previousCamera;
             if (target == null || target.isRemoved() || target.level() != mc.level) target = mc.player;
             if (target != null) mc.setCameraEntity(target);
             if (previousType != null) mc.options.setCameraType(previousType);
         }
-        // Render callbacks normally restore their own pose stack in Post.
-        ACTIVE_POSE_STACKS.clear();
+        // If a renderer callback was interrupted by a world change, restore every saved model pose.
+        MODEL_POSES.forEach((model, old) -> old.restore(model));
+        MODEL_POSES.clear();
         previousCamera = null; previousType = null; anchor = null; smoothPos = null;
         active = false; lastNanos = 0L;
     }
+
     private static float smooth(float x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
     private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
     private AtomicCinematicCamera() {}

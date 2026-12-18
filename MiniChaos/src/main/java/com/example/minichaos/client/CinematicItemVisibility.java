@@ -32,7 +32,8 @@ public final class CinematicItemVisibility {
     public static void hideFirstPersonHands(RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         Player local = mc.player;
-        if (local != null && CinematicVfx.effects().containsKey(local.getId())) {
+        if (local != null && (CinematicVfx.effects().containsKey(local.getId())
+                || AtomicVfx.active().containsKey(local.getId()))) {
             event.setCanceled(true);
         }
     }
@@ -42,8 +43,8 @@ public final class CinematicItemVisibility {
     public static void hideThirdPersonCaster(RenderPlayerEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         Player player = event.getEntity();
-        if (player != mc.player || !CinematicVfx.effects().containsKey(player.getId())
-                || RESTORE.containsKey(player)) {
+        if (player != mc.player || !(CinematicVfx.effects().containsKey(player.getId())
+                || AtomicVfx.active().containsKey(player.getId())) || RESTORE.containsKey(player)) {
             return;
         }
 

@@ -29,8 +29,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicManager {
     private static final int CHARGE_TICKS = 100;
-    private static final int DETONATION_TICKS = 28;
-    private static final int FADE_TICKS = 48;
+    private static final int DETONATION_TICKS = 46;
+    private static final int FADE_TICKS = 56;
     // Conservative first-pass tuning; values can be balanced independently.
     public static final double EFFECT_RADIUS = 13.0D;
     public static final float DAMAGE = 24.0F;
@@ -84,7 +84,7 @@ public final class AtomicManager {
             if (s.ticks == 10) player.swing(InteractionHand.OFF_HAND);
             if (s.ticks == 38) player.swing(InteractionHand.MAIN_HAND);
             if (s.ticks == 76) player.swing(InteractionHand.OFF_HAND);
-            if (s.ticks == 68) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 1.9F, 0.82F);
+            if (s.ticks == 78) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 2.0F, 0.76F);
             if (s.ticks >= CHARGE_TICKS) {
                 s.stage = 1; s.ticks = 0;
                 sync(player, s);
@@ -96,7 +96,7 @@ public final class AtomicManager {
                 play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_RELEASE.get(), 2.8F, 0.62F);
                 applyBlast((ServerLevel) player.level(), player, s);
             }
-            if (s.ticks == 12) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_SHOCKWAVE.get(), 2.3F, 0.86F);
+            if (s.ticks == 18) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_SHOCKWAVE.get(), 2.5F, 0.78F);
             if (s.ticks >= DETONATION_TICKS) {
                 s.stage = 2; s.ticks = 0;
                 play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_FADE.get(), 0.85F, 1.05F);
