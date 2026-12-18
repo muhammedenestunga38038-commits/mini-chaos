@@ -28,3 +28,10 @@
 - Layered the detonation with an additional outer corona shell and two independently expanding 3D wave rings for more readable depth.
 - Existing activation timing, damage, radius, cooldown, ability selection, and server authority were not changed in this pass.
 - Validation: edited files have balanced delimiters and no Java syntax diagnostics were emitted by javac before dependency-resolution errors. Full ForgeGradle compilation and in-game rendering remain unverified because this environment has no Gradle executable/wrapper or Forge dependency cache.
+
+## High-fidelity VFX pass (2026-12-18)
+- Replaced the simple plasma color treatment with five-octave domain-warped noise, ridged energy detail, spiral filaments, plasma veins, and a derivative-based Fresnel rim response.
+- Added a layered, tapered vertical energy column with a white-hot inner spine and seven animated helical filaments during the opening of the release.
+- Added branching ground-energy fractures that expand with the shock front; increased plasma shell mesh tessellation and tendril density.
+- The renderer continues to use the Forge/Minecraft OpenGL shader pipeline and additive blending. This is a high-detail shader-based game effect, not hardware ray tracing; RTX 4070-class hardware is a performance target, not a switch that enables real RT in Forge 1.20.1.
+- Validation: Java delimiters are balanced and `javac` emitted no syntax diagnostics for the renderer before stopping at missing Minecraft/Forge dependencies. GLSL was reviewed but could not be compiled by a shader validator in this environment. A full ForgeGradle build and in-game visual/performance test remain outstanding.

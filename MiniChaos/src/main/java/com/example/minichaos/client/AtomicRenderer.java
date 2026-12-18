@@ -2,6 +2,8 @@ package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.GlStateManager;
+import net.minecraft.client.renderer.ShaderInstance;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -54,10 +56,20 @@ public final class AtomicRenderer {
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder buffer = tessellator.getBuilder();
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        // Emissive additive blending gives the custom energy material a bright plasma response.
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
         RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
         RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        ShaderInstance atomicShader = AtomicShader.get();
+        if (atomicShader != null) {
+            RenderSystem.setShader(() -> atomicShader);
+            if (atomicShader.getUniform("Time") != null) {
+                atomicShader.getUniform("Time").set((System.nanoTime() % 120_000_000_000L) / 1_000_000_000.0F);
+            }
+        } else {
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        }
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
             for (AtomicVfx.Effect fx : visible) {
@@ -73,8 +85,10 @@ public final class AtomicRenderer {
             }
             BufferUploader.drawWithShader(buffer.end());
         } finally {
+            RenderSystem.depthMask(true);
             RenderSystem.enableCull();
             RenderSystem.enableDepthTest();
+            RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
     }
@@ -119,6 +133,12 @@ public final class AtomicRenderer {
                 coreRadius * 1.18F, coreRadius * 0.78F, 0.46F, 0.12F, 0.95F, 0.19F);
         drawEllipsoid(b, m, 0.0F, 1.42F, 0.0F, coreRadius * 0.48F,
                 coreRadius * 0.78F, coreRadius * 0.48F, 0.90F, 0.75F, 1.0F, 0.34F + 0.38F * charge);
+        // A displaced, shader-treated shell breaks the perfectly smooth Minecraft-sphere look.
+        drawWarpedShell(b, m, 0.0F, 1.42F, 0.0F,
+                coreRadius * 0.96F, coreRadius * 1.12F, coreRadius * 0.96F,
+                t, 0.075F + 0.11F * charge, 0.34F + 0.36F * charge);
+        drawPlasmaTendrils(b, m, 0.0F, 1.42F, 0.0F, 1.7F + charge * 1.9F,
+                9, t, 0.34F + 0.32F * charge);
         drawTorus(b, m, new Vec3(0, 1.42D, 0), 0.78F + charge * 0.45F,
                 0.045F, new Vec3(0.25D, 0.88D, 0.39D), 0.95F, 0.64F, 1.0F, 0.82F);
 
@@ -138,42 +158,181 @@ public final class AtomicRenderer {
         }
     }
 
-    /** One decisive release: hard white core, volumetric shell and a huge ground wave. */
+    /** Expanding white-violet plasma body, turbulent filaments and a distorted pressure front. */
     private static void drawAtomicRelease(BufferBuilder b, Matrix4f m, float t) {
         float p = smooth(Math.min(1.0F, t / 46.0F));
-        float flash = 1.0F - smooth(t / 8.0F);
-        float radius = 1.8F + 24.0F * p;
-        float alpha = 1.0F - 0.72F * p;
+        float flash = 1.0F - smooth(t / 9.0F);
+        float radius = 2.6F + 22.0F * p;
+        float fade = 1.0F - 0.72F * p;
 
-        // Three nested volumetric shells create a hot white nucleus, violet corona and dark outer veil.
-        float coreScale = 1.0F + 2.6F * flash;
-        drawEllipsoid(b, m, 0.0F, 1.35F, 0.0F,
-                1.42F * coreScale, 1.72F * coreScale, 1.42F * coreScale,
-                0.34F, 0.08F, 0.82F, 0.16F + 0.28F * flash);
-        drawEllipsoid(b, m, 0.0F, 1.35F, 0.0F,
-                1.15F + 2.3F * flash, 1.45F + 2.7F * flash, 1.15F + 2.3F * flash,
-                0.78F, 0.48F, 1.0F, 0.22F + 0.58F * flash);
-        drawEllipsoid(b, m, 0.0F, 1.35F, 0.0F,
-                0.72F + 1.1F * flash, 0.90F + 1.5F * flash, 0.72F + 1.1F * flash,
-                1.0F, 0.96F, 1.0F, 0.18F + 0.82F * flash);
-        // A fast inner ring and a slower outer ring give the detonation readable depth and timing.
-        float innerWave = 2.0F + 15.0F * smooth(Math.min(1.0F, t / 30.0F));
-        drawTorus(b, m, new Vec3(0, 1.35D, 0), innerWave, 0.22F,
-                new Vec3(0.16D, 0.97D, 0.12D), 1.0F, 0.90F, 1.0F, 0.78F * alpha);
-        drawTorus(b, m, new Vec3(0, 1.35D, 0), innerWave * 0.72F, 0.10F,
-                new Vec3(0.62D, 0.71D, 0.33D), 0.68F, 0.30F, 1.0F, 0.62F * alpha);
+        // The core has three separately moving shells: dark containment, violet plasma and white-hot center.
+        float core = 1.55F + 2.6F * flash;
+        drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
+                core * 1.55F, core * 1.72F, core * 1.55F,
+                t + 11.0F, 0.13F, 0.20F + 0.30F * flash);
+        drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
+                core * 1.10F, core * 1.24F, core * 1.10F,
+                -t * 1.27F, 0.09F, 0.34F + 0.38F * flash);
+        drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
+                core * 0.62F, core * 0.78F, core * 0.62F,
+                t * 1.8F, 0.045F, 0.48F + 0.50F * flash);
 
-        // Expanding spherical and ground shock fronts are separate 3D shells.
-        drawTorus(b, m, new Vec3(0, 0.13D, 0), radius, 0.34F,
-                new Vec3(0, 1, 0), 0.88F, 0.63F, 1.0F, 0.94F * alpha);
-        drawTorus(b, m, new Vec3(0, 0.21D, 0), radius * 0.78F, 0.15F,
-                new Vec3(0, 1, 0), 0.99F, 0.89F, 1.0F, 0.68F * alpha);
-        drawTorus(b, m, new Vec3(0, 1.2D, 0), radius * 0.68F, 0.18F,
-                new Vec3(0.22D, 0.94D, 0.26D), 0.55F, 0.15F, 0.97F, 0.62F * alpha);
-        drawTorus(b, m, new Vec3(0, 1.2D, 0), radius * 0.52F, 0.12F,
-                new Vec3(0.78D, 0.38D, 0.49D), 0.93F, 0.77F, 1.0F, 0.56F * alpha);
-        drawBurstRays(b, m, 2.4F + radius, t, 0.82F * alpha);
-        drawVerticalLance(b, m, 0.8F + 0.6F * (1.0F - p), 7.0F * (1.0F - p), 0.72F * flash);
+        // Main fireball: the surface is deliberately uneven and keeps flowing while it expands.
+        float shellX = 1.8F + radius * 0.88F;
+        float shellY = 1.4F + radius * 0.70F;
+        drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F, shellX, shellY, shellX,
+                t * 0.76F, 0.035F + 0.045F * (1.0F - p), 0.20F * fade);
+        drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F, shellX * 0.82F, shellY * 0.83F, shellX * 0.82F,
+                -t * 0.91F, 0.06F + 0.025F * p, 0.16F * fade);
+
+        // Long, tapered plasma tongues create a ragged silhouette instead of a clean geometric sphere.
+        drawPlasmaTendrils(b, m, 0.0F, 1.35F, 0.0F, radius * 1.08F,
+                34, t, 0.72F * fade);
+
+        // The signature anime-like vertical column: a hot inner lance wrapped in turbulent violet shells.
+        float columnFade = 1.0F - smooth(t / 19.0F);
+        float columnHeight = 76.0F - 18.0F * smooth(t / 19.0F);
+        drawEnergyColumn(b, m, 0.86F + 0.52F * flash, columnHeight, t, 0.92F * columnFade);
+
+        // Fine energy fractures race outward across the ground below the expanding pressure front.
+        drawGroundFractures(b, m, radius * 0.94F, t, 0.88F * fade);
+
+        // Two expanding, vertically distorted ground fronts and a lifted atmospheric ring.
+        drawWarpedWave(b, m, radius, 0.11F, t, 0.46F, 0.95F * fade);
+        drawWarpedWave(b, m, radius * 0.76F, 0.22F, -t * 1.12F, 0.22F, 0.66F * fade);
+        drawWarpedWave(b, m, radius * 0.64F, 1.25F, t * 0.72F, 0.18F, 0.52F * fade);
+
+        // The burst keeps a few sharp rays, but the plasma shell and turbulence carry the image.
+        drawBurstRays(b, m, radius * 1.12F, t, 0.38F * fade);
+        drawVerticalLance(b, m, 1.0F + 0.65F * (1.0F - p), 7.5F * (1.0F - p), 0.62F * flash);
+    }
+
+    /** High-resolution displaced sphere mesh. The fragment shader adds animated plasma turbulence. */
+    private static void drawWarpedShell(BufferBuilder b, Matrix4f m, float cx, float cy, float cz,
+                                        float rx, float ry, float rz, float time,
+                                        float distortion, float alpha) {
+        final int latitude = 32;
+        final int longitude = 64;
+        for (int i = 0; i < latitude; i++) {
+            double p0 = -Math.PI / 2.0D + Math.PI * i / latitude;
+            double p1 = -Math.PI / 2.0D + Math.PI * (i + 1) / latitude;
+            for (int j = 0; j < longitude; j++) {
+                double q0 = Math.PI * 2.0D * j / longitude;
+                double q1 = Math.PI * 2.0D * (j + 1) / longitude;
+                Vec3 a = warpedSpherePoint(cx, cy, cz, rx, ry, rz, p0, q0, time, distortion);
+                Vec3 d = warpedSpherePoint(cx, cy, cz, rx, ry, rz, p0, q1, time, distortion);
+                Vec3 c = warpedSpherePoint(cx, cy, cz, rx, ry, rz, p1, q1, time, distortion);
+                Vec3 e = warpedSpherePoint(cx, cy, cz, rx, ry, rz, p1, q0, time, distortion);
+                float pulse = 0.78F + 0.22F * (float)Math.sin(q0 * 9.0D + p0 * 5.0D + time * 0.13F);
+                float r = 0.58F + 0.28F * pulse;
+                float g = 0.24F + 0.25F * pulse;
+                float bl = 0.96F + 0.04F * pulse;
+                float aAlpha = alpha * (0.72F + 0.28F * pulse);
+                vertex(b, m, a, r, g, bl, aAlpha);
+                vertex(b, m, e, r * 0.92F, g * 0.91F, bl, aAlpha);
+                vertex(b, m, c, 0.88F, 0.78F, 1.0F, aAlpha);
+                vertex(b, m, a, r, g, bl, aAlpha);
+                vertex(b, m, c, 0.88F, 0.78F, 1.0F, aAlpha);
+                vertex(b, m, d, r * 0.95F, g * 0.94F, bl, aAlpha);
+            }
+        }
+    }
+
+    private static Vec3 warpedSpherePoint(float cx, float cy, float cz, float rx, float ry, float rz,
+                                          double latitude, double longitude, float time, float distortion) {
+        double waveA = Math.sin(longitude * 8.0D + latitude * 5.0D + time * 0.17D);
+        double waveB = Math.sin(longitude * 17.0D - latitude * 9.0D - time * 0.11D);
+        double waveC = Math.cos(longitude * 5.0D + latitude * 13.0D + time * 0.08D);
+        double radial = 1.0D + distortion * (waveA * 0.58D + waveB * 0.24D + waveC * 0.18D);
+        double cp = Math.cos(latitude);
+        return new Vec3(cx + cp * Math.cos(longitude) * rx * radial,
+                cy + Math.sin(latitude) * ry * radial,
+                cz + cp * Math.sin(longitude) * rz * radial);
+    }
+
+    /** Tapered, curved strips radiating out from the core like turbulent plasma tongues. */
+    private static void drawPlasmaTendrils(BufferBuilder b, Matrix4f m, float cx, float cy, float cz,
+                                           float maxRadius, int count, float time, float alpha) {
+        final int segments = 22;
+        for (int strand = 0; strand < count; strand++) {
+            double angle = strand * 2.399963229728653D;
+            double elevation = -0.92D + 1.84D * ((strand * 0.61803398875D) % 1.0D);
+            Vec3 direction = new Vec3(Math.cos(elevation) * Math.cos(angle), Math.sin(elevation),
+                    Math.cos(elevation) * Math.sin(angle)).normalize();
+            Vec3 axisA = direction.cross(new Vec3(0.0D, 1.0D, 0.0D));
+            if (axisA.lengthSqr() < 0.0001D) axisA = direction.cross(new Vec3(1.0D, 0.0D, 0.0D));
+            axisA = axisA.normalize();
+            Vec3 axisB = direction.cross(axisA).normalize();
+            float phase = strand * 1.731F;
+            for (int segment = 0; segment < segments; segment++) {
+                float u0 = segment / (float)segments;
+                float u1 = (segment + 1) / (float)segments;
+                Vec3 p0 = tendrilPoint(cx, cy, cz, direction, axisA, axisB, maxRadius, u0, time, phase);
+                Vec3 p1 = tendrilPoint(cx, cy, cz, direction, axisA, axisB, maxRadius, u1, time, phase);
+                Vec3 tangent = p1.subtract(p0).normalize();
+                Vec3 side = tangent.cross(axisB);
+                if (side.lengthSqr() < 0.0001D) side = tangent.cross(axisA);
+                side = side.normalize();
+                float width0 = (0.16F * (1.0F - u0) + 0.018F) * (0.72F + 0.28F * (float)Math.sin(phase + time * 0.09F));
+                float width1 = (0.16F * (1.0F - u1) + 0.018F) * (0.72F + 0.28F * (float)Math.sin(phase + time * 0.09F));
+                Vec3 a = p0.add(side.scale(width0));
+                Vec3 c = p0.subtract(side.scale(width0));
+                Vec3 d = p1.subtract(side.scale(width1));
+                Vec3 e = p1.add(side.scale(width1));
+                float hot = 1.0F - u0;
+                float red = 0.48F + hot * 0.50F;
+                float green = 0.18F + hot * 0.68F;
+                float blue = 1.0F;
+                float segmentAlpha = alpha * (0.92F - 0.42F * u0);
+                vertex(b, m, a, red, green, blue, segmentAlpha);
+                vertex(b, m, c, red * 0.78F, green * 0.72F, blue, segmentAlpha * 0.76F);
+                vertex(b, m, d, 0.82F, 0.64F, 1.0F, segmentAlpha * 0.68F);
+                vertex(b, m, a, red, green, blue, segmentAlpha);
+                vertex(b, m, d, 0.82F, 0.64F, 1.0F, segmentAlpha * 0.68F);
+                vertex(b, m, e, 0.96F, 0.84F, 1.0F, segmentAlpha * 0.78F);
+            }
+        }
+    }
+
+    private static Vec3 tendrilPoint(float cx, float cy, float cz, Vec3 direction,
+                                     Vec3 axisA, Vec3 axisB, float maxRadius,
+                                     float u, float time, float phase) {
+        double radius = maxRadius * (0.06D + 0.92D * u);
+        double swirl = Math.sin(u * 10.0D + time * 0.13D + phase) * 0.32D * u;
+        double flutter = Math.cos(u * 14.0D - time * 0.10D + phase * 1.7D) * 0.16D * u;
+        return new Vec3(cx, cy, cz).add(direction.scale(radius))
+                .add(axisA.scale(swirl)).add(axisB.scale(flutter));
+    }
+
+    /** Uneven expanding shock ring with a rippled upper edge and a tapered luminous rim. */
+    private static void drawWarpedWave(BufferBuilder b, Matrix4f m, float radius, float baseY,
+                                       float time, float thickness, float alpha) {
+        final int segments = 128;
+        for (int i = 0; i < segments; i++) {
+            double a0 = Math.PI * 2.0D * i / segments + time * 0.0018D;
+            double a1 = Math.PI * 2.0D * (i + 1) / segments + time * 0.0018D;
+            float wobble0 = 1.0F + 0.045F * (float)Math.sin(a0 * 9.0D + time * 0.19D)
+                    + 0.022F * (float)Math.sin(a0 * 19.0D - time * 0.11D);
+            float wobble1 = 1.0F + 0.045F * (float)Math.sin(a1 * 9.0D + time * 0.19D)
+                    + 0.022F * (float)Math.sin(a1 * 19.0D - time * 0.11D);
+            float r0 = radius * wobble0;
+            float r1 = radius * wobble1;
+            float y0 = baseY + 0.16F * (float)Math.sin(a0 * 7.0D + time * 0.16D);
+            float y1 = baseY + 0.16F * (float)Math.sin(a1 * 7.0D + time * 0.16D);
+            float outer0 = r0 + thickness * (0.72F + 0.28F * (float)Math.sin(a0 * 5.0D + time * 0.13D));
+            float outer1 = r1 + thickness * (0.72F + 0.28F * (float)Math.sin(a1 * 5.0D + time * 0.13D));
+            float x00 = (float)Math.cos(a0) * r0, z00 = (float)Math.sin(a0) * r0;
+            float x01 = (float)Math.cos(a0) * outer0, z01 = (float)Math.sin(a0) * outer0;
+            float x10 = (float)Math.cos(a1) * r1, z10 = (float)Math.sin(a1) * r1;
+            float x11 = (float)Math.cos(a1) * outer1, z11 = (float)Math.sin(a1) * outer1;
+            float pulse = 0.72F + 0.28F * (float)Math.sin(a0 * 12.0D - time * 0.25D);
+            vertex(b, m, x00, y0, z00, 0.94F, 0.76F, 1.0F, alpha * pulse);
+            vertex(b, m, x01, y0 + 0.08F, z01, 0.48F, 0.12F, 0.92F, alpha * 0.24F);
+            vertex(b, m, x11, y1 + 0.08F, z11, 0.58F, 0.25F, 1.0F, alpha * 0.20F);
+            vertex(b, m, x00, y0, z00, 0.94F, 0.76F, 1.0F, alpha * pulse);
+            vertex(b, m, x11, y1 + 0.08F, z11, 0.58F, 0.25F, 1.0F, alpha * 0.20F);
+            vertex(b, m, x10, y1, z10, 0.92F, 0.76F, 1.0F, alpha * pulse);
+        }
     }
 
     /** The finale retains broken orbit arcs and a few sparks instead of cutting to nothing. */
@@ -292,6 +451,142 @@ public final class AtomicRenderer {
             vertex(b,m,x1,0.25F,z1,0.56F,0.24F,1.0F,alpha*0.4F);
             vertex(b,m,c*0.06F,height,s*0.06F,1.0F,0.92F,1.0F,alpha*0.88F);
         }
+    }
+
+    /** Multi-shell vertical plasma column with a white-hot spine and violet outer sheath. */
+    private static void drawEnergyColumn(BufferBuilder b, Matrix4f m, float radius,
+                                         float height, float time, float alpha) {
+        if (height <= 0.1F || alpha <= 0.005F) return;
+        final int segments = 48;
+        final float[] y = {0.10F, height * 0.12F, height * 0.48F, height};
+        final float[] shape = {1.95F, 1.10F, 0.72F, 0.20F};
+        final float[] shells = {1.72F, 1.0F, 0.43F};
+        for (int layer = 0; layer < shells.length; layer++) {
+            float shell = shells[layer];
+            for (int i = 0; i < segments; i++) {
+                double a0 = Math.PI * 2.0D * i / segments;
+                double a1 = Math.PI * 2.0D * (i + 1) / segments;
+                float wobble0 = 1.0F + 0.10F * (float)Math.sin(a0 * 7.0D + time * 0.22F)
+                        + 0.045F * (float)Math.sin(a0 * 17.0D - time * 0.31F);
+                float wobble1 = 1.0F + 0.10F * (float)Math.sin(a1 * 7.0D + time * 0.22F)
+                        + 0.045F * (float)Math.sin(a1 * 17.0D - time * 0.31F);
+                for (int band = 0; band < 3; band++) {
+                    float r00 = radius * shell * shape[band] * wobble0;
+                    float r01 = radius * shell * shape[band + 1] * wobble0;
+                    float r10 = radius * shell * shape[band] * wobble1;
+                    float r11 = radius * shell * shape[band + 1] * wobble1;
+                    float x00 = (float)Math.cos(a0) * r00, z00 = (float)Math.sin(a0) * r00;
+                    float x01 = (float)Math.cos(a0) * r01, z01 = (float)Math.sin(a0) * r01;
+                    float x10 = (float)Math.cos(a1) * r10, z10 = (float)Math.sin(a1) * r10;
+                    float x11 = (float)Math.cos(a1) * r11, z11 = (float)Math.sin(a1) * r11;
+                    float pulse = 0.72F + 0.28F * (float)Math.sin(a0 * 13.0D - time * 0.42F + band);
+                    float layerAlpha = alpha * (layer == 0 ? 0.26F : layer == 1 ? 0.48F : 0.82F) * pulse;
+                    float outerR = layer == 0 ? 0.28F : layer == 1 ? 0.54F : 0.88F;
+                    float outerG = layer == 0 ? 0.045F : layer == 1 ? 0.16F : 0.72F;
+                    float outerB = 1.0F;
+                    float innerR = layer == 2 ? 1.0F : 0.72F;
+                    float innerG = layer == 2 ? 0.94F : 0.48F;
+                    float innerB = 1.0F;
+                    gradientQuad(b, m,
+                            x00, y[band], z00, x10, y[band], z10,
+                            x11, y[band + 1], z11, x01, y[band + 1], z01,
+                            outerR, outerG, outerB, layerAlpha * 0.66F,
+                            innerR, innerG, innerB, layerAlpha);
+                }
+            }
+        }
+
+        // A few twisting filaments travel up the column and make its silhouette feel alive.
+        for (int strand = 0; strand < 7; strand++) {
+            float phase = strand * (float)(Math.PI * 2.0D / 7.0D);
+            Vec3 previous = null;
+            for (int step = 0; step <= 48; step++) {
+                float u = step / 48.0F;
+                float a = phase + time * 0.055F + u * 9.0F;
+                float r = radius * (0.18F + 0.38F * (float)Math.sin(u * Math.PI))
+                        * (0.78F + 0.22F * (float)Math.sin(time * 0.16F + strand));
+                Vec3 point = new Vec3(Math.cos(a) * r, 0.15D + height * u, Math.sin(a) * r);
+                if (previous != null) {
+                    Vec3 tangent = point.subtract(previous).normalize();
+                    Vec3 side = tangent.cross(new Vec3(0.0D, 1.0D, 0.0D));
+                    if (side.lengthSqr() < 0.0001D) side = tangent.cross(new Vec3(1.0D, 0.0D, 0.0D));
+                    side = side.normalize().scale(0.035D + 0.025D * (1.0D - u));
+                    Vec3 a0 = previous.add(side), a1 = previous.subtract(side);
+                    Vec3 b0 = point.subtract(side), b1 = point.add(side);
+                    float strandAlpha = alpha * (1.0F - u * 0.62F) * 0.72F;
+                    quad(b, m, (float)a0.x, (float)a0.y, (float)a0.z,
+                            (float)a1.x, (float)a1.y, (float)a1.z,
+                            (float)b0.x, (float)b0.y, (float)b0.z,
+                            (float)b1.x, (float)b1.y, (float)b1.z,
+                            0.82F, 0.62F, 1.0F, strandAlpha);
+                }
+                previous = point;
+            }
+        }
+    }
+
+    /** Branching violet fissures that race along the ground during the first shockwave. */
+    private static void drawGroundFractures(BufferBuilder b, Matrix4f m, float radius,
+                                            float time, float alpha) {
+        if (radius <= 0.1F || alpha <= 0.005F) return;
+        final int rays = 42;
+        for (int i = 0; i < rays; i++) {
+            double angle = i * (Math.PI * 2.0D / rays) + 0.035D * Math.sin(time * 0.07D + i);
+            float end = radius * (0.58F + 0.38F * (float)Math.sin(i * 3.17F + time * 0.045F));
+            float start = 0.85F + (i % 4) * 0.16F;
+            float bend = 0.20F + 0.24F * (float)Math.sin(i * 1.91F);
+            Vec3 last = new Vec3(Math.cos(angle) * start, 0.12D, Math.sin(angle) * start);
+            int pieces = 6;
+            for (int j = 1; j <= pieces; j++) {
+                float u = j / (float)pieces;
+                double a = angle + bend * (u - 0.5F) + 0.045D * Math.sin(time * 0.12D + i + j);
+                double r = start + (end - start) * u;
+                Vec3 next = new Vec3(Math.cos(a) * r, 0.12D + 0.035D * Math.sin(time * 0.1D + i + j), Math.sin(a) * r);
+                Vec3 tangent = next.subtract(last).normalize();
+                Vec3 side = new Vec3(-tangent.z, 0.0D, tangent.x).normalize()
+                        .scale((0.075D * (1.0D - u) + 0.012D) * (i % 3 == 0 ? 1.5D : 1.0D));
+                Vec3 p0 = last.add(side), p1 = last.subtract(side);
+                Vec3 p2 = next.subtract(side.scale(0.65D)), p3 = next.add(side.scale(0.65D));
+                float glow = 1.0F - 0.58F * u;
+                float aGlow = alpha * glow * (0.78F + 0.22F * (float)Math.sin(time * 0.18F + i));
+                quad(b, m, (float)p0.x, (float)p0.y, (float)p0.z,
+                        (float)p1.x, (float)p1.y, (float)p1.z,
+                        (float)p2.x, (float)p2.y, (float)p2.z,
+                        (float)p3.x, (float)p3.y, (float)p3.z,
+                        0.72F + 0.24F * glow, 0.34F + 0.48F * glow, 1.0F, aGlow);
+                last = next;
+            }
+
+            // Short offshoots make the cracks look like branching energy veins, not spokes.
+            if (i % 3 == 0) {
+                double branchAngle = angle + (i % 2 == 0 ? 0.42D : -0.42D);
+                double branchStart = end * 0.48D;
+                double branchEnd = end * 0.69D;
+                Vec3 from = new Vec3(Math.cos(angle) * branchStart, 0.13D, Math.sin(angle) * branchStart);
+                Vec3 to = new Vec3(Math.cos(branchAngle) * branchEnd, 0.13D, Math.sin(branchAngle) * branchEnd);
+                Vec3 direction = to.subtract(from).normalize();
+                Vec3 side = new Vec3(-direction.z, 0.0D, direction.x).normalize().scale(0.035D);
+                quad(b, m,
+                        (float)(from.x + side.x), 0.13F, (float)(from.z + side.z),
+                        (float)(from.x - side.x), 0.13F, (float)(from.z - side.z),
+                        (float)(to.x - side.x * 0.35D), 0.13F, (float)(to.z - side.z * 0.35D),
+                        (float)(to.x + side.x * 0.35D), 0.13F, (float)(to.z + side.z * 0.35D),
+                        0.52F, 0.22F, 1.0F, alpha * 0.52F);
+            }
+        }
+    }
+
+    private static void gradientQuad(BufferBuilder b, Matrix4f m,
+                                     float ax, float ay, float az, float bx, float by, float bz,
+                                     float cx, float cy, float cz, float dx, float dy, float dz,
+                                     float r0, float g0, float b0, float a0,
+                                     float r1, float g1, float b1, float a1) {
+        vertex(b, m, ax, ay, az, r0, g0, b0, a0);
+        vertex(b, m, bx, by, bz, r0, g0, b0, a0);
+        vertex(b, m, cx, cy, cz, r1, g1, b1, a1);
+        vertex(b, m, ax, ay, az, r0, g0, b0, a0);
+        vertex(b, m, cx, cy, cz, r1, g1, b1, a1);
+        vertex(b, m, dx, dy, dz, r1, g1, b1, a1);
     }
 
     private static void drawBurstRays(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {
