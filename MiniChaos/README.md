@@ -72,3 +72,8 @@ The renderer draws a UV sphere with the animated-looking obsidian/amethyst cryst
 
 ## Cinematic presentation update
 See `CINEMATIC_PRESENTATION_UPDATE.md` for the camera and scene review. This update preserves ability mechanics and focuses on camera interpolation and subtle per-shot camera-rail motion.
+
+
+## I AM ATOMIC (new)
+
+A server-authoritative cinematic ability is included in the ability matrix. Select I AM ATOMIC, close the menu, and left-click while holding the Chaos Orb. Initial tuning: 24 HP base damage, 13-block radius, 90-second cooldown, 5-second charge. This first implementation has not yet been verified with a full ForgeGradle build or in-game test.

@@ -6,7 +6,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "5";
+    private static final String PROTOCOL = "6";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MiniChaos.MOD_ID, "main"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -27,6 +27,8 @@ public final class ModNetwork {
                 MeteorVfxPacket::encode, MeteorVfxPacket::decode, MeteorVfxPacket::handle);
         CHANNEL.registerMessage(id++, UltimateFxPacket.class,
                 UltimateFxPacket::encode, UltimateFxPacket::decode, UltimateFxPacket::handle);
+        CHANNEL.registerMessage(id++, AtomicFxPacket.class,
+                AtomicFxPacket::encode, AtomicFxPacket::decode, AtomicFxPacket::handle);
     }
 
     private ModNetwork() {}

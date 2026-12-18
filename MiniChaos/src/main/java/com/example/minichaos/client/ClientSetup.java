@@ -28,6 +28,7 @@ public final class ClientSetup {
             if (minecraft.player == null) {
                 ClientAbilityState.clearSelection();
                 MeteorVfx.clearAll();
+                AtomicVfx.clearAll();
                 return;
             }
             ClientAbilityState.clientTick();
@@ -39,9 +40,16 @@ public final class ClientSetup {
 
         @SubscribeEvent
         public static void onAttackInput(InputEvent.InteractionKeyMappingTriggered event) {
-            if (!event.isAttack()) return;
             Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.player == null || minecraft.screen != null
+            if (minecraft.player == null) return;
+            if (AtomicVfx.active().containsKey(minecraft.player.getId())) {
+                if (event.isAttack() || event.isUseItem()) {
+                    event.setCanceled(true);
+                    event.setSwingHand(false);
+                }
+                return;
+            }
+            if (!event.isAttack() || minecraft.screen != null
                     || !minecraft.player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) return;
 
             if (ClientAbilityState.selectedId() >= 0) {

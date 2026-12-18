@@ -20,6 +20,11 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_FIRST = register("eclipse_howl_first");
     public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_SECOND = register("eclipse_howl_second");
     public static final RegistryObject<SoundEvent> ECLIPSE_HOWL_FINAL = register("eclipse_howl_final");
+    public static final RegistryObject<SoundEvent> ATOMIC_INHALE = register("atomic_inhale");
+    public static final RegistryObject<SoundEvent> ATOMIC_CHARGE_PEAK = register("atomic_charge_peak");
+    public static final RegistryObject<SoundEvent> ATOMIC_RELEASE = register("atomic_release");
+    public static final RegistryObject<SoundEvent> ATOMIC_SHOCKWAVE = register("atomic_shockwave");
+    public static final RegistryObject<SoundEvent> ATOMIC_FADE = register("atomic_fade");
     public static final RegistryObject<SoundEvent> GATE_OPEN = register("celestial_gate_open");
     public static final RegistryObject<SoundEvent> DRAGON_EMERGE = register("celestial_dragon_emerge");
     public static final RegistryObject<SoundEvent> DRAGON_ROAR = register("celestial_dragon_roar");

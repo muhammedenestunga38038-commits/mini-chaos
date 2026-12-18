@@ -61,7 +61,7 @@ tasks.named('processResources', ProcessResources).configure {
         mod_license: 'MIT',
         mod_version: project.version,
         mod_authors: 'Mini Chaos',
-        mod_description: 'A cosmic Chaos Orb with Meteor Rain and Celestial Judgment.'
+        mod_description: 'A cosmic Chaos Orb with cinematic I AM ATOMIC power.'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {

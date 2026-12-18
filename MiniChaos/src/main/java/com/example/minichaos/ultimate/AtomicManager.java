@@ -1,0 +1,181 @@
+package com.example.minichaos.ultimate;
+
+import com.example.minichaos.MiniChaos;
+import com.example.minichaos.network.AtomicFxPacket;
+import com.example.minichaos.network.ModNetwork;
+import com.example.minichaos.registry.ModItems;
+import com.example.minichaos.registry.ModSounds;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * I AM ATOMIC: staged charge, detonation and fade. Damage is applied once per target
+ * on the server; terrain is intentionally untouched. Tuning is isolated below.
+ */
+@Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
+public final class AtomicManager {
+    private static final int CHARGE_TICKS = 100;
+    private static final int DETONATION_TICKS = 28;
+    private static final int FADE_TICKS = 48;
+    // Conservative first-pass tuning; values can be balanced independently.
+    public static final double EFFECT_RADIUS = 13.0D;
+    public static final float DAMAGE = 24.0F;
+
+    private static final class State {
+        final Vec3 origin;
+        final float yaw, pitch;
+        final ResourceKey<Level> dimension;
+        final Vec3 forward;
+        int stage, ticks;
+        State(ServerPlayer p) {
+            origin = p.position(); yaw = p.getYRot(); pitch = p.getXRot();
+            dimension = p.level().dimension();
+            double y = Math.toRadians(yaw);
+            forward = new Vec3(-Math.sin(y), 0, Math.cos(y));
+        }
+    }
+    private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
+
+    public static boolean begin(ServerPlayer player) {
+        if (!player.getMainHandItem().is(ModItems.CHAOS_ORB.get())
+                || ACTIVE.containsKey(player.getUUID())
+                || UltimateManager.isActive(player.getUUID())
+                || MeteorRainManager.isActive(player.getUUID())
+                || EclipseHowlManager.isActive(player.getUUID())) return false;
+        State s = new State(player);
+        ACTIVE.put(player.getUUID(), s);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§5✦ I AM ATOMIC — CHARGING"), true);
+        play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_INHALE.get(), 1.8F, 0.72F);
+        sync(player, s);
+        return true;
+    }
+
+    public static void tick(ServerPlayer player) {
+        State s = ACTIVE.get(player.getUUID());
+        if (s == null) return;
+        if (!player.isAlive() || player.isRemoved() || !player.level().dimension().equals(s.dimension)
+                || !player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) {
+            finish(player, s); return;
+        }
+        player.setPos(s.origin.x, s.origin.y, s.origin.z);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.fallDistance = 0.0F;
+        player.setSprinting(false);
+        player.setYRot(s.yaw); player.setXRot(s.pitch);
+        player.yRotO = s.yaw; player.xRotO = s.pitch; player.hurtMarked = true;
+        s.ticks++;
+
+        if (s.stage == 0) {
+            // Server-broadcast hand gestures punctuate the anime charge without hiding either arm.
+            if (s.ticks == 10) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 38) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 76) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 68) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 1.9F, 0.82F);
+            if (s.ticks >= CHARGE_TICKS) {
+                s.stage = 1; s.ticks = 0;
+                sync(player, s);
+            }
+        } else if (s.stage == 1) {
+            if (s.ticks == 1) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 12) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 2) {
+                play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_RELEASE.get(), 2.8F, 0.62F);
+                applyBlast((ServerLevel) player.level(), player, s);
+            }
+            if (s.ticks == 12) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_SHOCKWAVE.get(), 2.3F, 0.86F);
+            if (s.ticks >= DETONATION_TICKS) {
+                s.stage = 2; s.ticks = 0;
+                play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_FADE.get(), 0.85F, 1.05F);
+                sync(player, s);
+            }
+        } else if (s.stage == 2 && s.ticks >= FADE_TICKS) {
+            finish(player, s);
+            return;
+        }
+        if (s.ticks % 5 == 0) sync(player, s);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide
+                || !(event.player instanceof ServerPlayer player)) return;
+        tick(player);
+    }
+
+    private static void applyBlast(ServerLevel level, ServerPlayer owner, State s) {
+        Vec3 center = s.origin.add(s.forward.scale(2.0D)).add(0, 1.0D, 0);
+        AABB bounds = new AABB(center, center).inflate(EFFECT_RADIUS);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
+                e -> e != owner && e.isAlive() && !e.isSpectator() && e.isPickable() && !e.isAlliedTo(owner))) {
+            double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
+            if (distance > EFFECT_RADIUS) continue;
+            float falloff = (float)Math.max(0.45D, 1.0D - (distance / EFFECT_RADIUS) * 0.45D);
+            target.hurt(level.damageSources().playerAttack(owner), DAMAGE * falloff);
+            Vec3 away = target.position().subtract(center);
+            if (away.lengthSqr() < 1.0E-6D) away = s.forward;
+            Vec3 push = away.normalize().scale(1.15D).add(0, 0.45D, 0);
+            target.setDeltaMovement(target.getDeltaMovement().add(push));
+            target.hurtMarked = true;
+        }
+    }
+
+    private static void sync(ServerPlayer player, State s) {
+        AtomicFxPacket packet = new AtomicFxPacket(player.getId(), s.stage,
+                s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks);
+        ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), packet);
+    }
+    private static void finish(ServerPlayer p, State s) {
+        if (ACTIVE.remove(p.getUUID(), s)) {
+            AtomicFxPacket packet = new AtomicFxPacket(p.getId(), -1,
+                    s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks);
+            ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p), packet);
+            if (p.isAlive()) p.displayClientMessage(
+                    net.minecraft.network.chat.Component.literal("§5✦ I AM ATOMIC"), true);
+        }
+    }
+    private static void play(ServerLevel level, Vec3 at, net.minecraft.sounds.SoundEvent sound,
+                             float volume, float pitch) {
+        level.playSound(null, at.x, at.y, at.z, sound,
+                net.minecraft.sounds.SoundSource.PLAYERS, volume, pitch);
+    }
+    public static boolean isActive(UUID id) { return ACTIVE.containsKey(id); }
+    public static void clear(UUID id) { ACTIVE.remove(id); }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            State state = ACTIVE.get(player.getUUID());
+            if (state != null) finish(player, state);
+        } else clear(event.getEntity().getUUID());
+    }
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            State state = ACTIVE.get(player.getUUID());
+            if (state != null) finish(player, state);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDeath(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) {
+            State s = ACTIVE.get(p.getUUID());
+            if (s != null) finish(p, s);
+        }
+    }
+    private AtomicManager() {}
+}

@@ -2,6 +2,8 @@ package com.example.minichaos.client;
 
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.network.SelectAbilityPacket;
+import com.example.minichaos.registry.ModItems;
+import com.example.minichaos.client.ClientAbilityState;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -11,6 +13,7 @@ public final class AbilityMenuScreen extends Screen {
     private int panelX, panelY, panelW, panelH;
     private int clearX, clearY, clearW, clearH;
     private float scale;
+    private int atomicX, atomicY, atomicW, atomicH;
 
     public AbilityMenuScreen() {
         super(Component.translatable("screen.mini_chaos.abilities.title"));
@@ -48,19 +51,18 @@ public final class AbilityMenuScreen extends Screen {
         g.drawCenteredString(font, Component.translatable("screen.mini_chaos.abilities.subtitle"),
                 width / 2, panelY + Math.round(38 * scale), 0xFF9DB7ED);
 
-        // The three old powers are intentionally absent from the selector.
-        // Keep only three empty placeholders for future abilities; no card is selectable.
+        // I AM ATOMIC is the only active card. The two retired powers remain empty.
         int slotW = (panelW - Math.round(48 * scale)) / 2;
-        int slotH = Math.round(72 * scale);
+        int slotH = Math.round(82 * scale);
         int slotGap = Math.round(12 * scale);
         int slotX1 = panelX + Math.round(18 * scale);
         int slotX2 = slotX1 + slotW + slotGap;
         int slotY1 = panelY + Math.round(82 * scale);
         int slotY2 = slotY1 + slotH + slotGap;
-        int wideW = panelW - Math.round(36 * scale);
-        drawEmptySlot(g, slotX1, slotY1, slotW, slotH);
+        drawAtomicCard(g, slotX1, slotY1, slotW, slotH, mouseX, mouseY);
         drawEmptySlot(g, slotX2, slotY1, slotW, slotH);
-        drawEmptySlot(g, slotX1, slotY2, wideW, slotH);
+        drawEmptySlot(g, slotX1, slotY2, panelW - Math.round(36 * scale), slotH);
+        this.atomicX = slotX1; this.atomicY = slotY1; this.atomicW = slotW; this.atomicH = slotH;
 
         int footerY = panelY + panelH - Math.round(39 * scale);
         g.drawString(font, Component.translatable("screen.mini_chaos.abilities.cast_hint"),
@@ -71,6 +73,27 @@ public final class AbilityMenuScreen extends Screen {
         g.drawCenteredString(font, Component.translatable("screen.mini_chaos.abilities.clear"),
                 clearX + clearW / 2, clearY + (clearH - 8) / 2, 0xFFE8D9FF);
         super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    private void drawAtomicCard(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, h);
+        boolean selected = ClientAbilityState.selectedId() == 0;
+        int border = selected ? 0xFFE7A7FF : hover ? 0xFFB36BFF : 0xFF6579C9;
+        g.fill(x, y, x + w, y + h, border);
+        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, selected ? 0xFF302044 : 0xFF151D3A);
+        g.fill(x + 4, y + 4, x + w - 4, y + 6, 0xFFB477FF);
+        g.renderItem(new net.minecraft.world.item.ItemStack(ModItems.CHAOS_ORB.get()), x + 12, y + 26);
+        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.atomic.name"),
+                x + w / 2 + 8, y + 17, 0xFFF5DFFF);
+        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.atomic.description"),
+                x + w / 2 + 8, y + 34, 0xFFB9C8F0);
+        int remaining = ClientAbilityState.cooldown(0);
+        String status = remaining > 0
+                ? Component.translatable("screen.mini_chaos.abilities.cooldown",
+                    (remaining + 19) / 20).getString()
+                : Component.translatable("screen.mini_chaos.abilities.ready").getString();
+        g.drawCenteredString(font, status, x + w / 2, y + h - 20,
+                remaining > 0 ? 0xFFFFA4C8 : 0xFF80F2D2);
     }
 
     private void drawEmptySlot(GuiGraphics g, int x, int y, int w, int h) {
@@ -100,6 +123,10 @@ public final class AbilityMenuScreen extends Screen {
         if (inside(mouseX, mouseY, clearX, clearY, clearW, clearH)) {
             ClientAbilityState.clearSelection();
             ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(-1));
+        } else if (inside(mouseX, mouseY, atomicX, atomicY, atomicW, atomicH)) {
+            ClientAbilityState.selectLocally(0);
+            ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(0));
+            if (minecraft != null) minecraft.setScreen(null);
         }
         return true;
     }

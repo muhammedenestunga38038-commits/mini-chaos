@@ -14,6 +14,11 @@ public final class CinematicHud {
     public static void render(RenderGuiOverlayEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
+        AtomicVfx.Effect atomic = AtomicVfx.active().get(mc.player.getId());
+        if (atomic != null) {
+            renderAtomic(event, mc, atomic);
+            return;
+        }
         CinematicVfx.Effect fx = CinematicVfx.effects().get(mc.player.getId());
         if (fx == null) return;
 
@@ -79,6 +84,41 @@ public final class CinematicHud {
         gui.drawCenteredString(mc.font, label, width / 2, height - barHeight - 17, 0xFFF2D9FF);
         gui.drawString(mc.font, (markerStage + 1) + " / " + markerCount, progressLeft + progressWidth + 8,
                 progressY - 5, 0xFFD9B8F5, false);
+    }
+
+
+    private static void renderAtomic(RenderGuiOverlayEvent.Post event, Minecraft mc, AtomicVfx.Effect fx) {
+        int width = mc.getWindow().getGuiScaledWidth();
+        int height = mc.getWindow().getGuiScaledHeight();
+        var gui = event.getGuiGraphics();
+        float t = fx.ageTicks();
+        int duration = fx.stage == 0 ? 100 : fx.stage == 1 ? 28 : 48;
+        float progress = Math.max(0.0F, Math.min(1.0F, t / duration));
+        float fade = fx.stage == 2 ? Math.max(0.0F, 1.0F - progress) : 1.0F;
+        int alpha = (int) (175 * fade) << 24;
+        gui.fill(0, 0, width, Math.max(14, height / 18), alpha);
+        gui.fill(0, height - Math.max(14, height / 18), width, height, alpha);
+        if (fx.stage == 1 && t < 5.0F) {
+            int flash = (int) (78.0F * (1.0F - t / 5.0F));
+            gui.fill(0, 0, width, height, (flash << 24) | 0x00E4D5FF);
+        }
+        String title = "I AM ATOMIC";
+        Component label = Component.translatable(fx.stage == 0 ? "hud.mini_chaos.atomic.charge"
+                : fx.stage == 1 ? "hud.mini_chaos.atomic.release" : "hud.mini_chaos.atomic.fade");
+        int barWidth = Math.min(260, Math.max(110, width - 48));
+        int left = (width - barWidth) / 2;
+        int y = height - Math.max(14, height / 18) - 5;
+        gui.fill(left, y, left + barWidth, y + 4, 0xAA26113C);
+        gui.fill(left, y, left + Math.round(barWidth * progress), y + 4,
+                ((int) (235 * fade) << 24) | 0x00D47BFF);
+        int marker = fx.stage;
+        for (int i = 0; i < 3; i++) {
+            int x = left + Math.round((barWidth - 4) * (i / 2.0F));
+            gui.fill(x, y - 5, x + 4, y - 1, i <= marker ? 0xFFE9C8FF : 0x887B5798);
+        }
+        gui.drawCenteredString(mc.font, Component.literal(title), width / 2, 8,
+                ((int) (225 * fade) << 24) | 0x00E9C9FF);
+        gui.drawCenteredString(mc.font, label, width / 2, y - 21, 0xFFF5E5FF);
     }
 
     private CinematicHud() {}

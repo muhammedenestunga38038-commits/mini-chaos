@@ -208,5 +208,55 @@
         "pitch": 1.0
       }
     ]
+  },
+  "atomic_inhale": {
+    "subtitle": "subtitles.mini_chaos.atomic_inhale",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_inhale",
+        "volume": 1.0,
+        "pitch": 0.85
+      }
+    ]
+  },
+  "atomic_charge_peak": {
+    "subtitle": "subtitles.mini_chaos.atomic_charge_peak",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_charge_peak",
+        "volume": 1.0,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "atomic_release": {
+    "subtitle": "subtitles.mini_chaos.atomic_release",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_release",
+        "volume": 1.0,
+        "pitch": 0.86
+      }
+    ]
+  },
+  "atomic_shockwave": {
+    "subtitle": "subtitles.mini_chaos.atomic_shockwave",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_shockwave",
+        "volume": 1.0,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "atomic_fade": {
+    "subtitle": "subtitles.mini_chaos.atomic_fade",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_fade",
+        "volume": 1.0,
+        "pitch": 0.82
+      }
+    ]
   }
 }
