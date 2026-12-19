@@ -12,7 +12,7 @@ public final class MiniChaosClientConfig {
         builder.push("visuals");
         VFX_QUALITY = builder
                 .comment("Ultimate visual detail: 0=low, 1=balanced, 2=high. This affects rendering only, never damage.")
-                .defineInRange("ultimate_vfx_quality", 1, 0, 2);
+                .defineInRange("ultimate_vfx_quality", 2, 0, 2);
         builder.pop();
         CLIENT_SPEC = builder.build();
     }

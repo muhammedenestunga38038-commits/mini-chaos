@@ -1,8 +1,10 @@
-# Gate of Babylon — cinematic treasury update
+# Gate of Babylon — 150-gate cinematic treasury
 
-- The cast is extended to 16 seconds for a paced opening, reveal, volleys, and closing shot.
-- Eight gold dimensional gates remain in a restrained arch; each gate launches a paired rack, yielding 16 visible weapon meshes per volley (64 across four volleys).
-- Four server-authoritative volleys retain the configured 4,538 total damage for one full cast; each target can be hit once per volley.
-- A caster-only smooth camera rail provides a low three-quarter reveal, gate constellation dolly, tracking orbit, wide close, and restoration of the original camera/FOV.
-- The caster is held at the saved origin and facing only while the sequence is active; death, logout, dimension change, or ending the cast clears the state.
-- Visuals are client-rendered and use the existing VFX quality setting and nearest-effect budget.
+- The ability keeps a 16-second cinematic sequence with a caster-only camera rail and automatic camera/FOV restoration.
+- A 15-column by 10-row arched formation opens **150 distinct golden dimensional gates** in a staggered centre-out reveal.
+- Five paced waves launch one animated royal sword from thirty new gates per wave: **150 gates and 150 swords total**. Each sword rolls around its curved flight tangent and leaves layered gold trails.
+- The server collision path uses the same world-space curved trajectory as the client renderer; the caster's actual world origin is included, so hits work away from world spawn.
+- The configured 4,538 total damage remains distributed across five waves; a target can be hit at most once per wave.
+- Gate mesh ornament density follows the VFX quality setting. High quality renders all portal bevels, iris detail, radial etching, and parallax filaments; lower settings simplify decoration while keeping the full gate count.
+- Original synthesized gate-open, volley, sword-release, sword-flight, and gate-close sounds are used. No anime voice or soundtrack recording is copied.
+- Death, logout, dimension change, or the end of the sequence clears the active state and restores the normal view.

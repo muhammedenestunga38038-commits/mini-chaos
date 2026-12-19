@@ -25,7 +25,7 @@
   "hud.mini_chaos.hollow_purple.core": "HOLLOW PURPLE  /  TEKİLLİK",
   "hud.mini_chaos.hollow_purple.release": "MOR IŞIK  /  ENERJİ İZİ",
   "ability.mini_chaos.gate_of_babylon.name": "GATE OF BABYLON",
-  "ability.mini_chaos.gate_of_babylon.description": "16 saniyelik sinematikte sekiz altın boyut kapısı açılır; her kapıdan iki kraliyet kılıcı ve bir farklı hazine silahı çıkar. Dört salvo boyunca toplam hasar: 4538.",
+  "ability.mini_chaos.gate_of_babylon.description": "150 altın boyut kapısı. Beş dalgada her kapıdan bir animasyonlu kraliyet kılıcı çıkar.",
   "message.mini_chaos.ability.selected.gate_of_babylon": "Gate of Babylon seçildi — Altın boyut kapıları açılıyor.",
   "hud.mini_chaos.hollow.convergence": "BİRLEŞİM",
   "hud.mini_chaos.hollow.singularity": "TEKLİK",
@@ -53,5 +53,10 @@
   "subtitles.mini_chaos.atomic_charge_peak": "COSMIC ATOMIC — yıldız çekirdeği zirvesi",
   "subtitles.mini_chaos.atomic_release": "COSMIC ATOMIC — kozmik salım",
   "subtitles.mini_chaos.atomic_shockwave": "COSMIC ATOMIC — kozmik şok dalgası",
-  "subtitles.mini_chaos.atomic_fade": "COSMIC ATOMIC — enerji dağılıyor"
+  "subtitles.mini_chaos.atomic_fade": "COSMIC ATOMIC — enerji dağılıyor",
+  "subtitles.mini_chaos.hollow_blue": "Hollow Purple — Mavi enerji rezonansı",
+  "subtitles.mini_chaos.hollow_red": "Hollow Purple — Kırmızı enerji rezonansı",
+  "subtitles.mini_chaos.hollow_merge": "Hollow Purple — Enerjiler birleşiyor",
+  "subtitles.mini_chaos.gate_sword_release": "Altın kılıçlar portallardan salınıyor",
+  "subtitles.mini_chaos.gate_sword_flight": "Altın kılıçlar hızla geçiyor"
 }

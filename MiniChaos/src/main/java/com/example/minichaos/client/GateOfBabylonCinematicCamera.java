@@ -60,23 +60,23 @@ public final class GateOfBabylonCinematicCamera {
                     .add(0.0D, 2.65D + Math.sin(orbit * 0.7D) * 0.18D, 0.0D);
             look = origin.add(0.0D, 1.65D, 0.0D);
         } else if (t < 150.0F) {
-            // Dolly out and sideways as the eight gates unfold in their arched arrangement.
+            // Dolly out and sideways as the full 150-gate treasury wall unfolds in its arched arrangement.
             float reveal = smooth((t - 72.0F) / 78.0F);
-            Vec3 start = origin.add(forward.scale(8.2D)).add(right.scale(4.0D)).add(0.0D, 2.8D, 0.0D);
-            Vec3 end = origin.add(forward.scale(11.8D)).add(right.scale(-6.7D)).add(0.0D, 5.3D, 0.0D);
+            Vec3 start = origin.add(forward.scale(10.5D)).add(right.scale(5.0D)).add(0.0D, 4.0D, 0.0D);
+            Vec3 end = origin.add(forward.scale(20.5D)).add(right.scale(-10.5D)).add(0.0D, 8.4D, 0.0D);
             desired = start.lerp(end, reveal);
-            look = origin.add(forward.scale(-0.4D)).add(0.0D, 2.8D, 0.0D);
+            look = origin.add(forward.scale(-0.4D)).add(0.0D, 3.8D, 0.0D);
         } else if (t < 270.0F) {
             // Tracking orbit holds player and the complete golden constellation in the frame.
             double orbit = (t - 150.0F) * 0.009D;
-            desired = origin.add(forward.scale(11.6D + Math.sin(orbit) * 0.65D))
-                    .add(right.scale(-6.8D + Math.cos(orbit) * 0.65D))
-                    .add(0.0D, 5.25D + Math.sin(orbit * 0.75D) * 0.28D, 0.0D);
-            look = origin.add(forward.scale(1.5D)).add(0.0D, 2.9D, 0.0D);
+            desired = origin.add(forward.scale(19.0D + Math.sin(orbit) * 0.9D))
+                    .add(right.scale(-9.8D + Math.cos(orbit) * 0.9D))
+                    .add(0.0D, 8.0D + Math.sin(orbit * 0.75D) * 0.38D, 0.0D);
+            look = origin.add(forward.scale(1.5D)).add(0.0D, 3.65D, 0.0D);
         } else {
             // Wide closing shot, then return to the player's normal view.
             float close = smooth((t - 270.0F) / 50.0F);
-            Vec3 wide = origin.add(forward.scale(15.2D)).add(right.scale(-7.2D)).add(0.0D, 7.2D, 0.0D);
+            Vec3 wide = origin.add(forward.scale(20.0D)).add(right.scale(-9.0D)).add(0.0D, 8.6D, 0.0D);
             Vec3 finish = origin.add(forward.scale(5.5D)).add(right.scale(1.6D)).add(0.0D, 2.1D, 0.0D);
             desired = wide.lerp(finish, close);
             look = origin.add(0.0D, 1.65D, 0.0D);

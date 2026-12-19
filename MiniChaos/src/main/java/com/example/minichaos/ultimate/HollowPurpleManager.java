@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -53,6 +55,7 @@ public final class HollowPurpleManager {
         final Vec3 forward, right;
         int elapsed; int stage;
         boolean impactApplied;
+        final Set<UUID> hitTargets = new HashSet<>();
         BlockPos terrainOrigin; int terrainCursor;
         State(ServerPlayer p){
             origin=p.position(); yaw=p.getYRot(); pitch=p.getXRot(); dimension=p.level().dimension();
@@ -81,6 +84,9 @@ public final class HollowPurpleManager {
             sync(p,s);
         }
         // Three deliberate energy surges punctuate the long convergence instead of one flat loop.
+        if (s.stage == 0 && s.elapsed == 58) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_BLUE.get(), 1.05F, 0.96F);
+        if (s.stage == 0 && s.elapsed == 136) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_RED.get(), 1.05F, 0.92F);
+        if (s.stage == 0 && s.elapsed == 244) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_MERGE.get(), 1.18F, 0.88F);
         if(s.stage==0&&(s.elapsed==72||s.elapsed==154||s.elapsed==236))
             play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PULSE.get(),0.82F,0.92F+(s.elapsed/236.0F)*0.12F);
         // The beam has time to extend across the arena before the actual impact is resolved.
@@ -103,13 +109,15 @@ public final class HollowPurpleManager {
         AABB bounds=new AABB(beamStart,beamEnd).inflate(BEAM_HALF_WIDTH+2.0D,BEAM_HALF_HEIGHT+2.0D,BEAM_HALF_WIDTH+2.0D);
         for(LivingEntity target:level.getEntitiesOfClass(LivingEntity.class,bounds,
                 e -> AbilityTargeting.canDamage(owner, e))) {
+            if (s.hitTargets.contains(target.getUUID())) continue;
             Vec3 relative=target.position().add(0,target.getBbHeight()*0.5D,0).subtract(beamStart);
             double along=relative.dot(s.forward);
             double side=Math.abs(relative.dot(s.right));
             double vertical=Math.abs(relative.y);
             if(along<0||along>BEAM_LENGTH||side>BEAM_HALF_WIDTH+target.getBbWidth()*0.5D
                     ||vertical>BEAM_HALF_HEIGHT+target.getBbHeight()*0.5D) continue;
-            // Requested value is the actual damage for every entity intersecting the beam volume.
+            // One instantaneous full-damage hit per eligible living target for this cast; no damage-over-time.
+            if (!s.hitTargets.add(target.getUUID())) continue;
             target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue());
             target.setDeltaMovement(target.getDeltaMovement().add(s.forward.scale(1.05D)).add(0,0.24D,0));
             target.hurtMarked=true;

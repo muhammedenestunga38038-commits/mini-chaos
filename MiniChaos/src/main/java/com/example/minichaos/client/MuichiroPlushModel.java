@@ -9,7 +9,7 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.resources.ResourceLocation;
 
-/** Clean seated chibi silhouette built from independent, softly layered model parts. */
+/** Larger seated chibi plush. The front facial pieces are deliberately layered in front of the fringe. */
 public final class MuichiroPlushModel {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(new ResourceLocation("mini_chaos", "muichiro_plush"), "main");
     public final ModelPart root, torso, lap, leftLeg, rightLeg, leftArm, rightArm, head, headBase;
@@ -35,109 +35,117 @@ public final class MuichiroPlushModel {
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh=new MeshDefinition();
         PartDefinition root=mesh.getRoot();
+        // Compact seated legs, clearly visible feet, and a soft rounded lap.
         root.addOrReplaceChild("left_leg",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-5.2F,-3.1F,-4.4F,4.8F,3.2F,6.3F),PartPose.ZERO);
+                .addBox(-5.25F,-3.05F,-4.8F,4.85F,3.05F,6.4F),PartPose.ZERO);
         root.addOrReplaceChild("right_leg",CubeListBuilder.create().texOffs(0,0)
-                .addBox(.4F,-3.1F,-4.4F,4.8F,3.2F,6.3F),PartPose.ZERO);
+                .addBox(.40F,-3.05F,-4.8F,4.85F,3.05F,6.4F),PartPose.ZERO);
         root.addOrReplaceChild("lap",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-4.7F,-4.1F,-2.4F,9.4F,2.5F,4.6F),PartPose.ZERO);
+                .addBox(-4.9F,-4.1F,-2.8F,9.8F,2.6F,5.0F),PartPose.ZERO);
         root.addOrReplaceChild("torso",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-4.1F,-9.0F,-2.3F,8.2F,7.0F,5.2F),PartPose.ZERO);
+                .addBox(-4.25F,-9.0F,-2.7F,8.5F,7.15F,5.7F),PartPose.ZERO);
         root.addOrReplaceChild("left_arm",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-1.1F,-.5F,-1.2F,3.0F,5.2F,3.0F),PartPose.offsetAndRotation(-3.6F,-8.0F,-1.9F,0.12F,0.02F,-.38F));
+                .addBox(-1.2F,-.5F,-1.35F,3.25F,5.3F,3.25F),PartPose.offsetAndRotation(-3.75F,-8.0F,-2.1F,.12F,.02F,-.38F));
         root.addOrReplaceChild("right_arm",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-1.9F,-.5F,-1.2F,3.0F,5.2F,3.0F),PartPose.offsetAndRotation(3.6F,-8.0F,-1.9F,0.12F,-.02F,.38F));
+                .addBox(-2.05F,-.5F,-1.35F,3.25F,5.3F,3.25F),PartPose.offsetAndRotation(3.75F,-8.0F,-2.1F,.12F,-.02F,.38F));
         root.addOrReplaceChild("collar",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-2.5F,-8.9F,-2.75F,5.0F,1.15F,.65F),PartPose.ZERO);
+                .addBox(-2.65F,-8.95F,-3.12F,5.3F,1.15F,.68F),PartPose.ZERO);
         root.addOrReplaceChild("buttons",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-.22F,-7.1F,-2.66F,.44F,.44F,.18F)
-                .addBox(-.22F,-5.8F,-2.66F,.44F,.44F,.18F)
-                .addBox(-.22F,-4.5F,-2.66F,.44F,.44F,.18F),PartPose.ZERO);
+                .addBox(-.22F,-7.15F,-3.02F,.44F,.44F,.18F)
+                .addBox(-.22F,-5.88F,-3.02F,.44F,.44F,.18F)
+                .addBox(-.22F,-4.62F,-3.02F,.44F,.44F,.18F),PartPose.ZERO);
         root.addOrReplaceChild("bow",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-1.8F,-3.25F,-2.75F,1.45F,.62F,.32F)
-                .addBox(.35F,-3.25F,-2.75F,1.45F,.62F,.32F)
-                .addBox(-.32F,-3.34F,-2.82F,.64F,.78F,.42F),PartPose.ZERO);
+                .addBox(-1.9F,-3.35F,-3.12F,1.52F,.68F,.34F)
+                .addBox(.38F,-3.35F,-3.12F,1.52F,.68F,.34F)
+                .addBox(-.34F,-3.46F,-3.18F,.68F,.82F,.46F),PartPose.ZERO);
         root.addOrReplaceChild("chest_mark",CubeListBuilder.create().texOffs(0,0)
-                .addBox(1.25F,-5.4F,-2.67F,.42F,.95F,.12F)
-                .addBox(1.68F,-5.05F,-2.67F,.38F,.18F,.12F)
-                .addBox(1.68F,-4.72F,-2.67F,.38F,.18F,.12F),PartPose.ZERO);
+                .addBox(1.35F,-5.5F,-3.06F,.44F,1.05F,.14F)
+                .addBox(1.78F,-5.13F,-3.06F,.40F,.18F,.14F)
+                .addBox(1.78F,-4.79F,-3.06F,.40F,.18F,.14F),PartPose.ZERO);
         root.addOrReplaceChild("hands",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-1.00F,-6.15F,-3.08F,1.02F,1.18F,1.10F)
-                .addBox(-.02F,-6.15F,-3.08F,1.02F,1.18F,1.10F)
-                .addBox(-.20F,-5.80F,-3.18F,.40F,.55F,.95F),PartPose.ZERO);
+                .addBox(-1.10F,-6.25F,-3.48F,1.12F,1.28F,1.18F)
+                .addBox(-.02F,-6.25F,-3.48F,1.12F,1.28F,1.18F)
+                .addBox(-.22F,-5.87F,-3.55F,.44F,.58F,1.00F),PartPose.ZERO);
 
-        PartDefinition head=root.addOrReplaceChild("head",CubeListBuilder.create(),PartPose.offset(0,-8.0F,0));
-        head.addOrReplaceChild("head_base",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-5.5F,-8.0F,-3.9F,11.0F,8.2F,7.8F),PartPose.ZERO);
+        PartDefinition head=root.addOrReplaceChild("head",CubeListBuilder.create(),PartPose.offset(0,-8.35F,0));
         head.addOrReplaceChild("hair_back",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-5.9F,-7.7F,2.6F,11.8F,15.4F,2.5F),PartPose.ZERO);
+                .addBox(-6.95F,-7.75F,3.05F,13.9F,15.6F,2.35F)
+                .addBox(-6.65F,5.6F,2.75F,3.2F,3.0F,2.7F)
+                .addBox(3.45F,5.6F,2.75F,3.2F,3.0F,2.7F),PartPose.ZERO);
+        head.addOrReplaceChild("head_base",CubeListBuilder.create().texOffs(0,0)
+                .addBox(-6.5F,-8.25F,-4.28F,13.0F,9.55F,8.55F),PartPose.ZERO);
         head.addOrReplaceChild("hair_cap",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-5.9F,-8.55F,-3.9F,11.8F,2.8F,8.0F),PartPose.ZERO);
+                .addBox(-6.95F,-9.05F,-4.18F,13.9F,3.0F,8.45F)
+                .addBox(-5.55F,-9.35F,-3.55F,11.1F,.72F,6.8F),PartPose.ZERO);
+        // Fringe is kept above the eyes; the lower tips stop before the eye line.
         head.addOrReplaceChild("bangs",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-4.9F,-6.35F,-4.35F,9.8F,2.55F,1.25F)
-                .addBox(-3.2F,-4.45F,-4.42F,2.0F,1.55F,.82F)
-                .addBox(-.9F,-4.55F,-4.45F,2.1F,1.75F,.86F)
-                .addBox(1.55F,-4.35F,-4.40F,1.8F,1.45F,.8F),PartPose.ZERO);
+                .addBox(-5.65F,-6.55F,-4.55F,11.3F,1.62F,1.05F)
+                .addBox(-3.75F,-5.18F,-4.58F,2.0F,.42F,.72F)
+                .addBox(-1.05F,-5.32F,-4.60F,2.1F,.54F,.74F)
+                .addBox(1.75F,-5.12F,-4.56F,1.9F,.42F,.70F),PartPose.ZERO);
         head.addOrReplaceChild("left_lock",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-6.35F,-6.9F,-2.55F,2.15F,12.6F,4.2F)
-                .addBox(-5.95F,5.7F,-1.75F,1.6F,1.8F,3.3F),PartPose.ZERO);
+                .addBox(-7.0F,-6.65F,-2.95F,2.15F,12.7F,4.25F)
+                .addBox(-6.9F,5.45F,-2.35F,1.85F,2.15F,3.55F),PartPose.ZERO);
         head.addOrReplaceChild("right_lock",CubeListBuilder.create().texOffs(0,0)
-                .addBox(4.2F,-6.9F,-2.55F,2.15F,12.6F,4.2F)
-                .addBox(4.35F,5.7F,-1.75F,1.6F,1.8F,3.3F),PartPose.ZERO);
+                .addBox(4.85F,-6.65F,-2.95F,2.15F,12.7F,4.25F)
+                .addBox(5.05F,5.45F,-2.35F,1.85F,2.15F,3.55F),PartPose.ZERO);
         head.addOrReplaceChild("left_tip",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-6.25F,6.0F,-1.8F,1.85F,2.0F,3.45F),PartPose.ZERO);
+                .addBox(-6.85F,6.0F,-2.15F,1.95F,2.3F,3.55F),PartPose.ZERO);
         head.addOrReplaceChild("right_tip",CubeListBuilder.create().texOffs(0,0)
-                .addBox(4.4F,6.0F,-1.8F,1.85F,2.0F,3.45F),PartPose.ZERO);
+                .addBox(4.9F,6.0F,-2.15F,1.95F,2.3F,3.55F),PartPose.ZERO);
 
+        // Large, bright eyes project in front of the face and are rendered after the fringe.
         head.addOrReplaceChild("eye_outlines",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-3.95F,-4.75F,-4.16F,2.55F,3.15F,.26F)
-                .addBox(1.4F,-4.75F,-4.16F,2.55F,3.15F,.26F),PartPose.ZERO);
+                .addBox(-4.45F,-4.85F,-4.57F,3.20F,3.05F,.24F)
+                .addBox(1.25F,-4.85F,-4.57F,3.20F,3.05F,.24F),PartPose.ZERO);
         head.addOrReplaceChild("eye_sclera",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-3.72F,-4.52F,-4.29F,2.08F,2.70F,.16F)
-                .addBox(1.64F,-4.52F,-4.29F,2.08F,2.70F,.16F),PartPose.ZERO);
+                .addBox(-4.18F,-4.62F,-4.70F,2.72F,2.62F,.18F)
+                .addBox(1.46F,-4.62F,-4.70F,2.72F,2.62F,.18F),PartPose.ZERO);
         head.addOrReplaceChild("eye_iris",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-3.45F,-4.25F,-4.34F,1.68F,2.45F,.20F)
-                .addBox(1.9F,-4.25F,-4.34F,1.68F,2.45F,.20F),PartPose.ZERO);
+                .addBox(-3.82F,-4.38F,-4.81F,2.02F,2.42F,.18F)
+                .addBox(1.80F,-4.38F,-4.81F,2.02F,2.42F,.18F),PartPose.ZERO);
         head.addOrReplaceChild("eye_pupils",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-3.02F,-3.8F,-4.47F,.9F,1.55F,.14F)
-                .addBox(2.33F,-3.8F,-4.47F,.9F,1.55F,.14F),PartPose.ZERO);
+                .addBox(-3.27F,-4.05F,-4.91F,1.02F,1.72F,.14F)
+                .addBox(2.35F,-4.05F,-4.91F,1.02F,1.72F,.14F),PartPose.ZERO);
         head.addOrReplaceChild("eye_glints",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-2.88F,-3.65F,-4.58F,.42F,.52F,.10F)
-                .addBox(2.47F,-3.65F,-4.58F,.42F,.52F,.10F),PartPose.ZERO);
+                .addBox(-3.15F,-3.88F,-5.00F,.48F,.58F,.10F)
+                .addBox(2.47F,-3.88F,-5.00F,.48F,.58F,.10F)
+                .addBox(-2.42F,-3.18F,-4.99F,.22F,.24F,.08F)
+                .addBox(3.20F,-3.18F,-4.99F,.22F,.24F,.08F),PartPose.ZERO);
         head.addOrReplaceChild("eyes_closed",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-3.95F,-3.20F,-4.38F,2.5F,.22F,.18F)
-                .addBox(1.45F,-3.20F,-4.38F,2.5F,.22F,.18F),PartPose.ZERO);
+                .addBox(-4.32F,-3.45F,-4.86F,2.72F,.28F,.22F)
+                .addBox(1.60F,-3.45F,-4.86F,2.72F,.28F,.22F),PartPose.ZERO);
         head.addOrReplaceChild("cheeks",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-4.55F,-2.15F,-4.17F,1.35F,.52F,.14F)
-                .addBox(3.20F,-2.15F,-4.17F,1.35F,.52F,.14F),PartPose.ZERO);
+                .addBox(-5.18F,-1.75F,-4.60F,1.45F,.60F,.18F)
+                .addBox(3.73F,-1.75F,-4.60F,1.45F,.60F,.18F),PartPose.ZERO);
         head.addOrReplaceChild("nose",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-.16F,-2.25F,-4.31F,.32F,.22F,.12F),PartPose.ZERO);
+                .addBox(-.18F,-2.05F,-4.78F,.36F,.24F,.16F),PartPose.ZERO);
         head.addOrReplaceChild("mouth_small",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-.28F,-1.45F,-4.22F,.56F,.22F,.13F),PartPose.ZERO);
+                .addBox(-.34F,-1.00F,-4.73F,.68F,.26F,.16F),PartPose.ZERO);
         head.addOrReplaceChild("mouth_smile",CubeListBuilder.create().texOffs(0,0)
-                .addBox(-.48F,-1.55F,-4.22F,.96F,.26F,.13F)
-                .addBox(-.32F,-1.78F,-4.22F,.64F,.14F,.13F),PartPose.ZERO);
+                .addBox(-.52F,-1.06F,-4.75F,1.04F,.28F,.16F)
+                .addBox(-.34F,-1.30F,-4.75F,.68F,.16F,.16F),PartPose.ZERO);
         head.addOrReplaceChild("flowers",CubeListBuilder.create().texOffs(0,0)
-                // Two small petal-shaped crosses with a raised centre, readable at Minecraft scale.
-                .addBox(-4.88F,-5.17F,-4.27F,.48F,.34F,.18F)
-                .addBox(-4.65F,-5.42F,-4.27F,.34F,.48F,.18F)
-                .addBox(-4.82F,-5.38F,-4.27F,.34F,.34F,.20F)
-                .addBox(4.24F,-5.17F,-4.27F,.48F,.34F,.18F)
-                .addBox(4.45F,-5.42F,-4.27F,.34F,.48F,.18F)
-                .addBox(4.40F,-5.38F,-4.27F,.34F,.34F,.20F),PartPose.ZERO);
-        return LayerDefinition.create(mesh,16,16);
+                .addBox(-5.55F,-5.10F,-5.66F,.52F,.36F,.20F)
+                .addBox(-5.32F,-5.36F,-5.66F,.36F,.52F,.20F)
+                .addBox(-5.47F,-5.30F,-5.72F,.36F,.36F,.22F)
+                .addBox(5.03F,-5.10F,-5.66F,.52F,.36F,.20F)
+                .addBox(5.22F,-5.36F,-5.66F,.36F,.52F,.20F)
+                .addBox(5.16F,-5.30F,-5.72F,.36F,.36F,.22F),PartPose.ZERO);
+        return LayerDefinition.create(mesh,128,128);
     }
 
     public void animate(float age, boolean blink, boolean smile) {
-        root.y=.10F+(float)Math.sin(age*.075F)*.075F;
-        head.xRot=(float)Math.sin(age*.023F)*.035F;
-        head.yRot=(float)Math.sin(age*.018F)*.045F;
-        head.zRot=(float)Math.sin(age*.031F)*.018F;
+        root.y=.06F+(float)Math.sin(age*.075F)*.045F;
+        head.xRot=(float)Math.sin(age*.023F)*.045F;
+        head.yRot=(float)Math.sin(age*.018F)*.055F;
+        head.zRot=(float)Math.sin(age*.031F)*.024F;
         leftArm.xRot=.12F+(float)Math.sin(age*.075F)*.035F;
         rightArm.xRot=.12F-(float)Math.sin(age*.075F)*.035F;
-        leftLock.zRot=(float)Math.sin(age*.05F)*.018F;
-        rightLock.zRot=-(float)Math.sin(age*.05F)*.018F;
-        eyeOutlines.visible=!blink; eyeSclera.visible=!blink; eyeIris.visible=!blink; eyePupils.visible=!blink; eyeGlints.visible=!blink; eyesClosed.visible=blink;
+        leftLock.zRot=(float)Math.sin(age*.05F)*.024F;
+        rightLock.zRot=-(float)Math.sin(age*.05F)*.024F;
+        eyeOutlines.visible=!blink; eyeSclera.visible=!blink; eyeIris.visible=!blink;
+        eyePupils.visible=!blink; eyeGlints.visible=!blink; eyesClosed.visible=blink;
         mouthSmall.visible=!smile; mouthSmile.visible=smile;
     }
 }

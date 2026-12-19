@@ -148,5 +148,55 @@
         "pitch": 1.0
       }
     ]
+  },
+  "hollow_blue": {
+    "subtitle": "subtitles.mini_chaos.hollow_blue",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_blue",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_red": {
+    "subtitle": "subtitles.mini_chaos.hollow_red",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_red",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_merge": {
+    "subtitle": "subtitles.mini_chaos.hollow_merge",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_merge",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "gate_sword_release": {
+    "subtitle": "subtitles.mini_chaos.gate_sword_release",
+    "sounds": [
+      {
+        "name": "mini_chaos:gate/gate_sword_release",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "gate_sword_flight": {
+    "subtitle": "subtitles.mini_chaos.gate_sword_flight",
+    "sounds": [
+      {
+        "name": "mini_chaos:gate/gate_sword_flight",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
   }
 }

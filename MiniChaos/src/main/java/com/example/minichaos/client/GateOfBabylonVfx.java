@@ -24,7 +24,7 @@ public final class GateOfBabylonVfx {
         ACTIVE.put(id, new Effect(id, x, y, z, yaw, elapsed));
     }
     public static Map<Integer, Effect> active() {
-        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 270);
+        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 340);
         return ACTIVE;
     }
     /** Clears client-only gate state when leaving a world or changing dimensions. */

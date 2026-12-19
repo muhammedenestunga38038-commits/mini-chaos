@@ -1,64 +1,90 @@
 package com.example.minichaos.ability;
 
-/** Shared portal and projectile layout for Gate of Babylon VFX and server hit checks. */
+import net.minecraft.world.phys.Vec3;
+
+/** Shared 150-gate treasury formation and curved sword flight used by client rendering and server hit checks. */
 public final class GateProjectileLayout {
-    public static final int PORTAL_COUNT = 8;
-    public static final int PROJECTILE_COUNT = 24;
-    /** Kept as an alias for the eight actual dimensional apertures. */
-    public static final int COUNT = PORTAL_COUNT;
-    public static final int VOLLEY_COUNT = 4;
+    public static final int PORTAL_COUNT = 150;
+    public static final int PORTAL_COLUMNS = 15;
+    public static final int PORTAL_ROWS = 10;
+    public static final int PROJECTILE_COUNT = 30; // per wave
+    public static final int VOLLEY_COUNT = 5;
+    public static final int TOTAL_SWORDS = PROJECTILE_COUNT * VOLLEY_COUNT;
     public static final int FIRST_VOLLEY_TICK = 104;
-    public static final int VOLLEY_INTERVAL_TICKS = 48;
+    public static final int VOLLEY_INTERVAL_TICKS = 32;
     public static final int PROJECTILE_TRAVEL_TICKS = 30;
-    public static final double PROJECTILE_TRAVEL_DISTANCE = 30.0D;
-    public static final double PROJECTILE_START_OFFSET = 1.0D;
-    private static final double TRIPLE_SPACING = 0.29D;
+    public static final double PROJECTILE_TRAVEL_DISTANCE = 34.0D;
+    public static final double PROJECTILE_START_OFFSET = 0.85D;
 
-    private static final double[] PORTAL_X = {-4.0D, -2.0D, 0.0D, 2.0D, 4.0D, -2.8D, 0.0D, 2.8D};
-    private static final double[] PORTAL_Y = {2.65D, 2.35D, 2.25D, 2.35D, 2.65D, 4.15D, 4.45D, 4.15D};
-    private static final double[] PORTAL_DEPTH = {2.0D, 1.7D, 1.55D, 1.7D, 2.0D, 3.0D, 3.2D, 3.0D};
+    /** A 15 x 10 arched wall of small, separated dimensional gates. */
+    public static int portalColumn(int index) { return Math.floorMod(index, PORTAL_COLUMNS); }
+    public static int portalRow(int index) { return Math.floorDiv(Math.floorMod(index, PORTAL_COUNT), PORTAL_COLUMNS); }
+    public static double portalX(int index) {
+        int col = portalColumn(index);
+        return (col - (PORTAL_COLUMNS - 1) * 0.5D) * 0.79D;
+    }
+    public static double portalY(int index) {
+        int row = portalRow(index);
+        int col = portalColumn(index);
+        double arch = 0.16D * (1.0D - Math.abs(col - 7) / 7.0D);
+        return 1.10D + row * 0.58D + arch;
+    }
+    public static double portalDepth(int index) {
+        int row = portalRow(index);
+        int col = portalColumn(index);
+        return 2.05D + row * 0.205D + Math.abs(col - 7) * 0.035D;
+    }
+    public static double portalOpenDelay(int index) {
+        int row = portalRow(index);
+        int col = portalColumn(index);
+        return row * 1.72D + Math.abs(col - 7) * 0.24D;
+    }
+    public static double portalRadius(int index) {
+        int row = portalRow(index);
+        int col = portalColumn(index);
+        return 0.255D + ((row + col) % 3) * 0.018D;
+    }
 
-    public static double portalX(int index) { return PORTAL_X[index]; }
-    public static double portalY(int index) { return PORTAL_Y[index]; }
-    public static double portalDepth(int index) { return PORTAL_DEPTH[index]; }
-
-    /** Three launch lanes are assigned to each gate, creating a broad but readable arsenal fan. */
-    public static int projectilePortal(int projectileIndex) {
-        return Math.floorMod(projectileIndex / 3, PORTAL_COUNT);
+    /** Each of the five waves uses thirty previously unopened gates: all 150 fire once. */
+    public static int projectilePortal(int volley, int projectileIndex) {
+        return Math.floorMod(volley * PROJECTILE_COUNT + projectileIndex, PORTAL_COUNT);
     }
     public static double projectileLaneOffset(int projectileIndex) {
-        return ((projectileIndex % 3) - 1) * TRIPLE_SPACING;
+        return ((projectileIndex % 5) - 2) * 0.035D;
     }
-
-    /** Two royal swords and one rotating arsenal weapon leave each gate per salvo. */
-    public static int weaponType(int volley, int projectileIndex) {
-        int pair = projectileIndex % 3;
-        if (pair < 2) return 0; // Two distinct royal sword silhouettes per gate.
-        return 1 + Math.floorMod(volley + projectilePortal(projectileIndex), 3);
-    }
-
+    public static int weaponType(int volley, int projectileIndex) { return 0; }
     public static double projectileLength(int volley, int projectileIndex) {
-        return switch (weaponType(volley, projectileIndex)) {
-            case 0 -> projectileIndex % 3 == 0 ? 1.75D : 1.58D;
-            case 1 -> 1.95D;
-            case 2 -> 1.35D;
-            default -> 2.20D;
-        };
+        return 1.70D + (Math.floorMod(projectileIndex * 7 + volley * 3, 5) * 0.075D);
+    }
+    public static double projectileHalfWidth(int volley, int projectileIndex) { return 0.29D; }
+
+    public static Vec3 projectilePosition(Vec3 origin, Vec3 forward, Vec3 right,
+                                          int volley, int projectileIndex, double ageTicks) {
+        int portal = projectilePortal(volley, projectileIndex);
+        double t = clamp(ageTicks / (double) PROJECTILE_TRAVEL_TICKS);
+        double travel = smooth(t) * PROJECTILE_TRAVEL_DISTANCE;
+        double phase = projectileIndex * 0.73D + volley * 0.61D;
+        double lateralSway = Math.sin(t * Math.PI) * Math.sin(phase) * (0.28D + 0.30D * t);
+        double verticalArc = Math.sin(t * Math.PI) * (0.44D + (projectileIndex % 4) * 0.055D);
+        double corkscrew = Math.sin(t * Math.PI * 2.0D + phase) * 0.10D * t;
+        Vec3 gateOrigin = right.scale(portalX(portal))
+                .add(0.0D, portalY(portal), 0.0D)
+                .subtract(forward.scale(portalDepth(portal)));
+        return origin.add(gateOrigin)
+                .add(forward.scale(PROJECTILE_START_OFFSET + travel))
+                .add(right.scale(projectileLaneOffset(projectileIndex) + lateralSway + corkscrew))
+                .add(0.0D, verticalArc, 0.0D);
     }
 
-    public static double projectileHalfWidth(int volley, int projectileIndex) {
-        return switch (weaponType(volley, projectileIndex)) {
-            case 0 -> 0.35D;
-            case 1 -> 0.26D;
-            case 2 -> 0.22D;
-            default -> 0.40D;
-        };
+    /** Tangent to the animated flight curve, so swords visibly bank/roll along their path. */
+    public static Vec3 projectileDirection(Vec3 origin, Vec3 forward, Vec3 right,
+                                           int volley, int projectileIndex, double ageTicks) {
+        Vec3 before = projectilePosition(origin, forward, right, volley, projectileIndex, ageTicks - 0.35D);
+        Vec3 after = projectilePosition(origin, forward, right, volley, projectileIndex, ageTicks + 0.35D);
+        Vec3 direction = after.subtract(before);
+        return direction.lengthSqr() < 1.0E-8D ? forward : direction.normalize();
     }
-
-    public static double travelDistance(double ageTicks) {
-        double t = Math.max(0.0D, Math.min(1.0D, ageTicks / (double) PROJECTILE_TRAVEL_TICKS));
-        return t * t * (3.0D - 2.0D * t) * PROJECTILE_TRAVEL_DISTANCE;
-    }
-
+    private static double clamp(double value) { return Math.max(0.0D, Math.min(1.0D, value)); }
+    private static double smooth(double value) { return value * value * (3.0D - 2.0D * value); }
     private GateProjectileLayout() {}
 }

@@ -25,7 +25,7 @@
   "hud.mini_chaos.hollow_purple.core": "HOLLOW PURPLE  /  SINGULARITY",
   "hud.mini_chaos.hollow_purple.release": "VIOLET LIGHT  /  AFTERIMAGE",
   "ability.mini_chaos.gate_of_babylon.name": "GATE OF BABYLON",
-  "ability.mini_chaos.gate_of_babylon.description": "A 16-second cinematic opens eight golden dimensional gates; each gate reveals two royal swords and one rotating treasury weapon. Total damage across four volleys: 4,538.",
+  "ability.mini_chaos.gate_of_babylon.description": "150 golden dimensional gates. One animated royal sword launches from each gate across five waves.",
   "message.mini_chaos.ability.selected.gate_of_babylon": "Gate of Babylon selected — the golden dimensional gates open.",
   "hud.mini_chaos.hollow.convergence": "CONVERGENCE",
   "hud.mini_chaos.hollow.singularity": "SINGULARITY",
@@ -53,5 +53,10 @@
   "subtitles.mini_chaos.atomic_charge_peak": "COSMIC ATOMIC — stellar core peak",
   "subtitles.mini_chaos.atomic_release": "COSMIC ATOMIC — cosmic release",
   "subtitles.mini_chaos.atomic_shockwave": "COSMIC ATOMIC — cosmic shockwave",
-  "subtitles.mini_chaos.atomic_fade": "COSMIC ATOMIC — energy fading"
+  "subtitles.mini_chaos.atomic_fade": "COSMIC ATOMIC — energy fading",
+  "subtitles.mini_chaos.hollow_blue": "Hollow Purple — Blue resonance",
+  "subtitles.mini_chaos.hollow_red": "Hollow Purple — Red reversal",
+  "subtitles.mini_chaos.hollow_merge": "Hollow Purple — Energy convergence",
+  "subtitles.mini_chaos.gate_sword_release": "Golden swords released from the gates",
+  "subtitles.mini_chaos.gate_sword_flight": "Golden swords rush past"
 }

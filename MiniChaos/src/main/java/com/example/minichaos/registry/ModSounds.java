@@ -18,6 +18,9 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> ATOMIC_SHOCKWAVE = register("atomic_shockwave");
     public static final RegistryObject<SoundEvent> ATOMIC_FADE = register("atomic_fade");
     public static final RegistryObject<SoundEvent> HOLLOW_CHARGE = register("hollow_charge");
+    public static final RegistryObject<SoundEvent> HOLLOW_BLUE = register("hollow_blue");
+    public static final RegistryObject<SoundEvent> HOLLOW_RED = register("hollow_red");
+    public static final RegistryObject<SoundEvent> HOLLOW_MERGE = register("hollow_merge");
     public static final RegistryObject<SoundEvent> HOLLOW_PULSE = register("hollow_pulse");
     public static final RegistryObject<SoundEvent> HOLLOW_PEAK = register("hollow_peak");
     public static final RegistryObject<SoundEvent> HOLLOW_FIRE = register("hollow_fire");
@@ -27,6 +30,8 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> BABYLON_GATE_OPEN = register("gate_open");
     public static final RegistryObject<SoundEvent> BABYLON_GATE_VOLLEY = register("gate_volley");
     public static final RegistryObject<SoundEvent> BABYLON_GATE_CLOSE = register("gate_close");
+    public static final RegistryObject<SoundEvent> BABYLON_SWORD_RELEASE = register("gate_sword_release");
+    public static final RegistryObject<SoundEvent> BABYLON_SWORD_FLIGHT = register("gate_sword_flight");
 
     private static RegistryObject<SoundEvent> register(String name) {
         ResourceLocation id = new ResourceLocation(MiniChaos.MOD_ID, name);

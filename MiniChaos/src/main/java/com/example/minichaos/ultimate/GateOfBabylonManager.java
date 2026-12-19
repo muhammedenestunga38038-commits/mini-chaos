@@ -25,7 +25,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 16-second golden-treasury showcase with four server-authoritative projectile volleys. */
+/** 16-second golden-treasury showcase with five server-authoritative animated sword waves. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class GateOfBabylonManager {
     private static final int DURATION_TICKS = 320;
@@ -60,7 +60,7 @@ public final class GateOfBabylonManager {
         player.setYRot(state.yaw); player.setXRot(state.pitch);
         player.yRotO = state.yaw; player.xRotO = state.pitch; player.hurtMarked = true;
         state.elapsed++;
-        // Four paced volleys: each of the eight gates carries a paired weapon rack.
+        // Five paced waves: fifteen golden gates release thirty animated swords per wave (150 total).
         int volley = state.elapsed < GateProjectileLayout.FIRST_VOLLEY_TICK ? -1
                 : Math.min(GateProjectileLayout.VOLLEY_COUNT - 1,
                         (state.elapsed - GateProjectileLayout.FIRST_VOLLEY_TICK)
@@ -69,10 +69,14 @@ public final class GateOfBabylonManager {
             state.lastVolley = volley;
             state.hitTargetsThisVolley.clear();
             play((ServerLevel) player.level(), state.origin, ModSounds.BABYLON_GATE_VOLLEY.get(), 1.0F, 0.92F + volley * 0.035F);
+            play((ServerLevel) player.level(), state.origin, ModSounds.BABYLON_SWORD_RELEASE.get(), 1.08F, 0.94F + volley * 0.025F);
         }
         if (volley >= 0) {
             int volleyAge = state.elapsed - (GateProjectileLayout.FIRST_VOLLEY_TICK
                     + volley * GateProjectileLayout.VOLLEY_INTERVAL_TICKS);
+            if (volleyAge == 12) {
+                play((ServerLevel) player.level(), state.origin, ModSounds.BABYLON_SWORD_FLIGHT.get(), 0.88F, 1.02F);
+            }
             if (volleyAge >= 0 && volleyAge <= GateProjectileLayout.PROJECTILE_TRAVEL_TICKS) {
                 applyVolley((ServerLevel) player.level(), player, state, volley, volleyAge);
             }
@@ -84,60 +88,54 @@ public final class GateOfBabylonManager {
         }
     }
 
-    /**
-     * Server-side moving spear collision. Each tick checks the short segment currently
-     * occupied by the twenty-four visible royal-weapon meshes; a target can be hit once per salvo.
-     */
+    /** Server collision follows the same arcing, spinning blade flight as the client renderer. */
     private static void applyVolley(ServerLevel level, ServerPlayer owner, State state, int volley, int volleyAge) {
         double yaw = Math.toRadians(state.yaw);
         Vec3 forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw)).normalize();
         Vec3 right = new Vec3(Math.cos(yaw), 0.0D, Math.sin(yaw)).normalize();
-        Vec3 queryStart = state.origin.subtract(forward.scale(4.0D));
-        Vec3 queryEnd = state.origin.add(forward.scale(30.0D));
-        AABB bounds = new AABB(queryStart, queryEnd).inflate(6.5D, 4.0D, 6.5D);
-
-        // Shared layout values are used by both the server hit checks and client projectile renderer.
-        double travel = GateProjectileLayout.travelDistance(volleyAge);
+        Vec3 queryEnd = state.origin.add(forward.scale(GateProjectileLayout.PROJECTILE_TRAVEL_DISTANCE + 4.0D));
+        AABB bounds = new AABB(state.origin, queryEnd).inflate(11.0D, 8.0D, 11.0D);
 
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
                 e -> AbilityTargeting.canDamage(owner, e))) {
             UUID targetId = target.getUUID();
             if (state.hitTargetsThisVolley.contains(targetId)) continue;
-
             Vec3 center = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
-            Vec3 relative = center.subtract(state.origin);
-            double along = relative.dot(forward);
-            double side = relative.dot(right);
             boolean intersected = false;
-
             for (int i = 0; i < GateProjectileLayout.PROJECTILE_COUNT; i++) {
-                int portal = GateProjectileLayout.projectilePortal(i);
-                double lane = GateProjectileLayout.portalX(portal) + GateProjectileLayout.projectileLaneOffset(i);
-                double spearTip = -GateProjectileLayout.portalDepth(portal)
-                        + GateProjectileLayout.PROJECTILE_START_OFFSET + travel;
-                double spearTail = spearTip - GateProjectileLayout.projectileLength(volley, i);
-                double halfWidth = GateProjectileLayout.projectileHalfWidth(volley, i);
-                double verticalCenter = GateProjectileLayout.portalY(portal) * 0.72D;
-                boolean alongSegment = along >= spearTail - target.getBbWidth() * 0.5D
-                        && along <= spearTip + target.getBbWidth() * 0.5D;
-                boolean lateralHit = Math.abs(side - lane) <= halfWidth + target.getBbWidth() * 0.5D;
-                boolean verticalHit = Math.abs(relative.y - verticalCenter)
-                        <= 0.35D + target.getBbHeight() * 0.5D;
-                if (alongSegment && lateralHit && verticalHit) {
+                Vec3 previous = GateProjectileLayout.projectilePosition(state.origin, forward, right,
+                        volley, i, Math.max(0.0D, volleyAge - 1.0D));
+                Vec3 current = GateProjectileLayout.projectilePosition(state.origin, forward, right,
+                        volley, i, volleyAge);
+                Vec3 bladeTail = current.subtract(GateProjectileLayout.projectileDirection(
+                        state.origin, forward, right, volley, i, volleyAge)
+                        .scale(GateProjectileLayout.projectileLength(volley, i)));
+                double bladeDistanceSq = distanceSquaredToSegment(center, bladeTail, current);
+                double sweptDistanceSq = distanceSquaredToSegment(center, previous, current);
+                double distanceSq = Math.min(bladeDistanceSq, sweptDistanceSq);
+                double reach = GateProjectileLayout.projectileHalfWidth(volley, i)
+                        + target.getBbWidth() * 0.5D + 0.22D;
+                if (distanceSq <= reach * reach) {
                     intersected = true;
                     break;
                 }
             }
-
             if (!intersected) continue;
             state.hitTargetsThisVolley.add(targetId);
-            // Split the requested 4,538 damage across four volleys: one complete cast totals 4,538.
-            float damagePerVolley = (float) (MiniChaosConfig.GATE_VOLLEY_DAMAGE.get()
+            float damagePerVolley = (float)(MiniChaosConfig.GATE_VOLLEY_DAMAGE.get()
                     / GateProjectileLayout.VOLLEY_COUNT);
             target.hurt(level.damageSources().playerAttack(owner), damagePerVolley);
             target.setDeltaMovement(target.getDeltaMovement().add(forward.scale(0.42D)).add(0.0D, 0.12D, 0.0D));
             target.hurtMarked = true;
         }
+    }
+
+    private static double distanceSquaredToSegment(Vec3 point, Vec3 start, Vec3 end) {
+        Vec3 segment = end.subtract(start);
+        double lengthSq = segment.lengthSqr();
+        if (lengthSq < 1.0E-8D) return point.distanceToSqr(start);
+        double t = Math.max(0.0D, Math.min(1.0D, point.subtract(start).dot(segment) / lengthSq));
+        return point.distanceToSqr(start.add(segment.scale(t)));
     }
 
     private static void sync(ServerPlayer p, State s, boolean stop) {

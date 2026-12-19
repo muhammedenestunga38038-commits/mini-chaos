@@ -25,7 +25,6 @@ import java.util.Map;
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class GateOfBabylonRenderer {
     private static final double RANGE_SQ = 96.0 * 96.0;
-    private static final double[] GATE_RADII = {.78D, .94D, 1.28D, .94D, .78D, .76D, 1.02D, .76D};
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
@@ -70,8 +69,8 @@ public final class GateOfBabylonRenderer {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         b.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
-            drawEffect(b, pose, cameraPos, nearest);
-            if (secondNearest != null && quality > 0) drawEffect(b, pose, cameraPos, secondNearest);
+            drawEffect(b, pose, cameraPos, nearest, quality);
+            if (secondNearest != null && quality > 0) drawEffect(b, pose, cameraPos, secondNearest, quality);
             BufferUploader.drawWithShader(b.end());
         } finally {
             RenderSystem.depthMask(true);
@@ -84,7 +83,7 @@ public final class GateOfBabylonRenderer {
     }
 
     private static void drawEffect(BufferBuilder b, PoseStack pose, Vec3 cameraPos,
-                                   GateOfBabylonVfx.Effect fx) {
+                                   GateOfBabylonVfx.Effect fx, int quality) {
         float age = fx.ageTicks();
         float fadeIn = smooth(age / 18.0F);
         float fadeOut = 1.0F - smooth((age - 282.0F) / 32.0F);
@@ -97,49 +96,67 @@ public final class GateOfBabylonRenderer {
         pose.pushPose();
         pose.translate(fx.x - cameraPos.x, fx.y - cameraPos.y, fx.z - cameraPos.z);
         Matrix4f matrix = pose.last().pose();
+        // Every portal is drawn, but ornament density scales with the selected VFX preset.
+        int ornamentLevel = quality <= 0 ? 0 : quality == 1 ? 1 : 2;
         for (int i = 0; i < GateProjectileLayout.PORTAL_COUNT; i++) {
-            // Each aperture unfolds a fraction after the previous one, from the centre outward.
-            float stagger = (i == 2 || i == 6) ? 0.0F : (i < 5 ? Math.abs(i - 2) : Math.abs(i - 6) + 1) * 2.2F;
-            float opening = smooth((age - stagger) / 20.0F);
+            float stagger = (float) GateProjectileLayout.portalOpenDelay(i);
+            float opening = smooth((age - stagger) / 22.0F);
             if (opening <= .002F) continue;
             Vec3 center = right.scale(GateProjectileLayout.portalX(i) * opening)
-                    .add(up.scale(GateProjectileLayout.portalY(i) * (0.72 + 0.28 * opening)))
+                    .add(up.scale(GateProjectileLayout.portalY(i) * (0.70D + 0.30D * opening)))
                     .subtract(forward.scale(GateProjectileLayout.portalDepth(i)));
-            float pulse = 1.0F + .025F * (float)Math.sin(age * .11F + i * .7F);
-            float radius = (float)GATE_RADII[i] * pulse * (0.72F + 0.28F * opening);
-            drawGate(b, matrix, center, right, up, forward, radius, age, alpha * opening, i);
+            float pulse = 1.0F + .035F * (float)Math.sin(age * .105F + i * .37F);
+            float radius = (float)(GateProjectileLayout.portalRadius(i) * pulse * (0.72F + 0.28F * opening));
+            drawGate(b, matrix, center, right, up, forward, radius, age, alpha * opening, i, ornamentLevel);
         }
-        // Fine golden orbit arcs connect the portal constellation without filling the screen.
-        for (int i = 0; i < 5; i++) {
-            double phase = age * .012 + i * Math.PI * .4;
-            Vec3 a = right.scale(Math.cos(phase) * 4.7).add(up.scale(2.8 + Math.sin(phase) * .5)).subtract(forward.scale(2.4));
-            Vec3 d = right.scale(Math.cos(phase + .72) * 4.7).add(up.scale(2.8 + Math.sin(phase + .72) * .5)).subtract(forward.scale(2.4));
-            line(b, matrix, a, d, .018, 1.0F, .69F, .22F, alpha * .30F);
+        // A few long parallax filaments tie the dense 150-gate wall together.
+        if (ornamentLevel > 0) {
+            for (int i = 0; i < 7; i++) {
+                double phase = age * .010 + i * Math.PI * 2.0 / 7.0;
+                Vec3 a = right.scale(Math.cos(phase) * 5.95).add(up.scale(2.9 + Math.sin(phase) * 2.25)).subtract(forward.scale(2.0));
+                Vec3 d = right.scale(Math.cos(phase + .34) * 5.95).add(up.scale(2.9 + Math.sin(phase + .34) * 2.25)).subtract(forward.scale(2.0));
+                line(b, matrix, a, d, .012, 1.0F, .70F, .24F, alpha * .20F);
+            }
         }
         drawVolley(b, matrix, forward, right, age, alpha);
         pose.popPose();
     }
 
     private static void drawVolley(BufferBuilder b, Matrix4f m, Vec3 forward, Vec3 right, float age, float alpha) {
+        Vec3 worldOrigin = Vec3.ZERO;
+        Vec3 worldUp = new Vec3(0.0D, 1.0D, 0.0D);
         for (int wave = 0; wave < GateProjectileLayout.VOLLEY_COUNT; wave++) {
             float launch = GateProjectileLayout.FIRST_VOLLEY_TICK
                     + wave * GateProjectileLayout.VOLLEY_INTERVAL_TICKS;
             float local = age - launch;
             if (local < 0.0F || local > GateProjectileLayout.PROJECTILE_TRAVEL_TICKS) continue;
-            float travel = (float) GateProjectileLayout.travelDistance(local);
-            float fade = 1.0F - smooth((local - 19.0F) / 6.0F);
+            float fade = 1.0F - smooth((local - 22.0F) / 7.0F);
             for (int i = 0; i < GateProjectileLayout.PROJECTILE_COUNT; i++) {
-                int portal = GateProjectileLayout.projectilePortal(i);
-                Vec3 origin = right.scale(GateProjectileLayout.portalX(portal))
-                        .add(0.0D, GateProjectileLayout.portalY(portal) * .72D, 0.0D)
-                        .subtract(forward.scale(GateProjectileLayout.portalDepth(portal)));
-                double lane = GateProjectileLayout.projectileLaneOffset(i);
-                Vec3 tip = origin.add(forward.scale(GateProjectileLayout.PROJECTILE_START_OFFSET + travel))
-                        .add(right.scale(lane));
-                Vec3 tail = tip.subtract(forward.scale(GateProjectileLayout.projectileLength(wave, i)));
-                drawWeapon(b, m, tail, tip, forward, right, GateProjectileLayout.weaponType(wave, i),
-                        alpha * fade);
-                sphereProxy(b, m, tip, .085D, alpha * fade);
+                Vec3 tip = GateProjectileLayout.projectilePosition(worldOrigin, forward, right, wave, i, local);
+                Vec3 flight = GateProjectileLayout.projectileDirection(worldOrigin, forward, right, wave, i, local);
+                double swordLength = GateProjectileLayout.projectileLength(wave, i);
+                Vec3 tail = tip.subtract(flight.scale(swordLength));
+
+                // Each blade continuously rolls around its curved flight direction.
+                Vec3 side = right.subtract(flight.scale(right.dot(flight)));
+                if (side.lengthSqr() < 1.0E-6D) side = worldUp.cross(flight);
+                side = side.normalize();
+                Vec3 up = flight.cross(side).normalize();
+                double spin = age * .235D + i * 1.71D + wave * .82D;
+                Vec3 rolledSide = side.scale(Math.cos(spin)).add(up.scale(Math.sin(spin))).normalize();
+
+                float bladeAlpha = alpha * fade;
+                drawWeapon(b, m, tail, tip, flight, rolledSide, 0, bladeAlpha);
+                // Two tapered-looking gold streaks follow the sword instead of a straight static line.
+                for (int streak = 1; streak <= 2; streak++) {
+                    double ago = 1.0D + streak * 1.8D;
+                    Vec3 trailTip = GateProjectileLayout.projectilePosition(worldOrigin, forward, right,
+                            wave, i, local - ago);
+                    Vec3 trailTail = trailTip.subtract(flight.scale(.46D + streak * .10D));
+                    segment(b, m, trailTail, trailTip, .035D - streak * .008D,
+                            1.0F, .78F, .28F, bladeAlpha * (.42F / streak));
+                }
+                sphereProxy(b, m, tip, .075D, bladeAlpha * .88F);
             }
         }
     }
@@ -189,7 +206,7 @@ public final class GateOfBabylonRenderer {
     /** Faceted three-dimensional royal sword: bevelled blade, spine, crossguard, grip and pommel. */
     private static void drawRoyalSword(BufferBuilder b, Matrix4f m, Vec3 tail, Vec3 tip,
                                        Vec3 forward, Vec3 right, float alpha) {
-        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 up = forward.cross(right).normalize();
         Vec3 bladeBase = tail.lerp(tip, 0.29D);
         Vec3 shoulder = tail.lerp(tip, 0.73D);
         Vec3 top = bladeBase.add(up.scale(0.055D));
@@ -229,49 +246,45 @@ public final class GateOfBabylonRenderer {
     }
 
     private static void drawGate(BufferBuilder b, Matrix4f m, Vec3 c, Vec3 right, Vec3 up, Vec3 forward,
-                                float r, float age, float alpha, int index) {
-        // Front, middle and rear bevels sit on separate depth planes to make each portal read as 3D.
-        Vec3 rear = c.subtract(forward.scale(.085));
-        Vec3 front = c.add(forward.scale(.075));
-        ring(b, m, rear, right, up, r * 1.08, .045, .66F, .34F, .10F, alpha * .52F, -age * .010 - index);
-        ring(b, m, c, right, up, r, .075, 1.0F, .70F, .22F, alpha * .96F, age * .018 + index);
-        ring(b, m, front, right, up, r * .88, .026, 1.0F, .91F, .49F, alpha * .78F, -age * .012 - index);
-        ring(b, m, front, right, up, r * 1.13, .018, .72F, .40F, .12F, alpha * .52F, age * .009 + index * .3);
-        // A tinted lens is layered behind the luminous front rim.
-        disk(b, m, rear, right, up, r * .82, .47F, .22F, .035F, alpha * .30F, age * .01 + index);
-        ring(b, m, front, right, up, r * .68, .014, 1.0F, .80F, .34F, alpha * .44F,
-                age * -.026 + index * .7);
-
-        // Twelve long and twelve short radial etchings create a denser engraved bezel.
-        for (int k = 0; k < 24; k++) {
-            double a = Math.PI * 2.0 * k / 24.0 + age * .004 * (index % 2 == 0 ? 1 : -1);
-            double inner = (k % 2 == 0) ? .88 : .94;
-            double outer = (k % 2 == 0) ? 1.08 : 1.025;
-            Vec3 p0 = front.add(right.scale(Math.cos(a) * r * inner)).add(up.scale(Math.sin(a) * r * inner));
-            Vec3 p1 = front.add(right.scale(Math.cos(a) * r * outer)).add(up.scale(Math.sin(a) * r * outer));
-            line(b, m, p0, p1, k % 3 == 0 ? .032 : .019, 1.0F, .78F, .32F,
-                    alpha * (k % 3 == 0 ? .82F : .52F));
+                                float r, float age, float alpha, int index, int ornamentLevel) {
+        Vec3 rear = c.subtract(forward.scale(.035));
+        Vec3 front = c.add(forward.scale(.035));
+        // Three thin bevels and a dark lens keep every miniature opening legible at 150-gate scale.
+        ringSteps(b, m, rear, right, up, r * 1.04, .018, .58F, .30F, .08F, alpha * .48F, -age * .010 - index, 20);
+        ringSteps(b, m, front, right, up, r, .026, 1.0F, .70F, .20F, alpha * .92F, age * .014 + index, 24);
+        diskSteps(b, m, rear, right, up, r * .80, .38F, .18F, .025F, alpha * .35F, age * .008 + index, 18);
+        if (ornamentLevel >= 1) {
+            ringSteps(b, m, front, right, up, r * .66, .010, 1.0F, .88F, .46F,
+                    alpha * .48F, -age * .022 + index * .4, 20);
+            for (int k = 0; k < 8; k++) {
+                double a = Math.PI * 2.0 * k / 8.0 + age * .003 * (index % 2 == 0 ? 1 : -1);
+                Vec3 p0 = front.add(right.scale(Math.cos(a) * r * .88)).add(up.scale(Math.sin(a) * r * .88));
+                Vec3 p1 = front.add(right.scale(Math.cos(a) * r * 1.13)).add(up.scale(Math.sin(a) * r * 1.13));
+                line(b, m, p0, p1, .009, 1.0F, .78F, .31F, alpha * .48F);
+            }
         }
-        // Four orbiting diamond sigils rotate independently around the inner aperture.
-        for (int k = 0; k < 4; k++) {
-            double a = Math.PI * .5 * k + age * .006;
-            Vec3 p = front.add(right.scale(Math.cos(a) * r * .66)).add(up.scale(Math.sin(a) * r * .66));
-            Vec3 pA = p.add(right.scale(.075 * r)), pB = p.add(up.scale(.12 * r));
-            Vec3 pC = p.add(right.scale(-.075 * r)), pD = p.add(up.scale(-.12 * r));
-            tri(b, m, pA, pB, pC, 1.0F, .78F, .34F, alpha * .62F);
-            tri(b, m, pA, pC, pD, 1.0F, .78F, .34F, alpha * .62F);
+        if (ornamentLevel >= 2) {
+            float pulse = 1.0F + .06F * (float)Math.sin(age * .08F + index);
+            ringSteps(b, m, front, right, up, r * (.43F * pulse), .009,
+                    1.0F, .93F, .60F, alpha * .62F, age * -.025 + index, 16);
+            for (int k = 0; k < 4; k++) {
+                double a = Math.PI * .5 * k + age * .006;
+                Vec3 p = front.add(right.scale(Math.cos(a) * r * .60)).add(up.scale(Math.sin(a) * r * .60));
+                Vec3 pA = p.add(right.scale(.035 * r)), pB = p.add(up.scale(.055 * r));
+                Vec3 pC = p.add(right.scale(-.035 * r)), pD = p.add(up.scale(-.055 * r));
+                tri(b, m, pA, pB, pC, 1.0F, .80F, .34F, alpha * .56F);
+                tri(b, m, pA, pC, pD, 1.0F, .80F, .34F, alpha * .56F);
+            }
         }
-        // Two counter-rotating iris rings make the dark aperture feel active rather than flat.
-        float irisPulse = 1.0F + .035F * (float)Math.sin(age * .065F + index);
-        ring(b, m, front, right, up, r * (.53F * irisPulse), .018,
-                1.0F, .84F, .42F, alpha * .66F, -age * .028 + index);
-        ring(b, m, rear, right, up, r * .38, .012,
-                .92F, .56F, .16F, alpha * .40F, age * .021 - index);
     }
 
     private static void ring(BufferBuilder b, Matrix4f m, Vec3 c, Vec3 right, Vec3 up,
                              double radius, double width, float cr, float cg, float cb, float a, double phase) {
-        int steps = 64;
+        ringSteps(b, m, c, right, up, radius, width, cr, cg, cb, a, phase, 48);
+    }
+    private static void ringSteps(BufferBuilder b, Matrix4f m, Vec3 c, Vec3 right, Vec3 up,
+                                  double radius, double width, float cr, float cg, float cb,
+                                  float a, double phase, int steps) {
         for (int i = 0; i < steps; i++) {
             double q0 = Math.PI * 2 * i / steps + phase, q1 = Math.PI * 2 * (i + 1) / steps + phase;
             Vec3 o0 = c.add(right.scale(Math.cos(q0) * (radius + width))).add(up.scale(Math.sin(q0) * (radius + width)));
@@ -283,7 +296,10 @@ public final class GateOfBabylonRenderer {
     }
     private static void disk(BufferBuilder b, Matrix4f m, Vec3 c, Vec3 right, Vec3 up,
                              double radius, float cr, float cg, float cb, float a, double phase) {
-        int steps = 48;
+        diskSteps(b, m, c, right, up, radius, cr, cg, cb, a, phase, 32);
+    }
+    private static void diskSteps(BufferBuilder b, Matrix4f m, Vec3 c, Vec3 right, Vec3 up,
+                                 double radius, float cr, float cg, float cb, float a, double phase, int steps) {
         for (int i = 0; i < steps; i++) {
             double q0 = Math.PI * 2 * i / steps + phase, q1 = Math.PI * 2 * (i + 1) / steps + phase;
             Vec3 p0 = c.add(right.scale(Math.cos(q0) * radius)).add(up.scale(Math.sin(q0) * radius));

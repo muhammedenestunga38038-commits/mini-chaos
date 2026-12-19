@@ -1,23 +1,31 @@
-# Mini Chaos — Hollow Purple ve Muyi Plush güncellemesi
+# Mini Chaos – Yüksek Görsel Kalite Güncellemesi
+
+## Gate of Babylon
+- 150 ayrı altın boyut kapısı, 15 sütun x 10 sıra kemerli 3D düzen.
+- Beş dalgada her biri farklı 30 kapıdan çıkan toplam 150 kraliyet kılıcı.
+- Kılıçlar eğrisel/yaylı uçuş yolu, yön teğeti, kendi ekseninde dönüş ve altın izlerle hareket eder.
+- İstemci çizimi ve sunucu çarpışma kontrolü aynı dünya-koordinatı yol fonksiyonunu kullanır.
+- Portal mesh ayrıntısı düşük/orta/yüksek VFX ayarına göre ölçeklenir; varsayılan yüksek kalite.
+- Sinematik kamera 150 kapının tamamını çerçeveleyecek şekilde genişletildi.
+- Hasar ayarı 4538 toplam değerini beş dalgaya böler.
 
 ## Hollow Purple
-- Blue ve Red enerjileri ayrı ayrı görünür; oyuncunun ellerinin önünde birbirlerine yaklaşır ve tek mor-beyaz çekirdekte birleşir.
-- Işın başlangıcı oyuncunun önüne taşındı; görsel başlangıç ile sunucu çarpışma koridoru aynı noktaya hizalandı.
-- Karakterin çevresindeki kapalı dönen halkalar kaldırıldı.
-- Hasar ayarı 2.500 olarak korunur.
+- Blue ve Red birleşim efektleri korunur; birleşimden sonra tek mor-beyaz enerji huzmesi oluşur.
+- Huzme her uygun LivingEntity hedefine büyü başına yalnızca bir kez 2500 hasar uygular; zamanla tekrar hasar vermez.
+- Takım/ittifak ve sunucu PvP kuralları korunur.
+- Özgün sentezlenmiş Blue, Red ve birleşme sesleri eklenmiştir.
 
 ## Muyi Plush
-- Dünya içindeki görünüm, ayrı parçalı ve istemci tarafında animasyonlanan bir BlockEntityRenderer ile oluşturulur.
-- Oturan chibi oranları, önde katlanmış bacaklar, göğüs hizasında birleşen eller, büyük kafa, lacivert saç, turkuaz saç uçları ve tokalar, turkuaz gözler bulunur.
-- Hafif kafa hareketi, idle bob, göz kırpma ve kısa gülümseme döngüsü eklenmiştir.
-- Göz kırpma sırasında göz akları da gizlenir; kapalı göz çizgileri ayrı geometri olarak çizilir.
+- Oturan chibi model %1.65 blok birimi ölçeğine çıkarıldı.
+- Gerçek yüz sprite katmanı saç perçemlerinin önüne taşındı; göz kırpma ve gülümseme kareleri açıkça seçilir.
+- Çiçek tokaları yüz katmanının önünde kalacak şekilde derinlikleri ayarlandı.
+- Uzatılmış render bounding box, büyük modelin kamera tarafından erken kesilmesini önler.
 
-## Tarifler ve korunan özellikler
-- Muyi Plush ve Chaos Orb için eski crafting tarifleri kaldırılmıştır.
-- Eşyaların kayıtları, Creative sekmesi, plush bloğunun yerleştirilmesi ve loot kaydı korunur.
-- Cosmic Atomic'in kaynak kodu ve animasyonu, sağlanan temel projeye göre byte-for-byte değişmeden kalır.
-- Gate of Babylon'un mevcut sürümü bu güncellemede değiştirilmemiştir.
+## Korunanlar
+- Cosmic Atomic dosyaları ve 6500 hasar ayarı değiştirilmedi.
+- Chaos Orb, üç yeteneğin kayıt/seçim sistemi ve mevcut Muichiro Plush blok kaydı korundu.
+- Önceden kaldırılmış iki crafting tarifi geri eklenmedi.
+- Gate ve Hollow sesleri özgün sentezlenmiş OGG dosyalarıdır; anime ses kayıtları kopyalanmamıştır.
 
-## Doğrulama durumu
-- Java kaynaklarının sözdizimi ayrıştırması, JSON dosyalarının parse edilmesi, tariflerin kaldırılması, kayıt referansları ve ZIP bütünlüğü kontrol edilmiştir.
-- ForgeGradle derlemesi ve oyun içi görüntü testi bu ortamda yapılamamıştır; Gradle komutu ve wrapper sağlanan kaynakta bulunmuyor.
+## Doğrulama
+Kaynak ve JSON statik kontrolleri yapılmalıdır. ForgeGradle derlemesi, bu çalışma ortamında Gradle/Forge bağımlılıkları bulunmadığından ayrıca GitHub Actions üzerinde doğrulanmalıdır.
