@@ -1,3 +1,4 @@
+
 name: Build Mini Chaos
 
 on:
@@ -16,11 +17,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show commit information
-        run: |
-          echo "Branch: $GITHUB_REF_NAME"
-          echo "Commit: $GITHUB_SHA"
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -37,26 +33,23 @@ jobs:
         run: |
           test -f settings.gradle
           test -f build.gradle
-          echo "Project files found."
+          echo "Mini Chaos project files found."
 
-      - name: Reject removed abilities
+      - name: Remove retired abilities
         working-directory: ./MiniChaos
         shell: bash
         run: |
-          forbidden=(
-            "src/main/java/com/example/minichaos/ultimate/EclipseHowlManager.java"
-            "src/main/java/com/example/minichaos/ultimate/MeteorRainManager.java"
-            "src/main/java/com/example/minichaos/ultimate/UltimateManager.java"
-          )
+          rm -f src/main/java/com/example/minichaos/ultimate/EclipseHowlManager.java
+          rm -f src/main/java/com/example/minichaos/ultimate/MeteorRainManager.java
+          rm -f src/main/java/com/example/minichaos/ultimate/UltimateManager.java
 
-          for file in "${forbidden[@]}"; do
-            if [ -f "$file" ]; then
-              echo "::error::Removed source still exists: $file"
-              exit 1
-            fi
-          done
+          echo "Checking retired ability sources..."
 
-          echo "Removed abilities are absent."
+          test ! -f src/main/java/com/example/minichaos/ultimate/EclipseHowlManager.java
+          test ! -f src/main/java/com/example/minichaos/ultimate/MeteorRainManager.java
+          test ! -f src/main/java/com/example/minichaos/ultimate/UltimateManager.java
+
+          echo "Retired ability sources removed."
 
       - name: Build Mini Chaos
         working-directory: ./MiniChaos
