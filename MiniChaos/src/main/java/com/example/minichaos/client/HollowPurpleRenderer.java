@@ -128,7 +128,7 @@ public final class HollowPurpleRenderer {
         for(int i=0;i<arcCount;i++){
             double q=t*.021+i*Math.PI*2.0/arcCount;
             Vec3 a=handPoint.add(right.scale(Math.cos(q)*.66)).add(0,.30*Math.sin(q*1.7),0);
-            Vec3 d=handPoint.add(right.scale(Math.cos(q+.78)*.98)).add(f.scale(.22*Math.sin(q)),.32*Math.cos(q*1.4),0);
+            Vec3 d=handPoint.add(right.scale(Math.cos(q+.78)*.98)).add(f.scale(.22*Math.sin(q))).add(0,.32*Math.cos(q*1.4),0);
             arc(b,m,a,d,.014,.72f,.58f,1f,.38f*(1f-.35f*merge));
         }
     }
