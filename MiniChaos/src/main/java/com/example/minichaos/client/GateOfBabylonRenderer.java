@@ -307,6 +307,18 @@ public final class GateOfBabylonRenderer {
             tri(b, m, c, p0, p1, cr, cg, cb, a);
         }
     }
+    /** Animated sword-trail segment rendered as a camera-facing ribbon. */
+    private static void segment(BufferBuilder b, Matrix4f m, Vec3 a, Vec3 c, double w,
+                                 float r, float g, float blue, float alpha) {
+        Vec3 direction = c.subtract(a);
+        if (direction.lengthSqr() < 1.0E-8D) return;
+        Vec3 side = direction.cross(new Vec3(0.0D, 1.0D, 0.0D));
+        if (side.lengthSqr() < 1.0E-6D) side = direction.cross(new Vec3(1.0D, 0.0D, 0.0D));
+        side = side.normalize().scale(w);
+        tri(b, m, a.add(side), a.subtract(side), c.add(side), r, g, blue, alpha);
+        tri(b, m, a.subtract(side), c.subtract(side), c.add(side), r, g, blue, alpha);
+    }
+
     private static void line(BufferBuilder b, Matrix4f m, Vec3 a, Vec3 d, double w, float r, float g, float bl, float alpha) {
         Vec3 side = d.subtract(a).cross(new Vec3(0, 0, 1));
         if (side.lengthSqr() < 1.0E-7) side = d.subtract(a).cross(new Vec3(1, 0, 0));

@@ -1,22 +1,20 @@
-# Mini Chaos — Derleme Hata Düzeltmeleri
+# Derleme Hataları Düzeltmesi
 
-Bu yama, paylaşılan GitHub Actions `compileJava` logundaki hatalara göre hazırlanmıştır.
+Bu güncelleme, GitHub Actions çıktısında bildirilen beş Java derleme hatasını hedefler.
 
-## Bu sürümde yapılan düzeltmeler
+## 1. GateOfBabylonRenderer.java
 
-- `AtomicManager`: Forge config `DoubleValue.get()` sonucu `floatValue()` ile açıkça dönüştürülür.
-- `GateOfBabylonManager`: salvo hasar değeri `floatValue()` ile açıkça dönüştürülür.
-- `HollowPurpleManager`: `BlockPos` sıralamasında türü açıkça belirtilmiş lambda kullanılır; comparator tür çıkarımı hatası giderilir.
-- `ChaosOrbRenderer`: `drawSwordPrism` çağrısından desteklenmeyen fazladan renk/alpha parametresi çıkarılır.
-- İstenmeyen eski sistemlerin kaynak sınıfları bu projede bulunmaz: Eclipse Howl, Meteor Rain, eski dragon ultimate / `UltimateManager`, DragonMesh ve `CHAOS_SCORCHED_STONE`.
-- `ModSounds` yalnızca üç aktif yeteneğin ses olaylarını kaydeder. Eski Eclipse/meteor/dragon ses referansları yoktur.
+- `drawVolley` içindeki `segment(...)` çağrısına karşılık gelen yardımcı metot sınıfa eklendi.
+- Metot, iki `Vec3` noktası arasında renkli, kamera/dünya uzayında bir şerit geometrisi üretir ve sıfıra yakın uzunluklu segmentlerde güvenli biçimde çıkar.
+- Çağrının parametre imzası birebir eşleşir: `BufferBuilder, Matrix4f, Vec3, Vec3, double, float, float, float, float`.
 
-## Çok önemli GitHub notu
+## 2. MuichiroPlushRenderer.java
 
-Paylaşılan hata günlüğündeki derleme yolu `MiniChaos/src/main/java/...` idi. Önceki kaynakları ZIP'in üzerine kopyalamak, silinmiş Java dosyalarını klasörde bırakabilir. Bu yüzden mevcut `MiniChaos` klasörünü GitHub deposundan tamamen silin ve bu ZIP'teki yeni `MiniChaos` klasörünü aynı yere yükleyin. Dosyaları eski klasörün üzerine birleştirmeyin.
+- Forge/Minecraft 1.20.1 `VertexConsumer.normal(...)` çağrısına `PoseStack.Pose` yerine normal matrisi verildi.
+- Dört yüz köşesinin tamamında `pose.normal()` kullanılıyor.
 
-Yeni GitHub Actions iş akışı hem `MiniChaos/` alt klasöründeki projeyi hem de kök dizindeki projeyi bulur; eski yetenek kaynakları kalmışsa derlemeden önce açık hata verir.
+## Doğrulama durumu
 
-## Test sınırı
-
-JSON ve kaynak tutarlılığı kontrolleri yapıldı. Gate Projectile Layout yardımcı sınıfı ayrıca saf Java testiyle kontrol edildi. Bu çalışma ortamında ağ erişimi olmadığı ve Gradle 8.8 dağıtımı bulunmadığı için ForgeGradle derlemesi çalıştırılamadı. Bu nedenle GitHub Actions sonucunun başarılı olduğu iddia edilmemektedir.
+- Düzenlenen kaynak satırları ve ZIP bütünlüğü yerel olarak kontrol edildi.
+- Bu çalışma ortamında Gradle 8.8 ve ForgeGradle bağımlılık önbelleği bulunmadığından tam `gradle clean build --no-daemon` çalıştırılamadı.
+- Bu nedenle GitHub Actions sonucu beklenmelidir; burada başarılı derleme iddiası yapılmamaktadır.

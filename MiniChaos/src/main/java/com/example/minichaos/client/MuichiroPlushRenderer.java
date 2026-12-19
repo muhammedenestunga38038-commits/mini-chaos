@@ -132,16 +132,16 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         float u1 = mirrorU ? 0.0F : 1.0F;
         consumer.vertex(matrix, left, top, frontZ).color(255,255,255,255).uv(u0,0.0F)
                 .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).uv2(light)
-                .normal(pose,0.0F,0.0F,-1.0F).endVertex();
+                .normal(pose.normal(),0.0F,0.0F,-1.0F).endVertex();
         consumer.vertex(matrix, left, bottom, frontZ).color(255,255,255,255).uv(u0,1.0F)
                 .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).uv2(light)
-                .normal(pose,0.0F,0.0F,-1.0F).endVertex();
+                .normal(pose.normal(),0.0F,0.0F,-1.0F).endVertex();
         consumer.vertex(matrix, right, bottom, frontZ).color(255,255,255,255).uv(u1,1.0F)
                 .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).uv2(light)
-                .normal(pose,0.0F,0.0F,-1.0F).endVertex();
+                .normal(pose.normal(),0.0F,0.0F,-1.0F).endVertex();
         consumer.vertex(matrix, right, top, frontZ).color(255,255,255,255).uv(u1,0.0F)
                 .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).uv2(light)
-                .normal(pose,0.0F,0.0F,-1.0F).endVertex();
+                .normal(pose.normal(),0.0F,0.0F,-1.0F).endVertex();
     }
 
     private static void renderPart(net.minecraft.client.model.geom.ModelPart part, PoseStack pose,
