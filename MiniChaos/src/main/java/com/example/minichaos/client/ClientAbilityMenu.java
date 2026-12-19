@@ -10,7 +10,7 @@ public final class ClientAbilityMenu {
         if (minecraft.player == null || minecraft.screen instanceof AbilityMenuScreen) return;
         int playerId = minecraft.player.getId();
         if (AtomicVfx.active().containsKey(playerId) || HollowPurpleVfx.isActive(playerId)
-                || GateOfBabylonVfx.isActive(playerId)) return;
+                || UnlimitedBladeWorksVfx.isActive(playerId)) return;
         minecraft.setScreen(new AbilityMenuScreen());
         ModNetwork.CHANNEL.sendToServer(new RequestAbilityMenuStatePacket());
     }

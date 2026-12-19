@@ -21,7 +21,7 @@ public final class ClientSetup {
         private static void clearVisualState() {
             AtomicVfx.clearAll();
             HollowPurpleVfx.clearAll();
-            GateOfBabylonVfx.clearAll();
+            UnlimitedBladeWorksVfx.clearAll();
         }
 
         @SubscribeEvent
@@ -52,8 +52,7 @@ public final class ClientSetup {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null) return;
             if (AtomicVfx.active().containsKey(minecraft.player.getId())
-                    || HollowPurpleVfx.isActive(minecraft.player.getId())
-                    || GateOfBabylonVfx.isActive(minecraft.player.getId())) {
+                    || HollowPurpleVfx.isActive(minecraft.player.getId())) {
                 if (event.isAttack() || event.isUseItem()) {
                     event.setCanceled(true);
                     event.setSwingHand(false);

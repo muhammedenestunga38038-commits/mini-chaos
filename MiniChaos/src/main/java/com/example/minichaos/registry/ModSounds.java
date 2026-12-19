@@ -7,7 +7,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-/** Original sound events for the three active abilities. */
+/** Original sound events for the active abilities and the Reality Marble. */
 public final class ModSounds {
     public static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MiniChaos.MOD_ID);
@@ -27,11 +27,10 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> HOLLOW_IMPACT = register("hollow_impact");
     public static final RegistryObject<SoundEvent> HOLLOW_SHOCKWAVE = register("hollow_shockwave");
     public static final RegistryObject<SoundEvent> HOLLOW_FADE = register("hollow_fade");
-    public static final RegistryObject<SoundEvent> BABYLON_GATE_OPEN = register("gate_open");
-    public static final RegistryObject<SoundEvent> BABYLON_GATE_VOLLEY = register("gate_volley");
-    public static final RegistryObject<SoundEvent> BABYLON_GATE_CLOSE = register("gate_close");
-    public static final RegistryObject<SoundEvent> BABYLON_SWORD_RELEASE = register("gate_sword_release");
-    public static final RegistryObject<SoundEvent> BABYLON_SWORD_FLIGHT = register("gate_sword_flight");
+    public static final RegistryObject<SoundEvent> UBW_REALITY_OPEN = register("ubw_reality_open");
+    public static final RegistryObject<SoundEvent> UBW_GEAR_RESONANCE = register("ubw_gear_resonance");
+    public static final RegistryObject<SoundEvent> UBW_FIELD_STABILIZE = register("ubw_field_stabilize");
+    public static final RegistryObject<SoundEvent> UBW_REALITY_CLOSE = register("ubw_reality_close");
 
     private static RegistryObject<SoundEvent> register(String name) {
         ResourceLocation id = new ResourceLocation(MiniChaos.MOD_ID, name);

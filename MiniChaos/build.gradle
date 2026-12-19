@@ -61,7 +61,7 @@ tasks.named('processResources', ProcessResources).configure {
         mod_license: 'MIT',
         mod_version: project.version,
         mod_authors: 'Mini Chaos',
-        mod_description: 'A cinematic Chaos Orb with three ultimate abilities and a decorative companion plush.'
+        mod_description: 'A cinematic Chaos Orb with original ultimate abilities and a decorative companion plush.'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {

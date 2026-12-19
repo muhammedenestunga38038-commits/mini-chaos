@@ -66,7 +66,7 @@ public final class HollowPurpleManager {
         }
     }
     public static boolean begin(ServerPlayer p){
-        if(!p.getMainHandItem().is(ModItems.CHAOS_ORB.get())||ACTIVE.containsKey(p.getUUID())||AtomicManager.isActive(p.getUUID())||GateOfBabylonManager.isActive(p.getUUID()))return false;
+        if(!p.getMainHandItem().is(ModItems.CHAOS_ORB.get())||ACTIVE.containsKey(p.getUUID())||AtomicManager.isActive(p.getUUID())||UnlimitedBladeWorksManager.isActive(p.getUUID()))return false;
         State s=new State(p);ACTIVE.put(p.getUUID(),s);
         p.displayClientMessage(net.minecraft.network.chat.Component.literal("§b✦ HOLLOW PURPLE — CONVERGENCE"),true);
         play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_CHARGE.get(),1.25F,0.96F);sync(p,s);return true;

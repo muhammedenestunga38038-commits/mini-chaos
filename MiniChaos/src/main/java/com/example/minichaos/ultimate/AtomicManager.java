@@ -99,7 +99,7 @@ public final class AtomicManager {
         if (!player.getMainHandItem().is(ModItems.CHAOS_ORB.get())
                 || ACTIVE.containsKey(player.getUUID())
                 || HollowPurpleManager.isActive(player.getUUID())
-                || GateOfBabylonManager.isActive(player.getUUID())) return false;
+                || UnlimitedBladeWorksManager.isActive(player.getUUID())) return false;
         State s = new State(player);
         ACTIVE.put(player.getUUID(), s);
         if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) preloadTerrainOffsets();

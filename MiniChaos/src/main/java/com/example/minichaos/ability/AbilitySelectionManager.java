@@ -5,7 +5,7 @@ import com.example.minichaos.network.AbilityMenuStatePacket;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.ultimate.AtomicManager;
-import com.example.minichaos.ultimate.GateOfBabylonManager;
+import com.example.minichaos.ultimate.UnlimitedBladeWorksManager;
 import com.example.minichaos.ultimate.HollowPurpleManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -21,12 +21,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Server-authoritative selector for the three intentionally retained abilities. */
+/** Server-authoritative selector for the three selectable ultimate abilities. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AbilitySelectionManager {
     public static final int I_AM_ATOMIC = 0;
     public static final int HOLLOW_PURPLE = 1;
-    public static final int GATE_OF_BABYLON = 2;
+    public static final int UNLIMITED_BLADE_WORKS = 2;
     public static final int ABILITY_COUNT = 3;
 
     // Cooldowns are intentionally independent from the cinematic cast lengths.
@@ -41,7 +41,7 @@ public final class AbilitySelectionManager {
     public static boolean isAnyAbilityActive(UUID id) {
         return AtomicManager.isActive(id)
                 || HollowPurpleManager.isActive(id)
-                || GateOfBabylonManager.isActive(id);
+                || UnlimitedBladeWorksManager.isActive(id);
     }
 
     public static void requestState(ServerPlayer player) {
@@ -81,12 +81,12 @@ public final class AbilitySelectionManager {
         SELECTED.put(player.getUUID(), abilityId);
         String key = switch (abilityId) {
             case HOLLOW_PURPLE -> "message.mini_chaos.ability.selected.hollow_purple";
-            case GATE_OF_BABYLON -> "message.mini_chaos.ability.selected.gate_of_babylon";
+            case UNLIMITED_BLADE_WORKS -> "message.mini_chaos.ability.selected.unlimited_blade_works";
             default -> "message.mini_chaos.ability.selected.atomic";
         };
         ChatFormatting color = switch (abilityId) {
             case HOLLOW_PURPLE -> ChatFormatting.AQUA;
-            case GATE_OF_BABYLON -> ChatFormatting.GOLD;
+            case UNLIMITED_BLADE_WORKS -> ChatFormatting.GOLD;
             default -> ChatFormatting.LIGHT_PURPLE;
         };
         player.displayClientMessage(Component.translatable(key).withStyle(color), true);
@@ -121,7 +121,7 @@ public final class AbilitySelectionManager {
         boolean started = switch (selected) {
             case I_AM_ATOMIC -> AtomicManager.begin(player);
             case HOLLOW_PURPLE -> HollowPurpleManager.begin(player);
-            case GATE_OF_BABYLON -> GateOfBabylonManager.begin(player);
+            case UNLIMITED_BLADE_WORKS -> UnlimitedBladeWorksManager.begin(player);
             default -> false;
         };
         if (started) {

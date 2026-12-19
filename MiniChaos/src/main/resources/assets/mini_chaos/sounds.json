@@ -99,36 +99,6 @@
       }
     ]
   },
-  "gate_open": {
-    "subtitle": "subtitles.mini_chaos.gate_open",
-    "sounds": [
-      {
-        "name": "mini_chaos:gate/gate_open",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "gate_volley": {
-    "subtitle": "subtitles.mini_chaos.gate_volley",
-    "sounds": [
-      {
-        "name": "mini_chaos:gate/gate_volley",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "gate_close": {
-    "subtitle": "subtitles.mini_chaos.gate_close",
-    "sounds": [
-      {
-        "name": "mini_chaos:gate/gate_close",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
   "hollow_pulse": {
     "subtitle": "subtitles.mini_chaos.hollow_pulse",
     "sounds": [
@@ -179,22 +149,42 @@
       }
     ]
   },
-  "gate_sword_release": {
-    "subtitle": "subtitles.mini_chaos.gate_sword_release",
+  "ubw_reality_open": {
+    "subtitle": "subtitles.mini_chaos.ubw_reality_open",
     "sounds": [
       {
-        "name": "mini_chaos:gate/gate_sword_release",
-        "volume": 1.0,
+        "name": "mini_chaos:ubw/reality_open",
+        "volume": 0.95,
         "pitch": 1.0
       }
     ]
   },
-  "gate_sword_flight": {
-    "subtitle": "subtitles.mini_chaos.gate_sword_flight",
+  "ubw_gear_resonance": {
+    "subtitle": "subtitles.mini_chaos.ubw_gear_resonance",
     "sounds": [
       {
-        "name": "mini_chaos:gate/gate_sword_flight",
-        "volume": 1.0,
+        "name": "mini_chaos:ubw/gear_resonance",
+        "volume": 0.72,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "ubw_field_stabilize": {
+    "subtitle": "subtitles.mini_chaos.ubw_field_stabilize",
+    "sounds": [
+      {
+        "name": "mini_chaos:ubw/field_stabilize",
+        "volume": 0.72,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "ubw_reality_close": {
+    "subtitle": "subtitles.mini_chaos.ubw_reality_close",
+    "sounds": [
+      {
+        "name": "mini_chaos:ubw/reality_close",
+        "volume": 0.82,
         "pitch": 1.0
       }
     ]

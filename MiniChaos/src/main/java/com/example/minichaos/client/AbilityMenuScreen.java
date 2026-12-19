@@ -9,18 +9,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import java.util.List;
 
-/** Cosmic ability matrix containing the three retained powers. */
+/** Cosmic ability matrix containing the three selected ultimate slots. */
 public final class AbilityMenuScreen extends Screen {
     private int panelX, panelY, panelW, panelH;
     private int clearX, clearY, clearW, clearH;
     private float scale;
     private int atomicX, atomicY, atomicW, atomicH;
     private int hollowX, hollowY, hollowW, hollowH;
-    private int gateX, gateY, gateW, gateH;
+    private int realmX, realmY, realmW, realmH;
     private final net.minecraft.world.item.ItemStack orbIcon = new net.minecraft.world.item.ItemStack(ModItems.CHAOS_ORB.get());
     private List<FormattedCharSequence> atomicDescriptionLines = List.of();
     private List<FormattedCharSequence> hollowDescriptionLines = List.of();
-    private List<FormattedCharSequence> gateDescriptionLines = List.of();
+    private List<FormattedCharSequence> realmDescriptionLines = List.of();
 
     public AbilityMenuScreen() {
         super(Component.translatable("screen.mini_chaos.abilities.title"));
@@ -48,10 +48,10 @@ public final class AbilityMenuScreen extends Screen {
 
         int twoColumnWidth = (panelW - Math.round(48 * scale)) / 2;
         int descriptionWidth = Math.max(42, twoColumnWidth - 54);
-        int gateDescriptionWidth = Math.max(42, panelW - Math.round(36 * scale) - 54);
+        int realmDescriptionWidth = Math.max(42, panelW - Math.round(36 * scale) - 54);
         atomicDescriptionLines = font.split(Component.translatable("ability.mini_chaos.atomic.description"), descriptionWidth);
         hollowDescriptionLines = font.split(Component.translatable("ability.mini_chaos.hollow_purple.description"), descriptionWidth);
-        gateDescriptionLines = font.split(Component.translatable("ability.mini_chaos.gate_of_babylon.description"), gateDescriptionWidth);
+        realmDescriptionLines = font.split(Component.translatable("ability.mini_chaos.unlimited_blade_works.description"), realmDescriptionWidth);
     }
 
     @Override
@@ -68,7 +68,7 @@ public final class AbilityMenuScreen extends Screen {
         g.drawCenteredString(font, Component.translatable("screen.mini_chaos.abilities.subtitle"),
                 width / 2, panelY + Math.round(38 * scale), 0xFF9DB7ED);
 
-        // Three authored abilities; Gate of Babylon now has server-authoritative damage.
+        // Three selectable ultimates; Reality Marble is a non-damaging environment ability.
         int slotW = (panelW - Math.round(48 * scale)) / 2;
         int slotH = Math.round(82 * scale);
         int slotGap = Math.round(12 * scale);
@@ -79,8 +79,8 @@ public final class AbilityMenuScreen extends Screen {
         drawAtomicCard(g, slotX1, slotY1, slotW, slotH, mouseX, mouseY);
         drawHollowCard(g, slotX2, slotY1, slotW, slotH, mouseX, mouseY);
         this.hollowX = slotX2; this.hollowY = slotY1; this.hollowW = slotW; this.hollowH = slotH;
-        drawGateCard(g, slotX1, slotY2, panelW - Math.round(36 * scale), slotH, mouseX, mouseY);
-        this.gateX = slotX1; this.gateY = slotY2; this.gateW = panelW - Math.round(36 * scale); this.gateH = slotH;
+        drawRealmCard(g, slotX1, slotY2, panelW - Math.round(36 * scale), slotH, mouseX, mouseY);
+        this.realmX = slotX1; this.realmY = slotY2; this.realmW = panelW - Math.round(36 * scale); this.realmH = slotH;
         this.atomicX = slotX1; this.atomicY = slotY1; this.atomicW = slotW; this.atomicH = slotH;
 
         int footerY = panelY + panelH - Math.round(39 * scale);
@@ -141,22 +141,22 @@ public final class AbilityMenuScreen extends Screen {
         g.drawCenteredString(font, status, x + w / 2, statusY, remaining > 0 ? 0xFFFFA4C8 : 0xFF80F2D2);
     }
 
-    private void drawGateCard(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+    private void drawRealmCard(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
         boolean hover = inside(mouseX, mouseY, x, y, w, h);
         boolean selected = ClientAbilityState.selectedId() == 2;
-        int border = selected ? 0xFFFFD36A : hover ? 0xFFFFC34D : 0xFF8D6A35;
+        int border = selected ? 0xFFFF9A55 : hover ? 0xFFFF743E : 0xFF8D4935;
         g.fill(x, y, x + w, y + h, border);
-        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, selected ? 0xFF3A2B16 : 0xFF171D32);
-        g.fill(x + 4, y + 4, x + w - 4, y + 6, 0xFFFFD36A);
+        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, selected ? 0xFF3A2018 : 0xFF171D32);
+        g.fill(x + 4, y + 4, x + w - 4, y + 6, 0xFFFF874C);
         g.renderItem(orbIcon,
                 x + 10, y + Math.max(4, (h - 16) / 2));
         int textCenter = x + w / 2 + 8;
         int descriptionY = y + Math.max(15, Math.round(34 * scale));
         int statusY = y + h - Math.max(10, Math.round(20 * scale));
-        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.gate_of_babylon.name"),
-                textCenter, y + Math.max(5, Math.round(17 * scale)), 0xFFFFE8B0);
-        drawWrappedCentered(g, gateDescriptionLines, textCenter, descriptionY,
-                statusY - descriptionY - 2, 0xFFE6D4A6);
+        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.unlimited_blade_works.name"),
+                textCenter, y + Math.max(5, Math.round(17 * scale)), 0xFFFFD1B0);
+        drawWrappedCentered(g, realmDescriptionLines, textCenter, descriptionY,
+                statusY - descriptionY - 2, 0xFFE7C2B1);
         int remaining = ClientAbilityState.cooldown(2);
         String status = remaining > 0
                 ? Component.translatable("screen.mini_chaos.abilities.cooldown", (remaining + 19) / 20).getString()
@@ -202,7 +202,7 @@ public final class AbilityMenuScreen extends Screen {
             ClientAbilityState.selectLocally(1);
             ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(1));
             if (minecraft != null) minecraft.setScreen(null);
-        } else if (inside(mouseX, mouseY, gateX, gateY, gateW, gateH)) {
+        } else if (inside(mouseX, mouseY, realmX, realmY, realmW, realmH)) {
             ClientAbilityState.selectLocally(2);
             ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(2));
             if (minecraft != null) minecraft.setScreen(null);
