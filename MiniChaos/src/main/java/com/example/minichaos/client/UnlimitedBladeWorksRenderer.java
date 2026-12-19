@@ -1,6 +1,7 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -27,15 +28,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Procedural 3D Reality Marble environment. All metallic relic pillars are stationary set pieces;
- * this renderer has no projectile, target, collision, or damage path.
+ * Procedural 3D Reality Marble environment. Decorative metalwork is client-rendered;
+ * server-side field pulses own all gameplay damage and knockback.
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class UnlimitedBladeWorksRenderer {
-    private static final double VISIBLE_RANGE_SQ = 178.0D * 178.0D;
     private static final int SWORD_COUNT = 42;
-    private static final int TERRAIN_GRID = 25;
-    private static final double TERRAIN_SPACING = 7.0D;
+    // Smaller terrain sampling mesh: still conforms to slopes, but avoids drawing a
+    // 25x25 patch and re-querying dozens of block heights every rendered frame.
+    private static final int TERRAIN_GRID = 21;
+    private static final double TERRAIN_SPACING = 8.5D;
     private static final int TERRAIN_SAMPLES = TERRAIN_GRID * TERRAIN_GRID;
     private static final Map<Integer, TerrainCache> TERRAIN_CACHE = new ConcurrentHashMap<>();
 
@@ -43,7 +45,25 @@ public final class UnlimitedBladeWorksRenderer {
         final float[] relativeHeights = new float[TERRAIN_SAMPLES];
         final boolean[] valid = new boolean[TERRAIN_SAMPLES];
         int cursor;
+        int swordCursor;
+        final float[] swordHeights = new float[SWORD_COUNT];
+        final boolean[] swordHeightValid = new boolean[SWORD_COUNT];
         long lastSampleTick = Long.MIN_VALUE;
+    }
+
+
+    private static int quality() {
+        try { return MiniChaosClientConfig.VFX_QUALITY.get(); }
+        catch (RuntimeException ignored) { return 1; }
+    }
+
+    private static int detail(int low, int balanced, int high) {
+        return switch (quality()) { case 0 -> low; case 2 -> high; default -> balanced; };
+    }
+
+    private static double visibleRangeSq() {
+        double range = quality() == 0 ? 104.0D : quality() == 2 ? 178.0D : 132.0D;
+        return range * range;
     }
 
     @SubscribeEvent
@@ -58,6 +78,19 @@ public final class UnlimitedBladeWorksRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
+        double visibleRange = visibleRangeSq();
+        int maxEffects = detail(1, 2, 3);
+        int visibleEffects = 0;
+        for (UnlimitedBladeWorksVfx.Effect effect : effects.values()) {
+            double dx = effect.x - cameraPos.x;
+            double dy = effect.y - cameraPos.y;
+            double dz = effect.z - cameraPos.z;
+            if (dx * dx + dy * dy + dz * dz <= visibleRange) {
+                visibleEffects++;
+                if (visibleEffects >= maxEffects) break;
+            }
+        }
+        if (visibleEffects == 0) return;
         PoseStack pose = event.getPoseStack();
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder buffer = tessellator.getBuilder();
@@ -74,12 +107,15 @@ public final class UnlimitedBladeWorksRenderer {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
+            int rendered = 0;
             for (UnlimitedBladeWorksVfx.Effect effect : effects.values()) {
                 double dx = effect.x - cameraPos.x;
                 double dy = effect.y - cameraPos.y;
                 double dz = effect.z - cameraPos.z;
-                if (dx * dx + dy * dy + dz * dz > VISIBLE_RANGE_SQ) continue;
+                if (dx * dx + dy * dy + dz * dz > visibleRange) continue;
+                if (rendered >= maxEffects) break;
                 drawRealityMarble(buffer, pose, cameraPos, effect);
+                rendered++;
             }
             BufferUploader.drawWithShader(buffer.end());
         } finally {
@@ -111,8 +147,8 @@ public final class UnlimitedBladeWorksRenderer {
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
             Matrix4f matrix = pose.last().pose();
-            final int azimuthSteps = 72;
-            final int elevationSteps = 18;
+            final int azimuthSteps = detail(36, 52, 72);
+            final int elevationSteps = detail(10, 14, 18);
             final double radius = 168.0D;
             for (int row = 0; row < elevationSteps; row++) {
                 double e0 = (Math.PI * 0.5D) * row / elevationSteps;
@@ -163,14 +199,18 @@ public final class UnlimitedBladeWorksRenderer {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
+            int rendered = 0;
+            int maxEffects = detail(1, 2, 3);
             for (UnlimitedBladeWorksVfx.Effect fx : effects.values()) {
                 double dx = fx.x - camera.x, dy = fx.y - camera.y, dz = fx.z - camera.z;
-                if (dx * dx + dy * dy + dz * dz > VISIBLE_RANGE_SQ) continue;
+                if (dx * dx + dy * dy + dz * dz > visibleRangeSq()) continue;
+                if (rendered >= maxEffects) break;
                 float age = fx.ageTicks();
                 float transition = smooth(age / 112.0F);
                 float fade = 1.0F - smooth((age - 520.0F) / 80.0F);
                 float alpha = Math.min(transition, fade);
                 if (alpha <= 0.002F) continue;
+                rendered++;
                 TerrainCache cache = sampleTerrain(fx, mc);
                 pose.pushPose();
                 pose.translate(fx.x - camera.x, fx.y - camera.y, fx.z - camera.z);
@@ -193,8 +233,8 @@ public final class UnlimitedBladeWorksRenderer {
         long gameTime = mc.level.getGameTime();
         if (cache.lastSampleTick != gameTime) {
             cache.lastSampleTick = gameTime;
-            // Spread 625 heightmap reads over several client ticks instead of stalling one frame.
-            for (int sample = 0; sample < 96; sample++) {
+            // Spread heightmap work over client ticks instead of doing it every frame.
+            for (int sample = 0; sample < 48; sample++) {
                 int index = cache.cursor++ % TERRAIN_SAMPLES;
                 int gx = index % TERRAIN_GRID;
                 int gz = index / TERRAIN_GRID;
@@ -209,6 +249,22 @@ public final class UnlimitedBladeWorksRenderer {
                     cache.valid[index] = true;
                 } else {
                     cache.valid[index] = false;
+                }
+            }
+            // Cache the ground height for eight monument swords per tick. The previous
+            // renderer performed up to 42 world height queries on every rendered frame.
+            for (int sample = 0; sample < 8; sample++) {
+                int index = cache.swordCursor++ % SWORD_COUNT;
+                double angle = index * 2.399963229728653D;
+                double radius = 13.0D + (index % 9) * 7.15D + (index % 4) * 1.2D;
+                int worldX = net.minecraft.util.Mth.floor(fx.x + Math.cos(angle) * radius);
+                int worldZ = net.minecraft.util.Mth.floor(fx.z + Math.sin(angle) * radius);
+                BlockPos samplePos = new BlockPos(worldX, net.minecraft.util.Mth.floor(fx.y), worldZ);
+                if (mc.level.hasChunkAt(samplePos)) {
+                    cache.swordHeights[index] = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, worldX, worldZ) - (float)fx.y - 0.10F;
+                    cache.swordHeightValid[index] = true;
+                } else {
+                    cache.swordHeightValid[index] = false;
                 }
             }
         }
@@ -256,11 +312,13 @@ public final class UnlimitedBladeWorksRenderer {
         }
 
         // Sparse glowing fissures converge toward the horizon, rather than using vanilla particles.
-        for (int ray = 0; ray < 14; ray++) {
-            double angle = ray * Math.PI * 2.0D / 14.0D + 0.13D;
+        int fissureRays = detail(7, 10, 14);
+        for (int ray = 0; ray < fissureRays; ray++) {
+            double angle = ray * Math.PI * 2.0D / fissureRays + 0.13D;
             Vec3 previous = null;
-            for (int step = 1; step <= 10; step++) {
-                double radius = 5.0D + step * 7.35D;
+            int fissureSteps = detail(6, 8, 10);
+            for (int step = 1; step <= fissureSteps; step++) {
+                double radius = 5.0D + step * (73.5D / fissureSteps);
                 double lx = Math.cos(angle) * radius;
                 double lz = Math.sin(angle) * radius;
                 Vec3 current = cachedGroundPoint(lx, lz, cache);
@@ -317,12 +375,27 @@ public final class UnlimitedBladeWorksRenderer {
                 29.0D, 0.035D, 1.0F, 0.54F, 0.20F, alpha * 0.32F, -age * 0.0025D);
         ring(b, matrix, new Vec3(0, 0.065, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1),
                 38.0D, 0.025D, 0.72F, 0.20F, 0.16F, alpha * 0.24F, age * 0.0017D);
-        for (int i = 0; i < 24; i++) {
-            double angle = i * Math.PI * 2.0D / 24.0D + age * 0.0018D;
+        int radialMarks = detail(12, 18, 24);
+        for (int i = 0; i < radialMarks; i++) {
+            double angle = i * Math.PI * 2.0D / radialMarks + age * 0.0018D;
             Vec3 radial = new Vec3(Math.cos(angle), 0, Math.sin(angle));
             Vec3 a = radial.scale(16.0D).add(0, 0.07D, 0);
             Vec3 c = radial.scale(19.5D + (i % 3) * 0.55D).add(0, 0.07D, 0);
             segment(b, matrix, a, c, 0.035D, 1.0F, 0.58F, 0.25F, alpha * 0.48F);
+        }
+
+        // Damage pulses are also visible as expanding ground resonance fronts.
+        int[] pulseTicks = {176, 276, 376, 476};
+        for (int pulseTick : pulseTicks) {
+            float pulseAge = age - pulseTick;
+            if (pulseAge >= 0.0F && pulseAge <= 38.0F) {
+                float pulseIn = smooth(pulseAge / 30.0F);
+                float pulseOut = 1.0F - smooth((pulseAge - 25.0F) / 13.0F);
+                float pulseAlpha = alpha * pulseOut * 0.62F;
+                double pulseRadius = 2.0D + 31.0D * pulseIn;
+                ring(b, matrix, new Vec3(0, 0.105D, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1),
+                        pulseRadius, 0.15D, 1.0F, 0.48F, 0.19F, pulseAlpha, age * 0.012D);
+            }
         }
 
         // A layered red-orange horizon gives the scene depth without a flat screen filter.
@@ -341,7 +414,8 @@ public final class UnlimitedBladeWorksRenderer {
         drawGear(b, matrix, new Vec3(7.0D, 43.0D, 78.0D), 12.5D, age, alpha, 0.57D);
         drawGear(b, matrix, new Vec3(-86.0D, 38.0D, 18.0D), 10.0D, age, alpha, -0.68D);
 
-        drawSwordField(b, matrix, fx, age, alpha, mc);
+        TerrainCache terrainCache = TERRAIN_CACHE.get(fx.entityId);
+        drawSwordField(b, matrix, fx, age, alpha, terrainCache);
         drawFloatingRelics(b, matrix, age, alpha);
         drawCentralResonance(b, matrix, age, alpha);
 
@@ -361,23 +435,16 @@ public final class UnlimitedBladeWorksRenderer {
     }
 
     private static void drawSwordField(BufferBuilder b, Matrix4f m, UnlimitedBladeWorksVfx.Effect fx,
-                                       float age, float alpha, Minecraft mc) {
+                                       float age, float alpha, TerrainCache cache) {
         // A broad, irregular field of individually shaped 3D sword monuments. Each one
         // has a blade cross-section, fuller, guard, wrapped grip and pommel; styles vary.
-        for (int i = 0; i < SWORD_COUNT; i++) {
+        int swordCount = detail(18, 30, SWORD_COUNT);
+        for (int i = 0; i < swordCount; i++) {
             double angle = i * 2.399963229728653D;
             double radius = 13.0D + (i % 9) * 7.15D + (i % 4) * 1.2D;
             double x = Math.cos(angle) * radius;
             double z = Math.sin(angle) * radius;
-            double y = -0.15D;
-            if (mc.level != null) {
-                int bx = (int)Math.floor(fx.x + x);
-                int bz = (int)Math.floor(fx.z + z);
-                BlockPos sample = BlockPos.containing(fx.x + x, fx.y, fx.z + z);
-                if (mc.level.hasChunkAt(sample)) {
-                    y = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) - fx.y - 0.10D;
-                }
-            }
+            double y = cache != null && cache.swordHeightValid[i] ? cache.swordHeights[i] : -0.15D;
             double yaw = angle * 0.47D + (i % 7) * 0.23D;
             double lean = ((i % 9) - 4) * 0.052D;
             drawDecorativeSword(b, m, new Vec3(x, y, z), yaw, lean,
@@ -491,7 +558,7 @@ public final class UnlimitedBladeWorksRenderer {
     }
 
     private static void drawFloatingRelics(BufferBuilder b, Matrix4f m, float age, float alpha) {
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < detail(5, 7, 9); i++) {
             double phase = age * (0.010D + (i % 3) * 0.0015D) + i * Math.PI * 2.0D / 9.0D;
             double radius = 11.5D + (i % 3) * 3.8D;
             Vec3 center = new Vec3(Math.cos(phase) * radius,
@@ -511,7 +578,7 @@ public final class UnlimitedBladeWorksRenderer {
         }
     }
 
-    /** A non-combat feedback halo follows the caster's actual movement through the field. */
+    /** A movement-responsive visual halo follows the caster through the field. */
     private static void drawPlayerResonance(BufferBuilder b, Matrix4f m, Vec3 playerOffset,
                                             double movement, float age, float alpha) {
         double radius = 1.35D + Math.min(0.85D, movement * 5.0D) + 0.10D * Math.sin(age * 0.11D);
@@ -521,7 +588,7 @@ public final class UnlimitedBladeWorksRenderer {
                 0.045D, 1.0F, 0.56F, 0.28F, glow, age * 0.025D);
         ring(b, m, center.add(0, 0.035D, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1),
                 radius * 1.72D, 0.022D, 0.72F, 0.26F, 0.22F, glow * 0.65F, -age * 0.012D);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < detail(3, 4, 6); i++) {
             double angle = age * 0.035D + i * Math.PI / 3.0D;
             Vec3 p = center.add(Math.cos(angle) * radius * 1.38D, 0.22D + Math.sin(age * 0.05D + i) * 0.09D,
                     Math.sin(angle) * radius * 1.38D);
@@ -596,8 +663,9 @@ public final class UnlimitedBladeWorksRenderer {
             double radius = 2.2D + layer * 1.35D;
             Vec3 previous = new Vec3(Math.cos(age * 0.018D + layer) * radius, 0.8D + layer * 0.65D,
                     Math.sin(age * 0.018D + layer) * radius);
-            for (int step = 1; step <= 48; step++) {
-                double u = step / 48.0D;
+            int spiralSteps = detail(24, 36, 48);
+            for (int step = 1; step <= spiralSteps; step++) {
+                double u = step / (double)spiralSteps;
                 double angle = age * (0.018D + layer * 0.004D) + u * Math.PI * 4.0D + layer * 2.1D;
                 Vec3 next = new Vec3(Math.cos(angle) * radius * (1.0D - 0.18D * u),
                         0.8D + layer * 0.65D + u * (4.5D + layer),
@@ -629,8 +697,9 @@ public final class UnlimitedBladeWorksRenderer {
         ring(b, m, front, right, up, radius * 0.54D, 0.14D, 0.52F, 0.26F, 0.23F, alpha * 0.68F, spin * 0.68D);
         ring(b, m, front, right, up, radius * 0.23D, 0.10D, 1.0F, 0.61F, 0.31F, alpha * 0.74F, -spin * 1.8D);
 
-        for (int spoke = 0; spoke < 8; spoke++) {
-            double a = spin + spoke * Math.PI * 2.0D / 8.0D;
+        int spokeCount = detail(4, 6, 8);
+        for (int spoke = 0; spoke < spokeCount; spoke++) {
+            double a = spin + spoke * Math.PI * 2.0D / spokeCount;
             Vec3 radial = right.scale(Math.cos(a)).add(up.scale(Math.sin(a))).normalize();
             Vec3 tangent = right.scale(-Math.sin(a)).add(up.scale(Math.cos(a))).normalize();
             Vec3 spokeCenter = center.add(radial.scale(radius * 0.48D));
@@ -639,8 +708,9 @@ public final class UnlimitedBladeWorksRenderer {
                     0.50F, 0.27F, 0.22F, alpha * 0.78F);
         }
 
-        for (int tooth = 0; tooth < 32; tooth++) {
-            double a = spin + tooth * Math.PI * 2.0D / 32.0D;
+        int toothCount = detail(16, 24, 32);
+        for (int tooth = 0; tooth < toothCount; tooth++) {
+            double a = spin + tooth * Math.PI * 2.0D / toothCount;
             Vec3 radial = right.scale(Math.cos(a)).add(up.scale(Math.sin(a))).normalize();
             Vec3 tangent = right.scale(-Math.sin(a)).add(up.scale(Math.cos(a))).normalize();
             Vec3 toothCenter = center.add(radial.scale(radius * 1.055D));
@@ -727,7 +797,7 @@ public final class UnlimitedBladeWorksRenderer {
 
     private static UnlimitedBladeWorksVfx.Effect nearest(Vec3 camera) {
         UnlimitedBladeWorksVfx.Effect nearest = null;
-        double best = VISIBLE_RANGE_SQ;
+        double best = visibleRangeSq();
         for (UnlimitedBladeWorksVfx.Effect fx : UnlimitedBladeWorksVfx.active().values()) {
             double distance = camera.distanceToSqr(fx.x, fx.y, fx.z);
             if (distance < best) { best = distance; nearest = fx; }
@@ -738,7 +808,7 @@ public final class UnlimitedBladeWorksRenderer {
     private static void ring(BufferBuilder b, Matrix4f m, Vec3 center, Vec3 right, Vec3 up,
                              double radius, double width, float red, float green, float blue,
                              float alpha, double phase) {
-        int steps = 64;
+        int steps = detail(32, 48, 64);
         for (int i = 0; i < steps; i++) {
             double a0 = Math.PI * 2.0D * i / steps + phase;
             double a1 = Math.PI * 2.0D * (i + 1) / steps + phase;

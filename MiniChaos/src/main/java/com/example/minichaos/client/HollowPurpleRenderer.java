@@ -1,6 +1,7 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -23,13 +24,31 @@ import java.util.Map;
 /** Custom world-space 3D geometry for the Hollow Purple cinematic. */
 @Mod.EventBusSubscriber(modid=MiniChaos.MOD_ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.FORGE)
 public final class HollowPurpleRenderer {
-    private static final double RANGE_SQ=160.0*160.0;
+    private static int quality() {
+        try { return MiniChaosClientConfig.VFX_QUALITY.get(); }
+        catch (RuntimeException ignored) { return 1; }
+    }
+    private static int detail(int low, int balanced, int high) {
+        return switch (quality()) { case 0 -> low; case 2 -> high; default -> balanced; };
+    }
+    private static double rangeSq() {
+        double range = detail(90, 128, 160);
+        return range * range;
+    }
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_PARTICLES)return;
         Map<Integer,HollowPurpleVfx.Effect> all=HollowPurpleVfx.active();
         if(all.isEmpty())return;
         Camera camera=event.getCamera();
         Vec3 cameraPos=camera.getPosition();
+        double rangeSq = rangeSq();
+        int maxEffects = detail(1, 2, 3);
+        int visibleEffects = 0;
+        for (HollowPurpleVfx.Effect fx : all.values()) {
+            double dx=fx.x-cameraPos.x, dy=fx.y-cameraPos.y, dz=fx.z-cameraPos.z;
+            if (dx*dx+dy*dy+dz*dz <= rangeSq && ++visibleEffects >= maxEffects) break;
+        }
+        if (visibleEffects == 0) return;
         PoseStack pose=event.getPoseStack();
         Tesselator tess=Tesselator.getInstance();
         BufferBuilder b=tess.getBuilder();
@@ -50,10 +69,14 @@ public final class HollowPurpleRenderer {
         }
         b.begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
         try{
-            // Every nearby Hollow Purple cast is rendered at its full authored detail level.
+            // Limit simultaneous full geometry passes; the a small simultaneous-cast cap limits CPU mesh generation.
+            int rendered = 0;
             for(HollowPurpleVfx.Effect fx:all.values()){
                 double dx=fx.x-cameraPos.x,dy=fx.y-cameraPos.y,dz=fx.z-cameraPos.z;
-                if(dx*dx+dy*dy+dz*dz<=RANGE_SQ)drawEffect(b,pose,cameraPos,fx);
+                if(dx*dx+dy*dy+dz*dz<=rangeSq && rendered < maxEffects) {
+                    drawEffect(b,pose,cameraPos,fx);
+                    rendered++;
+                }
             }
             BufferUploader.drawWithShader(b.end());
         }finally{
@@ -102,7 +125,7 @@ public final class HollowPurpleRenderer {
 
         // Thin energy tethers form only during the final merge; they are open arcs, not rings.
         if(t>145f){
-            int strands=10;
+            int strands=detail(5,7,10);
             for(int i=0;i<strands;i++){
                 double u=(i+1.0)/(strands+1.0);
                 Vec3 a=blue.lerp(handPoint,u*.88);
@@ -122,11 +145,12 @@ public final class HollowPurpleRenderer {
         // Blue and red plasma ribbons spiral inward on separate helical paths before collapsing into violet.
         for(int polarity=0;polarity<2;polarity++){
             Vec3 source=polarity==0?blue:red;
-            int ribbonCount=5;
+            int ribbonCount=detail(3,4,5);
             for(int ribbon=0;ribbon<ribbonCount;ribbon++){
                 Vec3 previous=source;
-                for(int step=1;step<=40;step++){
-                    double u=step/40.0;
+                int ribbonSteps=detail(20,30,40);
+                for(int step=1;step<=ribbonSteps;step++){
+                    double u=step/(double)ribbonSteps;
                     double phase=t*.065+u*Math.PI*5.0+ribbon*Math.PI*2.0/ribbonCount+polarity*Math.PI;
                     double ribbonRadius=(.10+.58*(1.0-u))*(1.0-.55*merge);
                     Vec3 centre=source.lerp(handPoint,u);
@@ -140,7 +164,7 @@ public final class HollowPurpleRenderer {
             }
         }
         // Sparse forked arcs keep the charge alive without enclosing the player in geometry.
-        int arcCount=9;
+        int arcCount=detail(5,7,9);
         for(int i=0;i<arcCount;i++){
             double q=t*.021+i*Math.PI*2.0/arcCount;
             Vec3 a=handPoint.add(right.scale(Math.cos(q)*.66)).add(up.scale(.30*Math.sin(q*1.7)));
@@ -157,7 +181,7 @@ public final class HollowPurpleRenderer {
         sphere(b,m,c,.54*pulse,.52f,.24f,.94f,.74f,24,32);
         sphere(b,m,c,.32*pulse,.80f,.72f,1f,.98f,22,30);
         sphere(b,m,c,.145*pulse,1f,.99f,1f,1f,18,24);
-        int arcs=18;
+        int arcs=detail(8,12,18);
         for(int i=0;i<arcs;i++){
             double q=t*.031+i*Math.PI*2.0/arcs;
             Vec3 a=c.add(right.scale(Math.cos(q)*.58)).add(f.scale(Math.sin(q)*.38)).add(up.scale(.22*Math.sin(q*1.9)));
@@ -169,7 +193,7 @@ public final class HollowPurpleRenderer {
         torus(b,m,c,.86F,.026F,right,.34F,.62F,1.0F,.52F);
         torus(b,m,c,.72F,.022F,up,.88F,.45F,1.0F,.48F);
         // Short fragments are pulled into the core, not spun around it.
-        int fragments=14;
+        int fragments=detail(7,10,14);
         for(int i=0;i<fragments;i++){
             double q=i*Math.PI*2.0/fragments+t*.008;
             Vec3 from=c.add(right.scale(Math.cos(q)*1.2)).add(f.scale(Math.sin(q)*.88));
@@ -200,7 +224,7 @@ public final class HollowPurpleRenderer {
         sphere(b,m,travellingFront,.17,.96f,.92f,1f,.92f*grow,10,14);
 
         // Curved plasma streamers twist around the beam's length on both sides.
-        int streamerSegments = 96;
+        int streamerSegments = detail(40,64,88);
         for(int side=-1;side<=1;side+=2){
             Vec3 prev=start.add(right.scale(side*.35));
             for(int i=1;i<=streamerSegments;i++){
@@ -213,8 +237,8 @@ public final class HollowPurpleRenderer {
             }
         }
         // Four counter-rotating filaments add a layered, braided 3D silhouette.
-        int strandCount = 8;
-        int strandSegments = 96;
+        int strandCount = detail(3,5,7);
+        int strandSegments = detail(40,64,88);
         for(int strand=0;strand<strandCount;strand++){
             Vec3 prev=start.add(right.scale(.24));
             for(int i=1;i<=strandSegments;i++){
@@ -227,12 +251,13 @@ public final class HollowPurpleRenderer {
             }
         }
         // A translucent, twisted outer sheath adds volume around the bright core instead of leaving a bare tube.
-        for (int shell=0; shell<3; shell++) {
+        for (int shell=0; shell<detail(1,2,3); shell++) {
             double shellRadius = 3.85D + shell*.48D;
             double phase = t*.028D + shell*Math.PI*.66D;
             Vec3 previous = start.add(right.scale(shellRadius));
-            for (int step=1; step<=120; step++) {
-                double u=step/120.0D;
+            int shellSteps=detail(50,80,105);
+            for (int step=1; step<=shellSteps; step++) {
+                double u=step/(double)shellSteps;
                 double angle=phase + u*Math.PI*18.0D;
                 double wobble=.18D*Math.sin(u*31.0D-t*.11D+shell);
                 Vec3 next=start.add(f.scale(length*u))
@@ -244,11 +269,12 @@ public final class HollowPurpleRenderer {
         }
 
         // Paired white-violet compression filaments pulse along the beam axis.
-        for (int filament=0;filament<12;filament++) {
-            double a=filament*Math.PI*2.0D/12.0D+t*.019D;
+        for (int filament=0;filament<detail(5,8,10);filament++) {
+            double a=filament*Math.PI*2.0D/detail(5,8,10)+t*.019D;
             Vec3 previous=start.add(right.scale(Math.cos(a)*.21D)).add(up.scale(Math.sin(a)*.21D));
-            for (int step=1;step<=72;step++) {
-                double u=step/72.0D;
+            int filamentSteps=detail(36,52,64);
+            for (int step=1;step<=filamentSteps;step++) {
+                double u=step/(double)filamentSteps;
                 double twist=a+u*Math.PI*4.0D;
                 double r=.22D+.10D*Math.sin(u*9.0D+t*.06D);
                 Vec3 next=start.add(f.scale(length*u))
@@ -259,7 +285,7 @@ public final class HollowPurpleRenderer {
         }
 
         // Broken spatial-shear crescents bend around the beam at staggered depths.
-        int shearBands = 24;
+        int shearBands = detail(8,14,20);
         for (int band=0; band<shearBands; band++) {
             double u=(band+1.0)/(shearBands+1.0);
             Vec3 center=start.add(f.scale(length*u));
@@ -275,7 +301,7 @@ public final class HollowPurpleRenderer {
             }
         }
         // Small side arcs flicker out from the outer shell without using vanilla particles.
-        for(int bolt=0;bolt<14;bolt++){
+        for(int bolt=0;bolt<detail(6,9,12);bolt++){
             double u=.055+bolt*.067;
             double q=t*.075+bolt*2.31;
             Vec3 base=start.add(f.scale(length*u)).add(right.scale(Math.cos(q)*1.65)).add(up.scale(Math.sin(q)*1.65));
@@ -302,8 +328,8 @@ public final class HollowPurpleRenderer {
             torus(b,m,end,(float)Math.min(8.5,radius*.74),.052F,up,.91F,.55F,1.0F,.46F*impactFade);
             // Twenty asymmetrical fracture lances make the impact read as a spatial rupture.
             if(impactAge<42){
-                for(int spoke=0;spoke<20;spoke++){
-                    double q=spoke*Math.PI*2.0/20.0+impactAge*.014;
+                for(int spoke=0;spoke<detail(8,12,16);spoke++){
+                    double q=spoke*Math.PI*2.0/detail(8,12,16)+impactAge*.014;
                     Vec3 radial=right.scale(Math.cos(q)).add(up.scale(Math.sin(q))).normalize();
                     double reach=2.0+impactAge*.25+Math.sin(spoke*1.9)*.52;
                     Vec3 a=end.add(radial.scale(.22));
@@ -327,7 +353,7 @@ public final class HollowPurpleRenderer {
         Vec3 impact=new Vec3(0,1.48,0).add(f.scale(67.82));
         sphere(b,m,impact,.82,.48f,.22f,.96f,.28f*fade,24,32);
         sphere(b,m,impact,.34,.90f,.82f,1f,.40f*fade,20,28);
-        int rays=18;
+        int rays=detail(8,12,18);
         for(int i=0;i<rays;i++){
             double q=i*Math.PI*2.0/rays+t*.004;
             Vec3 radial=right.scale(Math.cos(q)).add(up.scale(.35*Math.sin(q*1.4))).add(f.scale(Math.sin(q))).normalize();
@@ -338,8 +364,9 @@ public final class HollowPurpleRenderer {
         torus(b,m,impact,3.2F,.060F,up,.62F,.38F,1F,.42F*fade);
         torus(b,m,impact,2.2F,.050F,f,.88F,.62F,1F,.34F*fade);
         torus(b,m,impact,1.55F,.042F,right,.52F,.32F,1F,.30F*fade);
-        for(int i=0;i<20;i++){
-            double u=i/19.0;
+        int beadCount=detail(8,14,20);
+        for(int i=0;i<beadCount;i++){
+            double u=i/(double)Math.max(1,beadCount-1);
             double drift=(t*.045+i*.73)%2.8;
             Vec3 bead=new Vec3(0,1.48,0).add(f.scale(49*(1-u)+1.82-drift))
                     .add(right.scale(Math.sin(t*.035+i*1.7)*(.25+u*.45)))
@@ -354,7 +381,7 @@ public final class HollowPurpleRenderer {
                                            Vec3 right, Vec3 up, double length, double startRadius,
                                            double endRadius, float time, float red, float green,
                                            float blue, float alpha) {
-        final int sections=128, sides=32;
+        final int sections=detail(40,64,96), sides=detail(16,22,28);
         for(int section=0; section<sections; section++) {
             double u0=section/(double)sections, u1=(section+1)/(double)sections;
             double taper0=startRadius+(endRadius-startRadius)*smooth((float)u0);
@@ -384,6 +411,9 @@ public final class HollowPurpleRenderer {
     }
 
     private static void sphere(BufferBuilder b,Matrix4f m,Vec3 c,double r,float cr,float cg,float cb,float alpha,int rings,int sides){
+        double meshScale = quality() == 0 ? 0.58D : quality() == 2 ? 1.0D : 0.76D;
+        rings = Math.max(7, (int)Math.round(rings * meshScale));
+        sides = Math.max(10, (int)Math.round(sides * meshScale));
         for(int y=0;y<rings;y++){double p0=-Math.PI/2+Math.PI*y/rings,p1=-Math.PI/2+Math.PI*(y+1)/rings;
             for(int x=0;x<sides;x++){double q0=2*Math.PI*x/sides,q1=2*Math.PI*(x+1)/sides;
                 Vec3 a=sp(c,r,p0,q0),bb=sp(c,r,p1,q0),cc=sp(c,r,p1,q1),d=sp(c,r,p0,q1);
@@ -392,7 +422,7 @@ public final class HollowPurpleRenderer {
     }
     private static Vec3 sp(Vec3 c,double r,double p,double q){return c.add(r*Math.cos(p)*Math.cos(q),r*Math.sin(p),r*Math.cos(p)*Math.sin(q));}
     private static void torus(BufferBuilder b,Matrix4f m,Vec3 c,float major,float minor,Vec3 normal,float r,float g,float blue,float alpha){
-        Vec3 n=normal.normalize(),u=Math.abs(n.y)<.9?new Vec3(0,1,0).cross(n).normalize():new Vec3(1,0,0);Vec3 v=n.cross(u).normalize();int seg=88,side=12;
+        Vec3 n=normal.normalize(),u=Math.abs(n.y)<.9?new Vec3(0,1,0).cross(n).normalize():new Vec3(1,0,0);Vec3 v=n.cross(u).normalize();int seg=detail(36,60,88),side=detail(8,10,12);
         for(int i=0;i<seg;i++)for(int j=0;j<side;j++){
             Vec3 a=tor(c,u,v,major,minor,i,j,seg,side),bb=tor(c,u,v,major,minor,i+1,j,seg,side),cc=tor(c,u,v,major,minor,i+1,j+1,seg,side),d=tor(c,u,v,major,minor,i,j+1,seg,side);
             tri(b,m,a,bb,cc,r,g,blue,alpha);tri(b,m,a,cc,d,r,g,blue,alpha);
@@ -404,7 +434,7 @@ public final class HollowPurpleRenderer {
         Vec3 f=direction.normalize(),u=new Vec3(0,1,0).cross(f);
         if(u.lengthSqr()<1e-5)u=new Vec3(1,0,0);
         u=u.normalize();Vec3 v=f.cross(u).normalize();
-        final int sections=24,sides=24;
+        final int sections=detail(12,18,24),sides=detail(12,18,24);
         for(int i=0;i<sections;i++){
             double t0=i/(double)sections,t1=(i+1)/(double)sections;
             double radius0=startRadius+(endRadius-startRadius)*smooth((float)t0);
@@ -421,7 +451,7 @@ public final class HollowPurpleRenderer {
         }
     }
     private static void arc(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 d,Vec3 up,double width,float r,float g,float blue,float alpha){
-        Vec3 prev=a;for(int i=1;i<=24;i++){double u=i/24.0;Vec3 p=a.lerp(d,u).add(up.scale(Math.sin(u*Math.PI)*.28));segment(b,m,prev,p,width,r,g,blue,alpha);prev=p;}
+        Vec3 prev=a;int arcSteps=detail(8,14,24);for(int i=1;i<=arcSteps;i++){double u=i/(double)arcSteps;Vec3 p=a.lerp(d,u).add(up.scale(Math.sin(u*Math.PI)*.28));segment(b,m,prev,p,width,r,g,blue,alpha);prev=p;}
     }
     private static void segment(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 c,double w,float r,float g,float blue,float alpha){Vec3 d=c.subtract(a);if(d.lengthSqr()<1e-8)return;Vec3 side=d.cross(new Vec3(0,1,0));if(side.lengthSqr()<1e-6)side=d.cross(new Vec3(1,0,0));side=side.normalize().scale(w);tri(b,m,a.add(side),a.subtract(side),c.add(side),r,g,blue,alpha);tri(b,m,a.subtract(side),c.subtract(side),c.add(side),r,g,blue,alpha);}
     private static void tri(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 c,Vec3 d,float r,float g,float blue,float alpha){vertex(b,m,a,r,g,blue,alpha);vertex(b,m,c,r,g,blue,alpha);vertex(b,m,d,r,g,blue,alpha);}

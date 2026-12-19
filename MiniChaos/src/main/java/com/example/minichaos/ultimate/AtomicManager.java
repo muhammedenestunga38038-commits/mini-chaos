@@ -7,6 +7,7 @@ import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
 import com.example.minichaos.registry.MiniChaosConfig;
 import com.example.minichaos.ability.AbilityTargeting;
+import com.example.minichaos.ability.AbilityDamage;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
@@ -53,8 +54,8 @@ public final class AtomicManager {
     private static final int TERRAIN_RADIUS = 100;
     private static final long TERRAIN_COLUMN_COUNT = 31_417L; // lattice points inside a 100-block disk
     private static final int MAX_CRATER_DEPTH = 46;
-    private static final int TERRAIN_BLOCKS_PER_TICK = 6_000;
-    private static final float MAX_BLOCK_HARDNESS = 50.0F;
+    // A modest global block budget prevents one detonation from stalling the server tick.
+    private static final int TERRAIN_BLOCKS_PER_TICK = 256;
     // A sorted 2-D column map is much smaller than precomputing millions of 3-D block positions.
     // It is prepared during the long charge and shared by subsequent casts.
     private static final AtomicReference<CompletableFuture<List<BlockPos>>> TERRAIN_OFFSETS =
@@ -172,7 +173,7 @@ public final class AtomicManager {
             double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
             if (distance > ENTITY_EFFECT_RADIUS) continue;
             // The configured value is the actual hit amount, not a centre-point multiplier.
-            target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.ATOMIC_DAMAGE.get().floatValue());
+            AbilityDamage.hurt(level, owner, target, MiniChaosConfig.ATOMIC_DAMAGE.get().floatValue());
             Vec3 away = target.position().subtract(center);
             if (away.lengthSqr() < 1.0E-6D) away = s.forward;
             Vec3 push = away.normalize().scale(1.85D).add(0, 0.72D, 0);
@@ -224,12 +225,19 @@ public final class AtomicManager {
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || TERRAIN_JOBS.isEmpty()) return;
-        int jobBudget = Math.max(1, TERRAIN_BLOCKS_PER_TICK / TERRAIN_JOBS.size());
+        // One shared budget for the whole server tick. Dividing with max(1, ...) alone
+        // would exceed the cap when many players detonate in the same tick.
+        int remainingBudget = TERRAIN_BLOCKS_PER_TICK;
+        int remainingJobs = TERRAIN_JOBS.size();
         for (Map.Entry<UUID, TerrainJob> entry : TERRAIN_JOBS.entrySet()) {
+            if (remainingBudget <= 0) break;
             TerrainJob job = entry.getValue();
+            int jobBudget = Math.max(1, remainingBudget / Math.max(1, remainingJobs));
             if (processTerrainBatch(job, jobBudget)) {
                 TERRAIN_JOBS.remove(entry.getKey(), job);
             }
+            remainingBudget -= jobBudget;
+            remainingJobs--;
         }
     }
 
@@ -301,7 +309,7 @@ public final class AtomicManager {
                     continue;
                 }
 
-                int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, job.x, job.z) - 1;
+                int surfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, job.x, job.z) - 1;
                 if (surfaceY < level.getMinBuildHeight()) continue;
                 double radius = Math.sqrt(offset.getX() * (double) offset.getX()
                         + offset.getZ() * (double) offset.getZ());
@@ -331,13 +339,9 @@ public final class AtomicManager {
                 continue;
             }
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || state.hasBlockEntity() || level.getBlockEntity(pos) != null) {
-                if (job.nextY < job.bottomY) job.columnActive = false;
-                continue;
-            }
-            float hardness = state.getDestroySpeed(level, pos);
-            if (hardness >= 0.0F && hardness <= MAX_BLOCK_HARDNESS) {
-                // No item drops: remove actual blocks without spawning an item-entity storm.
+            if (!state.isAir()) {
+                // This is a deliberate ultimate terrain clear: include block entities and
+                // otherwise-unbreakable states in the crater volume. No loot/drop path is run.
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
             if (job.nextY < job.bottomY) job.columnActive = false;

@@ -1,6 +1,7 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -29,8 +30,17 @@ import java.util.Map;
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicRenderer {
-    // Full-detail range; the legacy VFX_QUALITY setting no longer reduces this cinematic.
-    private static final double MAX_RENDER_DISTANCE_SQ = 192.0D * 192.0D;
+    private static int quality() {
+        try { return MiniChaosClientConfig.VFX_QUALITY.get(); }
+        catch (RuntimeException ignored) { return 1; }
+    }
+    private static int detail(int low, int balanced, int high) {
+        return switch (quality()) { case 0 -> low; case 2 -> high; default -> balanced; };
+    }
+    private static double maxRenderDistanceSq() {
+        double range = detail(112, 150, 192);
+        return range * range;
+    }
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
@@ -40,16 +50,20 @@ public final class AtomicRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
-        // Render every active Cosmic Atomic cast in range at the same authored detail.
-        // No nearest-two cap and no low/balanced quality tier can silently hide a player's cinematic.
+        // Only nearby casts are considered, with a small concurrent-render cap to avoid
+        // multiplying the CPU-built mesh cost on busy multiplayer servers.
+        double rangeSq = maxRenderDistanceSq();
+        int maxEffects = detail(1, 2, 3);
         boolean hasVisibleEffect = false;
+        int visibleCount = 0;
         for (AtomicVfx.Effect fx : active.values()) {
             double dx = fx.x - cameraPos.x;
             double dy = fx.y - cameraPos.y;
             double dz = fx.z - cameraPos.z;
-            if (dx*dx + dy*dy + dz*dz <= MAX_RENDER_DISTANCE_SQ) {
+            if (dx*dx + dy*dy + dz*dz <= rangeSq) {
                 hasVisibleEffect = true;
-                break;
+                visibleCount++;
+                if (visibleCount >= maxEffects) break;
             }
         }
         if (!hasVisibleEffect) return;
@@ -77,10 +91,13 @@ public final class AtomicRenderer {
         }
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
+            int rendered = 0;
             for (AtomicVfx.Effect fx : active.values()) {
                 double dx=fx.x-cameraPos.x, dy=fx.y-cameraPos.y, dz=fx.z-cameraPos.z;
-                if (dx*dx+dy*dy+dz*dz <= MAX_RENDER_DISTANCE_SQ)
+                if (dx*dx+dy*dy+dz*dz <= rangeSq && rendered < maxEffects) {
                     drawEffect(buffer, pose, cameraPos, fx);
+                    rendered++;
+                }
             }
             BufferUploader.drawWithShader(buffer.end());
         } finally {
@@ -223,8 +240,8 @@ public final class AtomicRenderer {
     private static void drawWarpedShell(BufferBuilder b, Matrix4f m, float cx, float cy, float cz,
                                         float rx, float ry, float rz, float time,
                                         float distortion, float alpha) {
-        final int latitude = 32;
-        final int longitude = 64;
+        final int latitude = detail(16, 24, 30);
+        final int longitude = detail(30, 48, 60);
         for (int i = 0; i < latitude; i++) {
             double p0 = -Math.PI / 2.0D + Math.PI * i / latitude;
             double p1 = -Math.PI / 2.0D + Math.PI * (i + 1) / latitude;
@@ -265,7 +282,8 @@ public final class AtomicRenderer {
     /** Tapered, curved strips radiating out from the core like turbulent plasma tongues. */
     private static void drawPlasmaTendrils(BufferBuilder b, Matrix4f m, float cx, float cy, float cz,
                                            float maxRadius, int count, float time, float alpha) {
-        final int segments = 22;
+        final int segments = detail(12, 17, 22);
+        count = Math.min(count, detail(4, 7, 9));
         for (int strand = 0; strand < count; strand++) {
             double angle = strand * 2.399963229728653D;
             double elevation = -0.92D + 1.84D * ((strand * 0.61803398875D) % 1.0D);
@@ -319,7 +337,7 @@ public final class AtomicRenderer {
     /** Uneven expanding shock ring with a rippled upper edge and a tapered luminous rim. */
     private static void drawWarpedWave(BufferBuilder b, Matrix4f m, float radius, float baseY,
                                        float time, float thickness, float alpha) {
-        final int segments = 128;
+        final int segments = detail(64, 96, 128);
         for (int i = 0; i < segments; i++) {
             double a0 = Math.PI * 2.0D * i / segments + time * 0.0018D;
             double a1 = Math.PI * 2.0D * (i + 1) / segments + time * 0.0018D;
@@ -361,7 +379,7 @@ public final class AtomicRenderer {
     }
 
     private static void drawGroundTicks(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {
-        int count = 32;
+        int count = detail(16, 24, 32);
         for (int i = 0; i < count; i++) {
             float a = (float) (Math.PI * 2.0D * i / count + t * 0.002F);
             float c = (float) Math.cos(a), s = (float) Math.sin(a);
@@ -400,7 +418,7 @@ public final class AtomicRenderer {
 
     private static void drawHelixRibbon(BufferBuilder b, Matrix4f m, int lane, float baseRadius,
                                         float height, float t, float alpha) {
-        final int segments = 84;
+        final int segments = detail(42, 64, 84);
         float laneOffset = lane * (float) (Math.PI * 2.0D / 3.0D);
         for (int i = 0; i < segments; i++) {
             float u0 = i / (float) segments;
@@ -425,7 +443,7 @@ public final class AtomicRenderer {
     }
 
     private static void drawFloatingShards(BufferBuilder b, Matrix4f m, float t, float alpha) {
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < detail(5, 7, 10); i++) {
             float a = t * (0.015F + i * 0.0007F) + i * 0.6283185F;
             float orbit = 2.8F + 0.35F * (float) Math.sin(t * 0.04F + i);
             float x = (float) Math.cos(a) * orbit;
@@ -454,7 +472,7 @@ public final class AtomicRenderer {
 
     private static void drawVerticalLance(BufferBuilder b, Matrix4f m, float radius, float height, float alpha) {
         if (height <= 0.01F) return;
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < detail(6, 9, 12); i++) {
             float a = i * (float) (Math.PI * 2.0D / 12.0D);
             float c = (float) Math.cos(a), s = (float) Math.sin(a);
             float x0 = c * radius, z0 = s * radius;
@@ -469,7 +487,7 @@ public final class AtomicRenderer {
     private static void drawEnergyColumn(BufferBuilder b, Matrix4f m, float radius,
                                          float height, float time, float alpha) {
         if (height <= 0.1F || alpha <= 0.005F) return;
-        final int segments = 48;
+        final int segments = detail(24, 36, 48);
         final float[] y = {0.10F, height * 0.12F, height * 0.48F, height};
         final float[] shape = {1.95F, 1.10F, 0.72F, 0.20F};
         final float[] shells = {1.72F, 1.0F, 0.43F};
@@ -509,11 +527,12 @@ public final class AtomicRenderer {
         }
 
         // A few twisting filaments travel up the column and make its silhouette feel alive.
-        for (int strand = 0; strand < 7; strand++) {
+        for (int strand = 0; strand < detail(3, 5, 7); strand++) {
             float phase = strand * (float)(Math.PI * 2.0D / 7.0D);
             Vec3 previous = null;
-            for (int step = 0; step <= 48; step++) {
-                float u = step / 48.0F;
+            int strandSteps = detail(24, 36, 48);
+            for (int step = 0; step <= strandSteps; step++) {
+                float u = step / (float)strandSteps;
                 float a = phase + time * 0.055F + u * 9.0F;
                 float r = radius * (0.18F + 0.38F * (float)Math.sin(u * Math.PI))
                         * (0.78F + 0.22F * (float)Math.sin(time * 0.16F + strand));
@@ -541,7 +560,7 @@ public final class AtomicRenderer {
     private static void drawGroundFractures(BufferBuilder b, Matrix4f m, float radius,
                                             float time, float alpha) {
         if (radius <= 0.1F || alpha <= 0.005F) return;
-        final int rays = 42;
+        final int rays = detail(16, 28, 42);
         for (int i = 0; i < rays; i++) {
             double angle = i * (Math.PI * 2.0D / rays) + 0.035D * Math.sin(time * 0.07D + i);
             float end = radius * (0.58F + 0.38F * (float)Math.sin(i * 3.17F + time * 0.045F));
@@ -549,6 +568,7 @@ public final class AtomicRenderer {
             float bend = 0.20F + 0.24F * (float)Math.sin(i * 1.91F);
             Vec3 last = new Vec3(Math.cos(angle) * start, 0.12D, Math.sin(angle) * start);
             int pieces = 6;
+            pieces = Math.min(pieces, detail(3, 4, 6));
             for (int j = 1; j <= pieces; j++) {
                 float u = j / (float)pieces;
                 double a = angle + bend * (u - 0.5F) + 0.045D * Math.sin(time * 0.12D + i + j);
@@ -602,7 +622,7 @@ public final class AtomicRenderer {
     }
 
     private static void drawBurstRays(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {
-        for (int i = 0; i < 42; i++) {
+        for (int i = 0; i < detail(16, 28, 42); i++) {
             float a = i * (float) (Math.PI * 2.0D / 42.0D) + t * 0.013F;
             float inner = 1.6F + (i % 4) * 0.22F;
             float outer = radius * (0.78F + 0.17F * (float) Math.sin(i * 2.1F + t * 0.04F));
@@ -624,8 +644,8 @@ public final class AtomicRenderer {
         Vec3 helper = Math.abs(n.y) < 0.90D ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
         Vec3 u = helper.cross(n).normalize();
         Vec3 v = n.cross(u).normalize();
-        final int majorSegments = 64;
-        final int tubeSegments = 8;
+        final int majorSegments = detail(32, 48, 64);
+        final int tubeSegments = detail(6, 7, 8);
         for (int i = 0; i < majorSegments; i++) {
             double a0 = Math.PI * 2.0D * i / majorSegments;
             double a1 = Math.PI * 2.0D * (i + 1) / majorSegments;
@@ -656,7 +676,7 @@ public final class AtomicRenderer {
 
     private static void drawEllipsoid(BufferBuilder b, Matrix4f m, float x, float y, float z,
                                       float rx, float ry, float rz, float r, float g, float bl, float alpha) {
-        int latitude = 14, longitude = 28;
+        int latitude = detail(8, 11, 14), longitude = detail(16, 22, 28);
         for (int i = 0; i < latitude; i++) {
             double p0 = -Math.PI / 2.0D + Math.PI * i / latitude;
             double p1 = -Math.PI / 2.0D + Math.PI * (i + 1) / latitude;

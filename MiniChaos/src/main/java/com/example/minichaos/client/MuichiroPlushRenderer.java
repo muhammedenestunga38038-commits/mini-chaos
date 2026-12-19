@@ -2,9 +2,11 @@ package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
 import com.example.minichaos.block.MuichiroPlushBlockEntity;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -16,6 +18,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Custom smooth-mesh chibi plush renderer. The character is built from shaded ellipsoids
@@ -37,6 +42,38 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
     private static final ResourceLocation FACE_BLINK_SMILE = new ResourceLocation(MiniChaos.MOD_ID,
             "textures/block/muichiro_plush/face_blink_smile.png");
 
+    // Block-entity meshes are generated procedurally, so select a per-frame LOD before drawing.
+    // The renderer runs on Minecraft's render thread; these values are shared by its helper methods.
+    private static float activeMeshScale = 0.76F;
+    private static int activeSurfaceColumns = 42;
+    private static int activeSurfaceRows = 32;
+    private static final Map<Long, SphereSamples> SPHERE_SAMPLES = new HashMap<>();
+
+    private static final class SphereSamples {
+        final double[] sinLat, cosLat, sinLon, cosLon;
+        SphereSamples(int rings, int sides) {
+            sinLat = new double[rings + 1];
+            cosLat = new double[rings + 1];
+            sinLon = new double[sides + 1];
+            cosLon = new double[sides + 1];
+            for (int lat = 0; lat <= rings; lat++) {
+                double phi = -Math.PI * .5D + Math.PI * lat / rings;
+                sinLat[lat] = Math.sin(phi);
+                cosLat[lat] = Math.cos(phi);
+            }
+            for (int lon = 0; lon <= sides; lon++) {
+                double theta = Math.PI * 2.0D * lon / sides;
+                sinLon[lon] = Math.sin(theta);
+                cosLon[lon] = Math.cos(theta);
+            }
+        }
+    }
+
+    private static SphereSamples samples(int rings, int sides) {
+        long key = ((long) rings << 32) | (sides & 0xffffffffL);
+        return SPHERE_SAMPLES.computeIfAbsent(key, ignored -> new SphereSamples(rings, sides));
+    }
+
     private final MuichiroPlushModel animation;
 
     public MuichiroPlushRenderer(BlockEntityRendererProvider.Context context) {
@@ -47,6 +84,13 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
     public void render(MuichiroPlushBlockEntity entity, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
         if (entity.getLevel() == null) return;
+        // Avoid rebuilding the very dense plush mesh when it is too far away to read.
+        Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Vec3 blockCenter = Vec3.atCenterOf(entity.getBlockPos());
+        double distanceSq = camera.distanceToSqr(blockCenter);
+        if (distanceSq > 72.0D * 72.0D) return;
+        updateMeshLod(distanceSq);
+
         long tick = entity.getLevel().getGameTime();
         int offset = Math.floorMod(entity.getBlockPos().hashCode(), 137);
         float age = tick + partialTick + offset;
@@ -398,6 +442,27 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
                 .normal(pose.normal(),(float)n.x,(float)n.y,(float)n.z).endVertex();
     }
 
+    private static void updateMeshLod(double distanceSq) {
+        int quality;
+        try { quality = MiniChaosClientConfig.VFX_QUALITY.get(); }
+        catch (RuntimeException unavailable) { quality = 1; }
+        quality = Math.max(0, Math.min(2, quality));
+        int tier = distanceSq < 16.0D * 16.0D ? 0 : distanceSq < 36.0D * 36.0D ? 1 : 2;
+        if (quality == 0) {
+            activeSurfaceColumns = tier == 0 ? 28 : tier == 1 ? 20 : 14;
+            activeSurfaceRows = tier == 0 ? 21 : tier == 1 ? 15 : 10;
+            activeMeshScale = tier == 0 ? 0.62F : tier == 1 ? 0.48F : 0.36F;
+        } else if (quality == 2) {
+            activeSurfaceColumns = tier == 0 ? 60 : tier == 1 ? 44 : 28;
+            activeSurfaceRows = tier == 0 ? 45 : tier == 1 ? 33 : 21;
+            activeMeshScale = tier == 0 ? 0.96F : tier == 1 ? 0.76F : 0.54F;
+        } else {
+            activeSurfaceColumns = tier == 0 ? 42 : tier == 1 ? 30 : 19;
+            activeSurfaceRows = tier == 0 ? 32 : tier == 1 ? 22 : 14;
+            activeMeshScale = tier == 0 ? 0.78F : tier == 1 ? 0.61F : 0.43F;
+        }
+    }
+
     private static void flower(PoseStack pose,MultiBufferSource buffers,int light,
                                float x,float y,float z,float age) {
         float pulse=1.0F+.025F*(float)Math.sin(age*.06F);
@@ -436,30 +501,37 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         VertexConsumer out=buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
         PoseStack.Pose current=pose.last();
         Matrix4f matrix=current.pose();
+        int actualRings = Math.max(6, Math.min(rings, Math.round(rings * activeMeshScale)));
+        int actualSides = Math.max(8, Math.min(sides, Math.round(sides * activeMeshScale)));
         float cr=clampColor(red),cg=clampColor(green),cb=clampColor(blue);
-        for(int lat=0;lat<rings;lat++){
-            double p0=-Math.PI*.5+Math.PI*lat/rings;
-            double p1=-Math.PI*.5+Math.PI*(lat+1)/rings;
-            for(int lon=0;lon<sides;lon++){
-                double q0=Math.PI*2.0*lon/sides;
-                double q1=Math.PI*2.0*(lon+1)/sides;
-                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,p0,q0,cr,cg,cb,light);
-                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,p1,q0,cr,cg,cb,light);
-                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,p1,q1,cr,cg,cb,light);
-                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,p0,q1,cr,cg,cb,light);
+        // Reuse cached sine/cosine samples; the old renderer allocated four arrays per ellipsoid
+        // on every frame, creating avoidable garbage-collection spikes.
+        SphereSamples samples = samples(actualRings, actualSides);
+        double[] sinLat = samples.sinLat, cosLat = samples.cosLat;
+        double[] sinLon = samples.sinLon, cosLon = samples.cosLon;
+        for(int lat=0;lat<actualRings;lat++){
+            for(int lon=0;lon<actualSides;lon++){
+                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,sinLat[lat],cosLat[lat],sinLon[lon],cosLon[lon],
+                        (float)lon/actualSides,(float)lat/actualRings,cr,cg,cb,light);
+                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,sinLat[lat+1],cosLat[lat+1],sinLon[lon],cosLon[lon],
+                        (float)lon/actualSides,(float)(lat+1)/actualRings,cr,cg,cb,light);
+                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,sinLat[lat+1],cosLat[lat+1],sinLon[lon+1],cosLon[lon+1],
+                        (float)(lon+1)/actualSides,(float)(lat+1)/actualRings,cr,cg,cb,light);
+                meshVertex(out,current,matrix,cx,cy,cz,rx,ry,rz,sinLat[lat],cosLat[lat],sinLon[lon+1],cosLon[lon+1],
+                        (float)(lon+1)/actualSides,(float)lat/actualRings,cr,cg,cb,light);
             }
         }
     }
 
     private static void meshVertex(VertexConsumer out,PoseStack.Pose pose,Matrix4f matrix,
                                    float cx,float cy,float cz,float rx,float ry,float rz,
-                                   double phi,double theta,float r,float g,float b,int light) {
-        double cp=Math.cos(phi),sp=Math.sin(phi),ct=Math.cos(theta),st=Math.sin(theta);
-        float x=cx+(float)(rx*cp*ct), y=cy+(float)(ry*sp), z=cz+(float)(rz*cp*st);
-        double nx=cp*ct/rx, ny=sp/ry, nz=cp*st/rz;
+                                   double sinPhi,double cosPhi,double sinTheta,double cosTheta,
+                                   float u,float v,float r,float g,float b,int light) {
+        float x=cx+(float)(rx*cosPhi*cosTheta), y=cy+(float)(ry*sinPhi), z=cz+(float)(rz*cosPhi*sinTheta);
+        double nx=cosPhi*cosTheta/rx, ny=sinPhi/ry, nz=cosPhi*sinTheta/rz;
         double n=Math.sqrt(nx*nx+ny*ny+nz*nz);
         out.vertex(matrix,x,y,z).color(r,g,b,1.0F)
-                .uv((float)(theta/(Math.PI*2.0)),(float)((phi+Math.PI*.5)/Math.PI))
+                .uv(u,v)
                 .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                 .normal(pose.normal(),(float)(nx/n),(float)(ny/n),(float)(nz/n)).endVertex();
     }
@@ -476,7 +548,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
                                       float cx,float cy,float rx,float ry,float rz) {
         VertexConsumer out=buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
         PoseStack.Pose current=pose.last(); Matrix4f matrix=current.pose();
-        final int cols=128,rows=96;
+        final int cols=activeSurfaceColumns,rows=activeSurfaceRows;
         for(int iy=0;iy<rows;iy++){
             float v0=iy/(float)rows,v1=(iy+1)/(float)rows;
             float y0=top+(bottom-top)*v0,y1=top+(bottom-top)*v1;

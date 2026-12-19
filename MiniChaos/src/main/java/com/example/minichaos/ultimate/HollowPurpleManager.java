@@ -7,6 +7,7 @@ import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
 import com.example.minichaos.registry.MiniChaosConfig;
 import com.example.minichaos.ability.AbilityTargeting;
+import com.example.minichaos.ability.AbilityDamage;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
@@ -19,6 +20,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -45,18 +47,38 @@ public final class HollowPurpleManager {
     private static final double BEAM_HALF_WIDTH = 13.0D;
     private static final double BEAM_HALF_HEIGHT = 9.5D;
     private static final int IMPACT_DELAY_TICKS = 52; // Let the beam visibly reach full range before impact.
-    private static final int TERRAIN_MAX_BLOCKS = 65_000;
-    private static final int TERRAIN_BLOCKS_PER_TICK = 900;
-    private static final float MAX_BLOCK_HARDNESS = 50.0F;
+    private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
-    private static final Map<UUID,State> ACTIVE=new ConcurrentHashMap<>();
+    private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
+    private static final Map<UUID, TerrainJob> TERRAIN_JOBS = new ConcurrentHashMap<>();
+
+    private static final class TerrainJob {
+        final ServerLevel level;
+        final BlockPos origin;
+        final Vec3 right, up, forward;
+        final List<BlockPos> deferredOffsets = new ArrayList<>();
+        List<BlockPos> retryOffsets = List.of();
+        int cursor;
+        int retryCursor;
+        boolean retryPass;
+        boolean finished;
+        long nextRetryTick;
+        final long createdAtTick;
+        TerrainJob(ServerLevel level, BlockPos origin, State state) {
+            this.level = level;
+            this.origin = origin.immutable();
+            this.right = state.right;
+            this.up = state.up;
+            this.forward = state.forward;
+            this.createdAtTick = level.getGameTime();
+        }
+    }
     private static final class State {
         final Vec3 origin; final float yaw,pitch; final ResourceKey<Level> dimension;
         final Vec3 forward, right, up;
         int elapsed; int stage;
         boolean impactApplied;
         final Set<UUID> hitTargets = new HashSet<>();
-        BlockPos terrainOrigin; int terrainCursor;
         State(ServerPlayer p){
             origin=p.position(); yaw=p.getYRot(); pitch=p.getXRot(); dimension=p.level().dimension();
             double yawRadians=Math.toRadians(yaw), pitchRadians=Math.toRadians(pitch);
@@ -99,7 +121,6 @@ public final class HollowPurpleManager {
             // A second, softer low-frequency layer at the caster keeps the shockwave audible at long range.
             play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_SHOCKWAVE.get(),0.92F,0.96F);
         }
-        if(s.terrainOrigin!=null) processTerrainBatch((ServerLevel)p.level(),s);
         if(s.elapsed>=TOTAL){finish(p,s);return;}
         if(s.elapsed%5==0)sync(p,s);
     }
@@ -118,15 +139,14 @@ public final class HollowPurpleManager {
             if(along<0||along>BEAM_LENGTH||side>BEAM_HALF_WIDTH+target.getBbWidth()*0.5D
                     ||vertical>BEAM_HALF_HEIGHT+target.getBbHeight()*0.5D) continue;
             // One instantaneous full-damage hit per eligible living target for this cast; no damage-over-time.
-            if (!s.hitTargets.add(target.getUUID())) continue;
-            target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue());
+            if (!AbilityDamage.hurt(level, owner, target, MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue())) continue;
+            s.hitTargets.add(target.getUUID());
             target.setDeltaMovement(target.getDeltaMovement().add(s.forward.scale(1.05D)).add(0,0.24D,0));
             target.hurtMarked=true;
         }
         // Keep the beam terrain effect configurable for shared worlds and servers.
         if (MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get()) {
-            s.terrainOrigin=BlockPos.containing(beamStart);
-            s.terrainCursor=0;
+            TERRAIN_JOBS.put(UUID.randomUUID(), new TerrainJob(level, BlockPos.containing(beamStart), s));
         }
         return beamEnd;
     }
@@ -159,38 +179,93 @@ public final class HollowPurpleManager {
         return List.copyOf(offsets);
     }
 
-    /** Remove a bounded number of blocks per tick and suppress drops to avoid item-entity floods. */
-    private static void processTerrainBatch(ServerLevel level,State s) {
-        if(s.terrainOrigin==null||s.terrainCursor>=TERRAIN_MAX_BLOCKS||s.terrainCursor>=BEAM_OFFSETS.size()) return;
-        int processed=0;
-        BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
-        final int baseX=s.terrainOrigin.getX(), baseY=s.terrainOrigin.getY(), baseZ=s.terrainOrigin.getZ();
-        while(processed<TERRAIN_BLOCKS_PER_TICK&&s.terrainCursor<TERRAIN_MAX_BLOCKS&&s.terrainCursor<BEAM_OFFSETS.size()) {
-            BlockPos offset=BEAM_OFFSETS.get(s.terrainCursor++); processed++;
-            int dx=offset.getX(),dy=offset.getY(),dz=offset.getZ();
-            double radial = (dx*dx)/(BEAM_HALF_WIDTH*BEAM_HALF_WIDTH)
-                    + (dy*dy)/(BEAM_HALF_HEIGHT*BEAM_HALF_HEIGHT);
-            double edge = smooth((radial - .20D) / .80D);
-            long noise = (long)(dx * 73428767L) ^ (long)(dy * 912931L) ^ (long)(dz * 438289L);
-            noise = (noise ^ (noise >>> 33)) * 0xff51afd7ed558ccdL;
-            noise = (noise ^ (noise >>> 33)) * 0xc4ceb9fe1a85ec53L;
-            noise ^= noise >>> 33;
-            double sample = (noise & 0x7fffffffL) / (double)0x7fffffffL;
-            // The hot centre clears completely; the outer beam breaks into a visibly thinning fringe.
-            double removalChance = 1.0D - edge * .78D;
-            if (sample > removalChance) continue;
-            Vec3 rotated=s.right.scale(dx).add(s.up.scale(dy)).add(s.forward.scale(dz));
-            pos.set(baseX+(int)Math.round(rotated.x),baseY+(int)Math.round(rotated.y),baseZ+(int)Math.round(rotated.z));
-            if(pos.getY()<level.getMinBuildHeight()||pos.getY()>=level.getMaxBuildHeight()
-                    ||!level.getWorldBorder().isWithinBounds(pos)||!level.hasChunkAt(pos)) continue;
-            BlockState state=level.getBlockState(pos);
-            if(state.isAir()||state.hasBlockEntity()||level.getBlockEntity(pos)!=null) continue;
-            float hardness=state.getDestroySpeed(level,pos);
-            if(hardness<0.0F||hardness>MAX_BLOCK_HARDNESS) continue;
-            // Direct state replacement: no drops, no loot calculation, no mobGriefing dependency.
-            // UPDATE_CLIENTS synchronizes the removal without a costly neighbor-update cascade.
-            level.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+    /**
+     * Terrain edits continue independently after the visual cast finishes. A shared tick budget
+     * prevents multiple simultaneous beams from multiplying server work without a bound.
+     */
+    @SubscribeEvent
+    public static void processTerrainJobs(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || TERRAIN_JOBS.isEmpty()) return;
+        int remainingBudget = TERRAIN_BLOCKS_PER_SERVER_TICK;
+        int remainingJobs = TERRAIN_JOBS.size();
+        for (Map.Entry<UUID, TerrainJob> entry : TERRAIN_JOBS.entrySet()) {
+            if (remainingBudget <= 0) break;
+            TerrainJob job = entry.getValue();
+            int allowance = remainingBudget / Math.max(1, remainingJobs);
+            if (allowance <= 0) break;
+            int used = processTerrainBatch(job, allowance);
+            remainingBudget -= used;
+            remainingJobs--;
+            if (job.finished) {
+                TERRAIN_JOBS.remove(entry.getKey(), job);
+            }
         }
+    }
+
+    /** Remove a bounded slice, retrying naturally loaded chunks for up to five minutes. */
+    private static int processTerrainBatch(TerrainJob job, int budget) {
+        long now = job.level.getGameTime();
+        if (now - job.createdAtTick > 6_000L) {
+            job.finished = true;
+            return 0;
+        }
+        int processed = 0;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        while (processed < budget) {
+            BlockPos offset;
+            if (job.retryPass) {
+                if (job.retryCursor >= job.retryOffsets.size()) {
+                    job.retryPass = false;
+                    job.retryOffsets = List.of();
+                    job.retryCursor = 0;
+                    if (job.deferredOffsets.isEmpty()) {
+                        job.finished = true;
+                    } else {
+                        job.nextRetryTick = now + 20L;
+                    }
+                    break;
+                }
+                offset = job.retryOffsets.get(job.retryCursor++);
+            } else {
+                if (job.cursor >= BEAM_OFFSETS.size()) {
+                    if (job.deferredOffsets.isEmpty()) {
+                        job.finished = true;
+                        break;
+                    }
+                    if (now < job.nextRetryTick) break;
+                    job.retryOffsets = new ArrayList<>(job.deferredOffsets);
+                    job.deferredOffsets.clear();
+                    job.retryCursor = 0;
+                    job.retryPass = true;
+                    continue;
+                }
+                offset = BEAM_OFFSETS.get(job.cursor++);
+            }
+            processed++;
+            Vec3 rotated = job.right.scale(offset.getX())
+                    .add(job.up.scale(offset.getY())).add(job.forward.scale(offset.getZ()));
+            pos.set(job.origin.getX() + (int)Math.round(rotated.x),
+                    job.origin.getY() + (int)Math.round(rotated.y),
+                    job.origin.getZ() + (int)Math.round(rotated.z));
+            if (pos.getY() < job.level.getMinBuildHeight() || pos.getY() >= job.level.getMaxBuildHeight()
+                    || !job.level.getWorldBorder().isWithinBounds(pos)) continue;
+            if (!job.level.hasChunkAt(pos)) {
+                job.deferredOffsets.add(offset);
+                continue;
+            }
+            BlockState state = job.level.getBlockState(pos);
+            if (!state.isAir()) {
+                // Clear every block in the beam volume, including block entities and hard blocks.
+                // No drops or neighbor-update cascade are generated.
+                job.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+        return processed;
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        TERRAIN_JOBS.clear();
     }
 
     private static double smooth(double value) {

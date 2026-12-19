@@ -9,6 +9,8 @@ public final class MiniChaosConfig {
     public static final ForgeConfigSpec.BooleanValue HOLLOW_TERRAIN_ENABLED;
     public static final ForgeConfigSpec.DoubleValue ATOMIC_DAMAGE;
     public static final ForgeConfigSpec.DoubleValue HOLLOW_DAMAGE;
+    public static final ForgeConfigSpec.DoubleValue UBW_DAMAGE;
+    public static final ForgeConfigSpec.DoubleValue UBW_PULSE_RADIUS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -19,8 +21,12 @@ public final class MiniChaosConfig {
                 .define("i_am_atomic.terrain_destruction", true);
         HOLLOW_DAMAGE = builder.comment("Hollow Purple damage per target hit by the beam.")
                 .defineInRange("hollow_purple.damage", 2500.0D, 0.0D, 10000.0D);
-        HOLLOW_TERRAIN_ENABLED = builder.comment("Allow Hollow Purple to remove eligible terrain blocks without drops.")
+        HOLLOW_TERRAIN_ENABLED = builder.comment("Allow Hollow Purple to remove terrain blocks without drops.")
                 .define("hollow_purple.terrain_destruction", true);
+        UBW_DAMAGE = builder.comment("Damage dealt by each Unlimited Blade Works reality-field pulse.")
+                .defineInRange("unlimited_blade_works.pulse_damage", 24.0D, 0.0D, 1000.0D);
+        UBW_PULSE_RADIUS = builder.comment("Radius of each Unlimited Blade Works reality-field pulse.")
+                .defineInRange("unlimited_blade_works.pulse_radius", 32.0D, 1.0D, 64.0D);
         builder.pop();
         SERVER_SPEC = builder.build();
     }

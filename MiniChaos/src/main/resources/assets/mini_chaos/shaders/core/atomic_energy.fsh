@@ -36,7 +36,7 @@ float noise3(vec3 p) {
 float fbm(vec3 p) {
     float value = 0.0;
     float amplitude = 0.52;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 3; ++i) {
         value += noise3(p) * amplitude;
         p = p * 2.02 + vec3(7.1, 3.7, 5.9);
         amplitude *= 0.47;
