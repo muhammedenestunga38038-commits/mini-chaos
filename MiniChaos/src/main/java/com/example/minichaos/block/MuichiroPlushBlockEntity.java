@@ -6,7 +6,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
-/** Animated plush companion with an expanded render bound for the taller chibi model. */
+/** Animated seated plush; culling bounds enclose the full head and hanging hair. */
 public final class MuichiroPlushBlockEntity extends BlockEntity {
     public MuichiroPlushBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MUICHIRO_PLUSH.get(), pos, state);
@@ -14,7 +14,9 @@ public final class MuichiroPlushBlockEntity extends BlockEntity {
 
     @Override
     public AABB getRenderBoundingBox() {
-        return new AABB(worldPosition.getX() - 0.55D, worldPosition.getY(), worldPosition.getZ() - 0.55D,
-                worldPosition.getX() + 1.55D, worldPosition.getY() + 1.45D, worldPosition.getZ() + 1.55D);
+        // Model bounds are approximately 0.08..0.92 blocks wide and 0.01..1.25 high.
+        return new AABB(worldPosition.getX() + 0.02D, worldPosition.getY() - 0.02D,
+                worldPosition.getZ() + 0.02D, worldPosition.getX() + 0.98D,
+                worldPosition.getY() + 1.32D, worldPosition.getZ() + 0.98D);
     }
 }

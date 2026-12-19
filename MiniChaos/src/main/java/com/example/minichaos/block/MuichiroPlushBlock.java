@@ -19,13 +19,14 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** A large, placeable seated chibi Muichiro-inspired plush decoration. */
 public final class MuichiroPlushBlock extends HorizontalDirectionalBlock implements EntityBlock {
-    // Collision follows the rebuilt seated silhouette and stays above the block's top face.
+    // The block itself occupies the air cell above its support. Keep the plush's
+    // selectable/collision silhouette aligned with its seated body and 1.25-block crown.
     private static final VoxelShape SHAPE = Shapes.or(
-            Shapes.box(0.12D, 0.00D, 0.12D, 0.88D, 0.27D, 0.88D), // padded legs and lap
-            Shapes.box(0.20D, 0.18D, 0.23D, 0.80D, 0.72D, 0.77D), // rounded uniform torso
-            Shapes.box(0.13D, 0.43D, 0.18D, 0.87D, 1.22D, 0.82D), // head and crown
-            Shapes.box(0.035D, 0.025D, 0.30D, 0.22D, 0.97D, 0.78D), // left hanging hair
-            Shapes.box(0.78D, 0.025D, 0.30D, 0.965D, 0.97D, 0.78D)); // right hanging hair
+            Shapes.box(0.12D, 0.00D, 0.12D, 0.88D, 0.30D, 0.88D), // padded legs and lap
+            Shapes.box(0.20D, 0.18D, 0.23D, 0.80D, 0.74D, 0.77D), // rounded uniform torso
+            Shapes.box(0.12D, 0.42D, 0.17D, 0.88D, 1.26D, 0.83D), // head and crown
+            Shapes.box(0.035D, 0.025D, 0.30D, 0.22D, 0.99D, 0.78D), // left hanging hair
+            Shapes.box(0.78D, 0.025D, 0.30D, 0.965D, 0.99D, 0.78D)); // right hanging hair
 
     public MuichiroPlushBlock(Properties properties) {
         super(properties);

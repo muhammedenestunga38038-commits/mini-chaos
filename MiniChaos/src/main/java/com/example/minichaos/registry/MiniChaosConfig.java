@@ -23,8 +23,8 @@ public final class MiniChaosConfig {
                 .defineInRange("hollow_purple.damage", 2500.0D, 0.0D, 10000.0D);
         HOLLOW_TERRAIN_ENABLED = builder.comment("Allow Hollow Purple to remove terrain blocks without drops.")
                 .define("hollow_purple.terrain_destruction", true);
-        UBW_DAMAGE = builder.comment("Direct damage dealt by each launched Unlimited Blade Works sword on its first confirmed collision.")
-                .defineInRange("unlimited_blade_works.pulse_damage", 24.0D, 0.0D, 1000.0D);
+        UBW_DAMAGE = builder.comment("Legacy compatibility setting; Rev27 uses a fixed 1850 total damage budget distributed across 15 confirmed sword hits.")
+                .defineInRange("unlimited_blade_works.pulse_damage", 123.333D, 0.0D, 1000.0D);
         UBW_PULSE_RADIUS = builder.comment("Legacy setting retained for existing configs; direct sword projectiles use entity hitboxes instead.")
                 .defineInRange("unlimited_blade_works.pulse_radius", 32.0D, 1.0D, 64.0D);
         builder.pop();

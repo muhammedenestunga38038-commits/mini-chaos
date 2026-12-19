@@ -30,6 +30,7 @@ public final class UnlimitedBladeWorksVfx {
     public static final class SwordView {
         public final int ownerEntityId;
         public final int projectileId;
+        public final int modelStyle;
         public final Vec3 position;
         public final Vec3 velocity;
         private long receivedAt = System.nanoTime();
@@ -38,6 +39,7 @@ public final class UnlimitedBladeWorksVfx {
         private SwordView(int ownerEntityId, int projectileId, Vec3 position, Vec3 velocity) {
             this.ownerEntityId = ownerEntityId;
             this.projectileId = projectileId;
+            this.modelStyle = Math.floorMod(projectileId, 7);
             this.position = position;
             this.velocity = velocity;
         }

@@ -106,7 +106,9 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         float breathe = (float) Math.sin(age * 0.075F);
 
         pose.pushPose();
-        // Block surface is the exact zero plane; no negative vertical scaling or compensating lift.
+        // The mesh's padded feet begin just above the block-entity origin. The plush
+        // block is placed in the air cell directly above its support, so this small
+        // positive epsilon seats the feet on the supporting surface without sinking.
         pose.translate(0.5D, 0.012D, 0.5D);
         pose.mulPose(Axis.YP.rotationDegrees(rotation));
         pose.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
@@ -216,13 +218,26 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
     private void renderHead(PoseStack pose, MultiBufferSource buffers, int light, float age) {
         pose.pushPose();
         rig.head.translateAndRotate(pose);
-        // Rounded fleece head and rear hair volume.
+        // Rounded fleece head and a rear-weighted hair mass. The old crown was a very
+        // wide, front-projecting ellipsoid; from the front it read as a black top hat and
+        // covered the forehead. Keep the hair behind the face and build a softer crown.
         ellipsoid(pose, buffers, light, 0.0F, 0.0F, 0.0F, 6.20F, 5.68F, 4.82F,
                 0.96F, 0.87F, 0.82F, 38, 50);
-        ellipsoid(pose, buffers, light, 0.0F, -0.15F, 1.45F, 6.40F, 5.88F, 3.55F,
-                0.025F, 0.035F, 0.085F, 34, 46);
-        ellipsoid(pose, buffers, light, 0.0F, 4.20F, -0.08F, 6.50F, 2.35F, 4.78F,
-                0.025F, 0.035F, 0.085F, 30, 42);
+        ellipsoid(pose, buffers, light, 0.0F, -0.10F, 1.52F, 6.05F, 5.52F, 3.24F,
+                0.026F, 0.040F, 0.105F, 34, 46);
+        // Compact crown sits toward the back of the skull; its front edge stops above
+        // the forehead instead of forming a brim across the face.
+        ellipsoid(pose, buffers, light, 0.0F, 4.78F, 0.92F, 5.42F, 1.48F, 3.52F,
+                0.030F, 0.047F, 0.125F, 30, 42);
+        // Soft swept locks give the crown a layered long-hair silhouette rather than a cap.
+        orientedEllipsoid(pose, buffers, light, -3.05F, 5.03F, 0.10F,
+                1.42F, 1.22F, 1.55F, -0.28F, 0.035F, 0.052F, 0.145F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, -0.82F, 5.42F, -0.02F,
+                1.48F, 1.30F, 1.58F, -0.08F, 0.040F, 0.060F, 0.16F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, 1.62F, 5.17F, 0.05F,
+                1.52F, 1.20F, 1.55F, 0.14F, 0.035F, 0.054F, 0.145F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, 3.55F, 4.82F, 0.38F,
+                1.16F, 1.42F, 1.38F, 0.25F, 0.030F, 0.047F, 0.125F, 18, 24);
 
         ResourceLocation face = rig.blink() ? (rig.smile() ? FACE_BLINK_SMILE : FACE_BLINK)
                 : (rig.smile() ? FACE_SMILE : FACE_OPEN);
@@ -230,14 +245,14 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
                 -5.38F, 2.92F, 5.38F, -2.92F, 0.0F, 0.0F, 6.20F, 5.68F, 4.82F);
 
         // Layered bangs frame, but do not cover, the expressive turquoise eyes.
-        orientedEllipsoid(pose, buffers, light, -3.40F, 3.58F, -3.78F, 2.10F, 1.08F, 1.04F, -0.16F,
-                0.035F, 0.045F, 0.11F, 18, 24);
-        ellipsoid(pose, buffers, light, -0.82F, 3.88F, -4.06F, 1.34F, 0.78F, 0.76F,
-                0.035F, 0.045F, 0.11F, 18, 24);
-        ellipsoid(pose, buffers, light, 1.45F, 3.68F, -4.00F, 1.52F, 0.92F, 0.86F,
-                0.035F, 0.045F, 0.11F, 18, 24);
-        orientedEllipsoid(pose, buffers, light, 3.70F, 3.42F, -3.72F, 1.62F, 1.04F, 1.02F, 0.16F,
-                0.035F, 0.045F, 0.11F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, -3.62F, 3.48F, -3.72F, 1.78F, 1.02F, 0.92F, -0.20F,
+                0.035F, 0.050F, 0.13F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, -1.30F, 3.82F, -4.02F, 1.52F, 0.92F, 0.82F, -0.07F,
+                0.040F, 0.058F, 0.15F, 18, 24);
+        ellipsoid(pose, buffers, light, 1.10F, 3.72F, -4.02F, 1.48F, 0.88F, 0.82F,
+                0.035F, 0.052F, 0.14F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, 3.55F, 3.38F, -3.70F, 1.72F, 1.06F, 0.96F, 0.18F,
+                0.035F, 0.050F, 0.13F, 18, 24);
 
         // Small petal-shaped turquoise clips remain visible on both sides of the bangs.
         flower(pose, buffers, light, -5.15F, 2.60F, -4.18F, age);

@@ -384,19 +384,7 @@ public final class UnlimitedBladeWorksRenderer {
             segment(b, matrix, a, c, 0.035D, 1.0F, 0.58F, 0.25F, alpha * 0.48F);
         }
 
-        // Damage pulses are also visible as expanding ground resonance fronts.
-        int[] pulseTicks = {176, 276, 376, 476};
-        for (int pulseTick : pulseTicks) {
-            float pulseAge = age - pulseTick;
-            if (pulseAge >= 0.0F && pulseAge <= 38.0F) {
-                float pulseIn = smooth(pulseAge / 30.0F);
-                float pulseOut = 1.0F - smooth((pulseAge - 25.0F) / 13.0F);
-                float pulseAlpha = alpha * pulseOut * 0.62F;
-                double pulseRadius = 2.0D + 31.0D * pulseIn;
-                ring(b, matrix, new Vec3(0, 0.105D, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1),
-                        pulseRadius, 0.15D, 1.0F, 0.48F, 0.19F, pulseAlpha, age * 0.012D);
-            }
-        }
+        // Sword impacts are rendered at server-confirmed projectile contact points.
 
         // A layered red-orange horizon gives the scene depth without a flat screen filter.
         ring(b, matrix, new Vec3(0, 26.0D, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1),
@@ -457,7 +445,6 @@ public final class UnlimitedBladeWorksRenderer {
     /** A complete non-interactive sword monument, assembled from shaded 3D facets. */
     private static void drawLaunchedSwords(BufferBuilder b, Matrix4f m,
                                             UnlimitedBladeWorksVfx.Effect fx, float age, Vec3 camera) {
-        int style = 0;
         for (UnlimitedBladeWorksVfx.SwordView sword : UnlimitedBladeWorksVfx.swords().values()) {
             if (sword.ownerEntityId != fx.entityId) continue;
             Vec3 world = sword.currentPosition();
@@ -469,7 +456,7 @@ public final class UnlimitedBladeWorksRenderer {
                     : 0.98F * (1.0F - smooth((swordAge - 38.0F) / 10.0F));
             if (alpha <= 0.015F) continue;
             Vec3 direction = sword.currentVelocity().normalize();
-            drawFlyingSword(b, m, local, direction, 5.35D, style++ % 7, age + swordAge, alpha);
+            drawFlyingSword(b, m, local, direction, 5.35D, sword.modelStyle, age + swordAge, alpha);
             if (sword.removing()) {
                 Vec3 impactRight = direction.cross(Math.abs(direction.y) < 0.92D
                         ? new Vec3(0.0D, 1.0D, 0.0D) : new Vec3(1.0D, 0.0D, 0.0D)).normalize();
@@ -509,7 +496,12 @@ public final class UnlimitedBladeWorksRenderer {
         Vec3 up = direction.normalize();
         Vec3 reference = Math.abs(up.y) < 0.92D ? new Vec3(0.0D, 1.0D, 0.0D)
                 : new Vec3(1.0D, 0.0D, 0.0D);
-        Vec3 right = up.cross(reference).normalize();
+        Vec3 baseRight = up.cross(reference).normalize();
+        Vec3 baseFront = up.cross(baseRight).normalize();
+        // A restrained axial spin makes the launched weapon read as a flying blade,
+        // while its long axis remains aligned with the server-authored trajectory.
+        double spin = age * 0.11D + style * 0.37D;
+        Vec3 right = baseRight.scale(Math.cos(spin)).add(baseFront.scale(Math.sin(spin))).normalize();
         Vec3 front = up.cross(right).normalize();
         drawSwordGeometry(b, m, root, right, up, front, length, style, age, alpha);
     }

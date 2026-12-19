@@ -6,7 +6,6 @@ import com.example.minichaos.ability.AbilityTargeting;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.network.UnlimitedBladeWorksFxPacket;
 import com.example.minichaos.network.UnlimitedBladeWorksSwordPacket;
-import com.example.minichaos.registry.MiniChaosConfig;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
 import net.minecraft.server.level.ServerLevel;
@@ -48,11 +47,28 @@ public final class UnlimitedBladeWorksManager {
     public static final int OPENING_TICKS = 116;
     public static final int CLOSING_START = 520;
     private static final int VOLLEY_START = OPENING_TICKS + 8;
-    private static final int VOLLEY_INTERVAL = 22;
+    private static final int VOLLEY_INTERVAL = 78;
+    private static final int TOTAL_VOLLEYS = 5;
     private static final int SWORDS_PER_VOLLEY = 3;
     private static final double SWORD_SPEED = 2.55D;
-    private static final double MAX_SWORD_RANGE = 92.0D;
-    private static final int MAX_SWORD_AGE = 48;
+    private static final int[] SWORD_DAMAGE_MILLI = {123333, 123333, 123333, 123333, 123333,
+            123333, 123333, 123333, 123333, 123333, 123333, 123333, 123333, 123333, 123338};
+    private static final double MAX_SWORD_RANGE = 132.0D;
+    private static final int MAX_SWORD_AGE = 58;
+    private static final double[][] VOLLEY_VERTICAL_BIAS = {
+            {-0.34D, 0.02D, -0.22D},
+            {-0.18D, -0.31D, 0.12D},
+            {-0.42D, -0.04D, -0.16D},
+            {-0.20D, 0.10D, -0.35D},
+            {-0.30D, -0.12D, 0.06D}
+    };
+    private static final double[][] VOLLEY_LATERAL_BIAS = {
+            {0.20D, -0.30D, 0.12D},
+            {-0.26D, 0.18D, 0.32D},
+            {0.28D, -0.14D, -0.24D},
+            {-0.16D, 0.34D, -0.22D},
+            {0.30D, -0.24D, 0.08D}
+    };
     private static final AtomicInteger NEXT_PROJECTILE_ID = new AtomicInteger(1);
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
 
@@ -61,13 +77,19 @@ public final class UnlimitedBladeWorksManager {
         final int targetEntityId;
         Vec3 position;
         Vec3 velocity;
+        final int damageMilli;
         int age;
+        int launchDelay;
+        int emergenceTicks;
+        boolean spawned;
 
-        SwordFlight(int id, int targetEntityId, Vec3 position, Vec3 velocity) {
+        SwordFlight(int id, int targetEntityId, Vec3 position, Vec3 velocity, int damageMilli, int launchDelay) {
             this.id = id;
             this.targetEntityId = targetEntityId;
             this.position = position;
             this.velocity = velocity;
+            this.damageMilli = damageMilli;
+            this.launchDelay = launchDelay;
         }
     }
 
@@ -80,6 +102,7 @@ public final class UnlimitedBladeWorksManager {
         final List<SwordFlight> swords = new ArrayList<>();
         int elapsed;
         int volleyIndex;
+        int launchedSwordCount;
 
         State(ServerPlayer player) {
             origin = player.position();
@@ -134,7 +157,7 @@ public final class UnlimitedBladeWorksManager {
             play(level, state.origin, ModSounds.UBW_REALITY_CLOSE.get(), 0.92F, 0.88F);
         }
 
-        if (state.elapsed >= VOLLEY_START && state.elapsed < CLOSING_START
+        if (state.volleyIndex < TOTAL_VOLLEYS && state.elapsed >= VOLLEY_START
                 && (state.elapsed - VOLLEY_START) % VOLLEY_INTERVAL == 0) {
             launchVolley(level, player, state);
         }
@@ -159,41 +182,61 @@ public final class UnlimitedBladeWorksManager {
         if (state.elapsed % 10 == 0) sync(player, state, false);
     }
 
-    /** Launches three individually simulated swords, distributed over distinct nearby targets. */
+    /** Launches one coordinated three-sword salvo. Each sword has its own source, path and launch time. */
     private static void launchVolley(ServerLevel level, ServerPlayer owner, State state) {
         Vec3 forward = owner.getLookAngle().normalize();
         Vec3 right = new Vec3(-forward.z, 0.0D, forward.x);
         if (right.lengthSqr() < 1.0E-5D) right = new Vec3(1.0D, 0.0D, 0.0D);
         right = right.normalize();
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
 
         AABB targetArea = new AABB(owner.position(), owner.position()).inflate(64.0D, 36.0D, 64.0D);
         List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, targetArea,
                 target -> AbilityTargeting.canDamage(owner, target));
         targets.sort(Comparator.comparingDouble(target -> target.distanceToSqr(owner)));
-
         List<Vec3> monumentSources = findNearbySwordMonuments(level, owner, state);
+        int salvo = state.volleyIndex;
+
         for (int slot = 0; slot < SWORDS_PER_VOLLEY; slot++) {
             LivingEntity target = targets.isEmpty() ? null
-                    : targets.get((state.volleyIndex * SWORDS_PER_VOLLEY + slot) % targets.size());
-            double lateral = (slot - 1) * 1.25D;
-            Vec3 launch = monumentSources.isEmpty()
-                    ? owner.getEyePosition().add(right.scale(lateral)).subtract(forward.scale(1.35D))
-                        .add(0.0D, 0.65D + slot * 0.34D, 0.0D)
-                    : monumentSources.get(slot % monumentSources.size()).add(0.0D, 0.12D + slot * 0.08D, 0.0D);
-            Vec3 aim = target == null
-                    ? forward.add(right.scale((slot - 1) * 0.075D)).normalize()
-                    : target.getBoundingBox().getCenter().subtract(launch).normalize();
-            if (aim.lengthSqr() < 1.0E-6D) aim = forward;
+                    : targets.get((salvo * SWORDS_PER_VOLLEY + slot) % targets.size());
+            // The three blades emerge from separated field positions and heights.
+            Vec3 launch;
+            if (monumentSources.size() >= SWORDS_PER_VOLLEY) {
+                launch = monumentSources.get((salvo * SWORDS_PER_VOLLEY + slot) % monumentSources.size())
+                        .add(0.0D, 0.35D + slot * 1.15D, 0.0D);
+            } else {
+                double side = (slot - 1) * 3.4D;
+                launch = owner.getEyePosition().add(right.scale(side)).subtract(forward.scale(2.0D))
+                        .add(0.0D, 1.2D + slot * 1.25D, 0.0D);
+            }
 
+            Vec3 aimPoint = target == null
+                    ? owner.position().add(forward.scale(34.0D)).add(right.scale((slot - 1) * 4.0D))
+                            .add(0.0D, 1.0D, 0.0D)
+                    : target.getBoundingBox().getCenter();
+            Vec3 direct = aimPoint.subtract(launch).normalize();
+            if (direct.lengthSqr() < 1.0E-6D) direct = forward;
+
+            // Each successive barrage changes its crossfire pattern. Every three-blade
+            // salvo includes a low/descending approach, a near-level cross shot and a
+            // second diagonal line; different monument launch positions make the blades
+            // converge from distinct bearings rather than repeat the same animation.
+            Vec3 varied = direct.add(up.scale(VOLLEY_VERTICAL_BIAS[salvo][slot]))
+                    .add(right.scale(VOLLEY_LATERAL_BIAS[salvo][slot])).normalize();
+            int speedBand = Math.floorMod(salvo * 2 + slot * 3, 5);
+            double speed = SWORD_SPEED * (0.88D + speedBand * 0.075D);
+            int globalIndex = state.launchedSwordCount++;
+            int damageMilli = SWORD_DAMAGE_MILLI[Math.min(globalIndex, SWORD_DAMAGE_MILLI.length - 1)];
+            int staggerTicks = 3 + Math.floorMod(salvo, 3);
             SwordFlight sword = new SwordFlight(NEXT_PROJECTILE_ID.getAndIncrement(),
-                    target == null ? -1 : target.getId(), launch, aim.scale(SWORD_SPEED));
+                    target == null ? -1 : target.getId(), launch, varied.scale(speed), damageMilli,
+                    slot * staggerTicks);
             state.swords.add(sword);
-            syncSword(owner, sword, false);
         }
         state.volleyIndex++;
-        // One layered cue per volley, not one sound per individual sword.
         play(level, owner.position().add(0.0D, 1.2D, 0.0D),
-                ModSounds.UBW_GEAR_RESONANCE.get(), 0.64F, 1.20F + (state.volleyIndex % 4) * 0.035F);
+                ModSounds.UBW_GEAR_RESONANCE.get(), 0.72F, 1.12F + (salvo % 3) * 0.075F);
     }
 
     /**
@@ -220,15 +263,13 @@ public final class UnlimitedBladeWorksManager {
             candidates.add(point);
             distances.add(distance);
         }
-        List<Vec3> ordered = new ArrayList<>();
-        for (int n = 0; n < Math.min(SWORDS_PER_VOLLEY, candidates.size()); n++) {
-            int best = 0;
-            for (int i = 1; i < distances.size(); i++) {
-                if (distances.get(i) < distances.get(best)) best = i;
-            }
-            ordered.add(candidates.remove(best));
-            distances.remove(best);
-        }
+        // Keep all usable monument positions. The five salvos cycle through this full
+        // list, so attacks emerge from changing places across the 42-sword landscape.
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) order.add(i);
+        order.sort(Comparator.comparingDouble(distances::get));
+        List<Vec3> ordered = new ArrayList<>(candidates.size());
+        for (int index : order) ordered.add(candidates.get(index));
         return ordered;
     }
 
@@ -237,6 +278,27 @@ public final class UnlimitedBladeWorksManager {
         Iterator<SwordFlight> iterator = state.swords.iterator();
         while (iterator.hasNext()) {
             SwordFlight sword = iterator.next();
+            if (sword.launchDelay > 0) {
+                sword.launchDelay--;
+                if (sword.launchDelay == 0) {
+                    syncSword(owner, sword, false);
+                    sword.spawned = true;
+                }
+                continue;
+            }
+            if (!sword.spawned) {
+                syncSword(owner, sword, false);
+                sword.spawned = true;
+            }
+            // The blade first lifts clear of the sword monument, then accelerates into
+            // its assigned crossfire trajectory. This short emergence is server-timed.
+            if (sword.emergenceTicks < 2) {
+                sword.position = sword.position.add(0.0D, 0.34D, 0.0D);
+                sword.emergenceTicks++;
+                sword.age++;
+                syncSword(owner, sword, false);
+                continue;
+            }
             Vec3 previous = sword.position;
 
             Entity targetEntity = sword.targetEntityId < 0 ? null : level.getEntity(sword.targetEntityId);
@@ -273,22 +335,36 @@ public final class UnlimitedBladeWorksManager {
             double entityHitDistance = firstHitPoint == null ? Double.MAX_VALUE
                     : previous.distanceToSqr(firstHitPoint);
             if (firstHit != null && entityHitDistance <= blockHitDistance) {
-                float damage = MiniChaosConfig.UBW_DAMAGE.get().floatValue();
-                if (damage > 0.0F && AbilityDamage.hurt(level, owner, firstHit, damage)) {
+                // Fixed-point thousandths distribute the 1850-point budget exactly across 15 swords:
+                // fourteen blades deal 123.333 and the final blade carries the 0.005 remainder.
+                float damage = sword.damageMilli / 1000.0F;
+                boolean applied = damage > 0.0F && AbilityDamage.hurt(level, owner, firstHit, damage);
+                if (applied) {
                     Vec3 away = firstHit.position().subtract(previous);
                     if (away.lengthSqr() < 1.0E-5D) away = sword.velocity;
                     firstHit.setDeltaMovement(firstHit.getDeltaMovement().add(away.normalize().scale(0.34D))
                             .add(0.0D, 0.10D, 0.0D));
                     firstHit.hurtMarked = true;
                     play(level, firstHit.position(), ModSounds.UBW_GEAR_RESONANCE.get(), 0.40F, 1.52F);
+                    // Freeze at the exact swept contact point. Only a confirmed damage event
+                    // consumes the blade and creates the matching impact/fade presentation.
+                    sword.position = firstHitPoint;
+                    syncSword(owner, sword, true);
+                    iterator.remove();
+                    continue;
                 }
-                // Freeze at the exact swept contact point so the client impact/fade is aligned
-                // with the server hitbox rather than the previous tick's sword position.
-                sword.position = firstHitPoint;
-                // A sword is consumed by its first collision. It cannot silently pass through
-                // the hitbox and cannot repeatedly damage the same entity on later ticks.
-                syncSword(owner, sword, true);
-                iterator.remove();
+                // Some entities can reject damage through immunity or another event handler.
+                // Do not consume a sword on a rejected hit: advance a short distance beyond
+                // this entity so it can still strike the next valid target on its path.
+                sword.position = next;
+                sword.age++;
+                if (sword.age >= MAX_SWORD_AGE
+                        || sword.position.distanceToSqr(state.origin) > MAX_SWORD_RANGE * MAX_SWORD_RANGE) {
+                    syncSword(owner, sword, true);
+                    iterator.remove();
+                } else if (sword.age % 3 == 0) {
+                    syncSword(owner, sword, false);
+                }
                 continue;
             }
             if (blockHit.getType() != HitResult.Type.MISS) {
@@ -325,7 +401,9 @@ public final class UnlimitedBladeWorksManager {
 
     private static void finish(ServerPlayer player, State state) {
         if (!ACTIVE.remove(player.getUUID(), state)) return;
-        for (SwordFlight sword : state.swords) syncSword(player, sword, true);
+        for (SwordFlight sword : state.swords) {
+            if (sword.spawned) syncSword(player, sword, true);
+        }
         state.swords.clear();
         sync(player, state, true);
     }
@@ -341,7 +419,9 @@ public final class UnlimitedBladeWorksManager {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         State state = ACTIVE.remove(player.getUUID());
         if (state == null) return;
-        for (SwordFlight sword : state.swords) syncSword(player, sword, true);
+        for (SwordFlight sword : state.swords) {
+            if (sword.spawned) syncSword(player, sword, true);
+        }
         ModNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(() -> state.dimension),
                 new UnlimitedBladeWorksFxPacket(player.getId(), state.origin.x, state.origin.y, state.origin.z,
                         state.yaw, state.pitch, state.elapsed, true));
