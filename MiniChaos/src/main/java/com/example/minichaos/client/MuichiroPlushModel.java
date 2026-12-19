@@ -9,10 +9,14 @@ import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.ResourceLocation;
 
-/** Fresh hierarchical plush rig: head-owned bangs and hair locks swing independently. */
+/**
+ * New Muichiro plush rig based on the approved seated chibi reference.
+ * The geometry is built by MuichiroPlushRenderer; these parts provide stable
+ * articulation pivots for breathing, head tilt, arms and independent hair locks.
+ */
 public final class MuichiroPlushModel {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
-            new ResourceLocation("mini_chaos", "muichiro_plush"), "main");
+            new ResourceLocation("mini_chaos", "muichiro_plush_rev29_final"), "main");
 
     public final ModelPart root;
     public final ModelPart head;
@@ -40,39 +44,36 @@ public final class MuichiroPlushModel {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
         PartDefinition head = root.addOrReplaceChild("head", CubeListBuilder.create(),
-                PartPose.offset(0.0F, 14.0F, 0.0F));
+                PartPose.offset(0.0F, 12.25F, 0.0F));
         root.addOrReplaceChild("left_arm", CubeListBuilder.create(),
-                PartPose.offset(-3.18F, 8.65F, -0.80F));
+                PartPose.offset(-3.12F, 6.55F, -0.42F));
         root.addOrReplaceChild("right_arm", CubeListBuilder.create(),
-                PartPose.offset(3.18F, 8.65F, -0.80F));
+                PartPose.offset(3.12F, 6.55F, -0.42F));
         head.addOrReplaceChild("front_hair", CubeListBuilder.create(),
-                PartPose.offset(0.0F, 3.75F, -0.10F));
+                PartPose.offset(0.0F, 2.7F, -3.15F));
         head.addOrReplaceChild("left_hair", CubeListBuilder.create(),
-                PartPose.offset(-5.0F, -0.65F, 0.45F));
+                PartPose.offset(-4.75F, -1.0F, -0.05F));
         head.addOrReplaceChild("right_hair", CubeListBuilder.create(),
-                PartPose.offset(5.0F, -0.65F, 0.45F));
+                PartPose.offset(4.75F, -1.0F, -0.05F));
         head.addOrReplaceChild("rear_hair", CubeListBuilder.create(),
-                PartPose.offset(0.0F, -0.8F, 3.05F));
+                PartPose.offset(0.0F, -1.4F, 3.2F));
         return LayerDefinition.create(mesh, 16, 16);
     }
 
     public void animate(float age, boolean blink, boolean smile) {
-        float breath = (float)Math.sin(age * 0.075F);
-        root.y = breath * 0.055F;
-        head.xRot = (float)Math.sin(age * 0.021F) * 0.025F;
-        head.yRot = (float)Math.sin(age * 0.017F) * 0.045F;
-        head.zRot = (float)Math.sin(age * 0.027F) * 0.018F;
-        leftArm.xRot = 0.045F + breath * 0.020F;
-        rightArm.xRot = 0.045F - breath * 0.020F;
-        leftArm.zRot = 0.25F + breath * 0.018F;
-        rightArm.zRot = -0.25F - breath * 0.018F;
-        frontHair.zRot = (float)Math.sin(age * 0.042F) * 0.018F;
-        frontHair.xRot = (float)Math.sin(age * 0.035F) * 0.014F;
-        leftHair.zRot = (float)Math.sin(age * 0.046F) * 0.035F;
-        rightHair.zRot = -(float)Math.sin(age * 0.046F) * 0.035F;
-        leftHair.xRot = (float)Math.sin(age * 0.031F) * 0.018F;
-        rightHair.xRot = -(float)Math.sin(age * 0.031F) * 0.018F;
-        rearHair.yRot = (float)Math.sin(age * 0.024F) * 0.022F;
+        float breath = (float) Math.sin(age * 0.075F);
+        root.y = breath * 0.035F;
+        head.xRot = (float) Math.sin(age * 0.021F) * 0.022F;
+        head.yRot = (float) Math.sin(age * 0.017F) * 0.038F;
+        head.zRot = (float) Math.sin(age * 0.027F) * 0.014F;
+        leftArm.xRot = 0.035F + breath * 0.018F;
+        rightArm.xRot = 0.035F - breath * 0.018F;
+        leftArm.zRot = 0.22F + breath * 0.014F;
+        rightArm.zRot = -0.22F - breath * 0.014F;
+        frontHair.zRot = (float) Math.sin(age * 0.042F) * 0.016F;
+        leftHair.zRot = (float) Math.sin(age * 0.046F) * 0.028F;
+        rightHair.zRot = -(float) Math.sin(age * 0.046F) * 0.028F;
+        rearHair.yRot = (float) Math.sin(age * 0.024F) * 0.018F;
         this.blink = blink;
         this.smile = smile;
     }

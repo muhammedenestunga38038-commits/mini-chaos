@@ -30,7 +30,7 @@ public final class HollowPurpleCinematicCamera {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
         if(e.phase!=TickEvent.Phase.END)return;Minecraft mc=Minecraft.getInstance();if(mc.player==null||mc.level==null){restore(mc);return;}
         HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null){restore(mc);return;}
-        Vec3 origin=new Vec3(fx.x,fx.y,fx.z);double a=Math.toRadians(fx.yaw);Vec3 f=new Vec3(-Math.sin(a),0,Math.cos(a));Vec3 r=new Vec3(f.z,0,-f.x);float t=fx.ageTicks();Vec3 desired,look;
+        Vec3 origin=new Vec3(fx.x,fx.y,fx.z);double a=Math.toRadians(fx.yaw);Vec3 f=new Vec3(-Math.sin(a),0,Math.cos(a));Vec3 r=new Vec3(f.z,0,-f.x);float t=fx.stageAgeTicks();Vec3 desired,look;
         if(fx.stage==0){
             // Blue source: three-quarter view keeps the isolated blue orb and its pull rings readable.
             double orbit=t*.009;
@@ -74,7 +74,7 @@ public final class HollowPurpleCinematicCamera {
         if(!active){previous=mc.getCameraEntity();previousType=mc.options.getCameraType();anchor=new Marker(EntityType.MARKER,mc.level);smooth=mc.gameRenderer.getMainCamera().getPosition();active=true;last=System.nanoTime();mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);mc.setCameraEntity(anchor);}
         long now=System.nanoTime();float dt=(float)Math.max(.001,Math.min(.1,(now-last)/1e9));last=now;smooth=smooth.lerp(desired,1-(float)Math.exp(-dt*4.8));Vec3 d=look.subtract(smooth);float yaw=(float)Math.toDegrees(Math.atan2(-d.x,d.z));float pitch=(float)-Math.toDegrees(Math.atan2(d.y,Math.max(.001,Math.sqrt(d.x*d.x+d.z*d.z))));anchor.setOldPosAndRot();anchor.setPos(smooth.x,smooth.y,smooth.z);anchor.setYRot(yaw);anchor.setXRot(pitch);
     }
-    @SubscribeEvent(priority=EventPriority.LOWEST) public static void pose(RenderPlayerEvent.Pre e){HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(e.getEntity().getId());if(fx==null||e.isCanceled())return;PlayerModel<?> m=e.getRenderer().getModel();POSES.putIfAbsent(m,Pose.capture(m));float t=fx.ageTicks();float wave=(float)Math.sin(t*.055)*.045f;
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void pose(RenderPlayerEvent.Pre e){HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(e.getEntity().getId());if(fx==null||e.isCanceled())return;PlayerModel<?> m=e.getRenderer().getModel();POSES.putIfAbsent(m,Pose.capture(m));float t=fx.stageAgeTicks();float wave=(float)Math.sin(t*.055)*.045f;
         if(fx.stage==0){float lift=smooth(t/70f);float arm=-.30f-1.05f*lift;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.42f;m.rightArm.yRot=-.16f;m.leftArm.zRot=.34f+wave;m.rightArm.zRot=-.24f-wave;m.body.xRot=-.03f*lift;m.head.xRot=-.08f*lift;m.head.yRot=wave;}
         else if(fx.stage==1){float lift=smooth(t/70f);float arm=-.30f-1.05f*lift;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.16f;m.rightArm.yRot=-.42f;m.leftArm.zRot=.24f+wave;m.rightArm.zRot=-.34f-wave;m.body.xRot=.03f*lift;m.head.xRot=-.10f;m.head.yRot=-wave;}
         else if(fx.stage==2){float merge=smooth(t/100f);float arm=-1.35f-.72f*merge;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.28f*(1-merge);m.rightArm.yRot=-.28f*(1-merge);m.leftArm.zRot=.48f;m.rightArm.zRot=-.48f;m.body.xRot=-.04f;m.head.xRot=-.12f;}
@@ -82,11 +82,11 @@ public final class HollowPurpleCinematicCamera {
         else if(fx.stage==4){m.leftArm.xRot=-2.35f;m.rightArm.xRot=-2.35f;m.leftArm.yRot=.28f;m.rightArm.yRot=-.28f;m.leftArm.zRot=.9f;m.rightArm.zRot=-.9f;m.body.xRot=.06f;m.head.xRot=-.08f;}
         else{float relax=smooth(t/130f);float arm=-2.35f*(1-relax);m.leftArm.xRot=arm;m.rightArm.xRot=arm;m.leftArm.yRot=.1f*(1-relax);m.rightArm.yRot=-.1f*(1-relax);m.leftArm.zRot=.12f*(1-relax);m.rightArm.zRot=-.12f*(1-relax);m.body.xRot=0;m.head.xRot=0;}}
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void restorePose(RenderPlayerEvent.Post e){Pose p=POSES.remove(e.getRenderer().getModel());if(p!=null)p.restore(e.getRenderer().getModel());}
-    @SubscribeEvent public static void fov(ViewportEvent.ComputeFov e){Minecraft mc=Minecraft.getInstance();if(mc.player==null)return;HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null)return;float t=fx.ageTicks();float mul=fx.stage==4?1.15f-.04f*smooth(t/139f):fx.stage==0||fx.stage==1?.96f+.02f*smooth(t/80f):fx.stage==5?1.0f+.025f*(1-smooth(t/80f)):1f;e.setFOV(e.getFOV()*mul);}
+    @SubscribeEvent public static void fov(ViewportEvent.ComputeFov e){Minecraft mc=Minecraft.getInstance();if(mc.player==null)return;HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null)return;float t=fx.stageAgeTicks();float mul=fx.stage==4?1.15f-.04f*smooth(t/139f):fx.stage==0||fx.stage==1?.96f+.02f*smooth(t/80f):fx.stage==5?1.0f+.025f*(1-smooth(t/80f)):1f;e.setFOV(e.getFOV()*mul);}
     @SubscribeEvent public static void shake(ViewportEvent.ComputeCameraAngles e){
         Minecraft mc=Minecraft.getInstance();if(mc.player==null)return;
         HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null)return;
-        float t=fx.ageTicks();float strength;
+        float t=fx.stageAgeTicks();float strength;
         if(fx.stage==0||fx.stage==1)strength=.018f+.018f*smooth(t/80f);
         else if(fx.stage==2||fx.stage==3)strength=.045f;
         else if(fx.stage==4){float impactAge=fx.currentImpactAge();float charge=.035f*(1-smooth(t/139f));float impact=impactAge<0.0F?0.0F:.22f*(1-smooth(impactAge/28f));strength=charge+impact;}
