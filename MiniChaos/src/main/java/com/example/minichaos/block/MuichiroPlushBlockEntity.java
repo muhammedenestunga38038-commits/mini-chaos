@@ -1,0 +1,13 @@
+package com.example.minichaos.block;
+
+import com.example.minichaos.registry.ModBlockEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** Render-only companion entity; the plush animation is driven by client world time. */
+public final class MuichiroPlushBlockEntity extends BlockEntity {
+    public MuichiroPlushBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.MUICHIRO_PLUSH.get(), pos, state);
+    }
+}

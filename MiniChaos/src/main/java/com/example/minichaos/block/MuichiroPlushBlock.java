@@ -1,5 +1,8 @@
 package com.example.minichaos.block;
 
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -15,9 +18,9 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** A small, placeable seated Muichiro-inspired plush decoration. */
-public final class MuichiroPlushBlock extends HorizontalDirectionalBlock {
-    private static final VoxelShape SHAPE = Shapes.box(2.5 / 16.0, 0.0, 2.5 / 16.0,
-            13.5 / 16.0, 1.0, 13.5 / 16.0);
+public final class MuichiroPlushBlock extends HorizontalDirectionalBlock implements EntityBlock {
+    private static final VoxelShape SHAPE = Shapes.box(1.5 / 16.0, 0.0, 1.5 / 16.0,
+            14.5 / 16.0, 1.0, 14.5 / 16.0);
 
     public MuichiroPlushBlock(Properties properties) {
         super(properties);
@@ -42,6 +45,17 @@ public final class MuichiroPlushBlock extends HorizontalDirectionalBlock {
     @Override
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
+    }
+
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new MuichiroPlushBlockEntity(pos, state);
+    }
+
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
     @Override

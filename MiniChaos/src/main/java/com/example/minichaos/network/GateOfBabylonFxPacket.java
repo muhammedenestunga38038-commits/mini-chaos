@@ -7,7 +7,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
-/** Synchronizes only decorative portal geometry; it carries no combat or item data. */
+/** Synchronizes the golden-gate cinematic timeline; hit resolution remains server-authoritative. */
 public record GateOfBabylonFxPacket(int entityId, double x, double y, double z, float yaw, int elapsed, boolean stop) {
     public static void encode(GateOfBabylonFxPacket m, FriendlyByteBuf b) {
         b.writeVarInt(m.entityId); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);

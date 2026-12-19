@@ -1,5 +1,7 @@
-# Muichiro Plush Decoration
+# Muyi Plush — seated chibi renderer update
 
-A placeable seated plush decoration with a custom multi-part block model and animated face texture. The face texture cycles through open eyes, a short blink, a soft smile, and open eyes again using Minecraft's native animated texture metadata.
-
-The animation is client-side texture animation; it does not add a block entity or per-tick Java renderer. This keeps the decoration lightweight and compatible with the existing block registration.
+- In-world plush is now rendered by a dedicated BlockEntityRenderer using independent body, head, hair, face, arms and accessory parts.
+- The silhouette is intentionally simple: oversized rounded chibi head, compact uniform torso, folded legs, hands together, long navy side locks and turquoise tips.
+- Idle bob, small head tilt, paired blink cycles and a brief smile are calculated client-side from world time; no server tick loop is added.
+- The old overlapping JSON-cuboid display is replaced by a restrained inventory silhouette; the world appearance comes from the animated renderer.
+- Both old crafting recipes are removed. Registered items, block placement, block loot and Creative tab entries are retained.

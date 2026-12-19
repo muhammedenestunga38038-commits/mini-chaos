@@ -87,7 +87,7 @@ public final class GateOfBabylonRenderer {
                                    GateOfBabylonVfx.Effect fx) {
         float age = fx.ageTicks();
         float fadeIn = smooth(age / 18.0F);
-        float fadeOut = 1.0F - smooth((age - 205.0F) / 35.0F);
+        float fadeOut = 1.0F - smooth((age - 282.0F) / 32.0F);
         float alpha = Math.max(0.0F, Math.min(fadeIn, fadeOut));
         if (alpha <= .005F) return;
         double yaw = Math.toRadians(fx.yaw);
@@ -97,7 +97,7 @@ public final class GateOfBabylonRenderer {
         pose.pushPose();
         pose.translate(fx.x - cameraPos.x, fx.y - cameraPos.y, fx.z - cameraPos.z);
         Matrix4f matrix = pose.last().pose();
-        for (int i = 0; i < GateProjectileLayout.COUNT; i++) {
+        for (int i = 0; i < GateProjectileLayout.PORTAL_COUNT; i++) {
             // Each aperture unfolds a fraction after the previous one, from the centre outward.
             float stagger = (i == 2 || i == 6) ? 0.0F : (i < 5 ? Math.abs(i - 2) : Math.abs(i - 6) + 1) * 2.2F;
             float opening = smooth((age - stagger) / 20.0F);
@@ -128,11 +128,12 @@ public final class GateOfBabylonRenderer {
             if (local < 0.0F || local > GateProjectileLayout.PROJECTILE_TRAVEL_TICKS) continue;
             float travel = (float) GateProjectileLayout.travelDistance(local);
             float fade = 1.0F - smooth((local - 19.0F) / 6.0F);
-            for (int i = 0; i < GateProjectileLayout.COUNT; i++) {
-                Vec3 origin = right.scale(GateProjectileLayout.portalX(i))
-                        .add(0.0D, GateProjectileLayout.portalY(i) * .72D, 0.0D)
-                        .subtract(forward.scale(GateProjectileLayout.portalDepth(i)));
-                double lane = GateProjectileLayout.laneOffset(i);
+            for (int i = 0; i < GateProjectileLayout.PROJECTILE_COUNT; i++) {
+                int portal = GateProjectileLayout.projectilePortal(i);
+                Vec3 origin = right.scale(GateProjectileLayout.portalX(portal))
+                        .add(0.0D, GateProjectileLayout.portalY(portal) * .72D, 0.0D)
+                        .subtract(forward.scale(GateProjectileLayout.portalDepth(portal)));
+                double lane = GateProjectileLayout.projectileLaneOffset(i);
                 Vec3 tip = origin.add(forward.scale(GateProjectileLayout.PROJECTILE_START_OFFSET + travel))
                         .add(right.scale(lane));
                 Vec3 tail = tip.subtract(forward.scale(GateProjectileLayout.projectileLength(wave, i)));
@@ -148,16 +149,7 @@ public final class GateOfBabylonRenderer {
         Vec3 bladeBase = tail.lerp(tip, .28D);
         Vec3 shoulder = tail.lerp(tip, .70D);
         switch (type) {
-            case 0 -> { // Broad royal sword with crossguard and pommel.
-                Vec3 edgeA = bladeBase.add(right.scale(-.13D));
-                Vec3 edgeB = bladeBase.add(right.scale(.13D));
-                tri(b, m, edgeA, edgeB, tip, 1.0F, .72F, .22F, alpha * .96F);
-                tri(b, m, edgeA, tip, shoulder, .92F, .48F, .10F, alpha * .82F);
-                line(b, m, tail, bladeBase, .075D, .38F, .19F, .10F, alpha * .90F);
-                line(b, m, tail.add(right.scale(-.29D)), tail.add(right.scale(.29D)),
-                        .07D, 1.0F, .86F, .42F, alpha);
-                line(b, m, tip.subtract(forward.scale(.18D)), tip, .025D, 1.0F, .98F, .76F, alpha);
-            }
+            case 0 -> drawRoyalSword(b, m, tail, tip, forward, right, alpha);
             case 1 -> { // Long spear with a faceted head and stabilizing fins.
                 Vec3 shaftStart = tip.subtract(forward.scale(.24D));
                 tri(b, m, shoulder.add(right.scale(-.12D)), shoulder.add(right.scale(.12D)), tip,
@@ -190,6 +182,41 @@ public final class GateOfBabylonRenderer {
                         .045D, .56F, .78F, 1.0F, alpha * .90F);
                 sphereProxy(b, m, tip.subtract(forward.scale(.28D)), .095D, alpha * .75F);
             }
+        }
+    }
+
+
+    /** Faceted three-dimensional royal sword: bevelled blade, spine, crossguard, grip and pommel. */
+    private static void drawRoyalSword(BufferBuilder b, Matrix4f m, Vec3 tail, Vec3 tip,
+                                       Vec3 forward, Vec3 right, float alpha) {
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 bladeBase = tail.lerp(tip, 0.29D);
+        Vec3 shoulder = tail.lerp(tip, 0.73D);
+        Vec3 top = bladeBase.add(up.scale(0.055D));
+        Vec3 rightEdge = bladeBase.add(right.scale(0.19D));
+        Vec3 bottom = bladeBase.add(up.scale(-0.055D));
+        Vec3 leftEdge = bladeBase.add(right.scale(-0.19D));
+        // Four bevelled faces converge on the point, giving the sword visible 3D thickness.
+        tri(b, m, top, rightEdge, tip, 1.0F, 0.78F, 0.27F, alpha);
+        tri(b, m, rightEdge, bottom, tip, 0.88F, 0.42F, 0.09F, alpha * 0.92F);
+        tri(b, m, bottom, leftEdge, tip, 0.93F, 0.59F, 0.15F, alpha * 0.94F);
+        tri(b, m, leftEdge, top, tip, 1.0F, 0.88F, 0.48F, alpha);
+        line(b, m, shoulder.add(up.scale(0.035D)), tip, 0.018D, 1.0F, 0.98F, 0.76F, alpha);
+        line(b, m, tail.lerp(tip, 0.23D), bladeBase, 0.067D, 0.25F, 0.13F, 0.075F, alpha);
+        Vec3 guard = tail.lerp(tip, 0.27D);
+        line(b, m, guard.add(right.scale(-0.34D)), guard.add(right.scale(0.34D)),
+                0.072D, 1.0F, 0.84F, 0.36F, alpha);
+        line(b, m, guard.add(right.scale(-0.27D)).add(up.scale(0.045D)),
+                guard.add(right.scale(-0.36D)).add(up.scale(0.13D)), 0.035D, 0.96F, 0.65F, 0.18F, alpha);
+        line(b, m, guard.add(right.scale(0.27D)).add(up.scale(0.045D)),
+                guard.add(right.scale(0.36D)).add(up.scale(0.13D)), 0.035D, 0.96F, 0.65F, 0.18F, alpha);
+        Vec3 pommel = tail.subtract(forward.scale(0.06D));
+        sphereProxy(b, m, pommel, 0.105D, alpha * 0.92F);
+        // Fine gold bands on the grip make the hilt read clearly at Minecraft scale.
+        for (int band = 0; band < 3; band++) {
+            Vec3 centre = tail.lerp(guard, 0.22D + band * 0.19D);
+            line(b, m, centre.add(right.scale(-0.085D)), centre.add(right.scale(0.085D)),
+                    0.022D, 1.0F, 0.78F, 0.30F, alpha * 0.90F);
         }
     }
 

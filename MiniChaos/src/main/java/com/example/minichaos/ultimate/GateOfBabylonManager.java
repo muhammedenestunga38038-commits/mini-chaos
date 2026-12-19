@@ -25,17 +25,17 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 12-second golden-gate showcase with four server-authoritative projectile volleys. */
+/** 16-second golden-treasury showcase with four server-authoritative projectile volleys. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class GateOfBabylonManager {
-    private static final int DURATION_TICKS = 240;
+    private static final int DURATION_TICKS = 320;
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
     private static final class State {
-        final Vec3 origin; final float yaw; final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
+        final Vec3 origin; final float yaw; final float pitch; final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
         int elapsed;
         int lastVolley = -1;
         final Set<UUID> hitTargetsThisVolley = new HashSet<>();
-        State(ServerPlayer p) { origin = p.position(); yaw = p.getYRot(); dimension = p.level().dimension(); }
+        State(ServerPlayer p) { origin = p.position(); yaw = p.getYRot(); pitch = p.getXRot(); dimension = p.level().dimension(); }
     }
     public static boolean isActive(UUID id) { return ACTIVE.containsKey(id); }
     public static boolean begin(ServerPlayer player) {
@@ -52,8 +52,15 @@ public final class GateOfBabylonManager {
         State state = ACTIVE.get(player.getUUID()); if (state == null) return;
         if (!player.isAlive() || player.isRemoved() || !player.level().dimension().equals(state.dimension)
                 || !player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) { finish(player, state); return; }
+        // Keep the caster steady while the local cinematic camera performs its smooth rail.
+        player.setPos(state.origin.x, state.origin.y, state.origin.z);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.fallDistance = 0.0F;
+        player.setSprinting(false);
+        player.setYRot(state.yaw); player.setXRot(state.pitch);
+        player.yRotO = state.yaw; player.xRotO = state.pitch; player.hurtMarked = true;
         state.elapsed++;
-        // Four coordinated volleys: the eight portals fire a staggered golden barrage.
+        // Four paced volleys: each of the eight gates carries a paired weapon rack.
         int volley = state.elapsed < GateProjectileLayout.FIRST_VOLLEY_TICK ? -1
                 : Math.min(GateProjectileLayout.VOLLEY_COUNT - 1,
                         (state.elapsed - GateProjectileLayout.FIRST_VOLLEY_TICK)
@@ -79,7 +86,7 @@ public final class GateOfBabylonManager {
 
     /**
      * Server-side moving spear collision. Each tick checks the short segment currently
-     * occupied by the eight visible spear meshes; a target can be hit once per salvo.
+     * occupied by the twenty-four visible royal-weapon meshes; a target can be hit once per salvo.
      */
     private static void applyVolley(ServerLevel level, ServerPlayer owner, State state, int volley, int volleyAge) {
         double yaw = Math.toRadians(state.yaw);
@@ -103,13 +110,14 @@ public final class GateOfBabylonManager {
             double side = relative.dot(right);
             boolean intersected = false;
 
-            for (int i = 0; i < GateProjectileLayout.COUNT; i++) {
-                double lane = GateProjectileLayout.portalX(i) + GateProjectileLayout.laneOffset(i);
-                double spearTip = -GateProjectileLayout.portalDepth(i)
+            for (int i = 0; i < GateProjectileLayout.PROJECTILE_COUNT; i++) {
+                int portal = GateProjectileLayout.projectilePortal(i);
+                double lane = GateProjectileLayout.portalX(portal) + GateProjectileLayout.projectileLaneOffset(i);
+                double spearTip = -GateProjectileLayout.portalDepth(portal)
                         + GateProjectileLayout.PROJECTILE_START_OFFSET + travel;
                 double spearTail = spearTip - GateProjectileLayout.projectileLength(volley, i);
                 double halfWidth = GateProjectileLayout.projectileHalfWidth(volley, i);
-                double verticalCenter = GateProjectileLayout.portalY(i) * 0.72D;
+                double verticalCenter = GateProjectileLayout.portalY(portal) * 0.72D;
                 boolean alongSegment = along >= spearTail - target.getBbWidth() * 0.5D
                         && along <= spearTip + target.getBbWidth() * 0.5D;
                 boolean lateralHit = Math.abs(side - lane) <= halfWidth + target.getBbWidth() * 0.5D;

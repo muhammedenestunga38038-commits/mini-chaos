@@ -3,7 +3,7 @@ package com.example.minichaos.client;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Client-only timeline for the decorative golden dimensional-gate showcase. */
+/** Client-only timeline for the golden dimensional-gate and treasury-weapon showcase. */
 public final class GateOfBabylonVfx {
     public static final class Effect {
         public final int entityId;

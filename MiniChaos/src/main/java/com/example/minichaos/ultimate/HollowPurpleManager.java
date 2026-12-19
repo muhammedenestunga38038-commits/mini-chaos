@@ -98,7 +98,7 @@ public final class HollowPurpleManager {
     }
     /** Apply one forward beam hit. Targets outside the beam corridor are unaffected. */
     private static Vec3 applyHollowPurple(ServerLevel level, ServerPlayer owner, State s) {
-        Vec3 beamStart=s.origin.add(0,1.58D,0).add(s.forward.scale(1.15D));
+        Vec3 beamStart=s.origin.add(0,1.48D,0).add(s.forward.scale(1.82D));
         Vec3 beamEnd=beamStart.add(s.forward.scale(BEAM_LENGTH));
         AABB bounds=new AABB(beamStart,beamEnd).inflate(BEAM_HALF_WIDTH+2.0D,BEAM_HALF_HEIGHT+2.0D,BEAM_HALF_WIDTH+2.0D);
         for(LivingEntity target:level.getEntitiesOfClass(LivingEntity.class,bounds,
