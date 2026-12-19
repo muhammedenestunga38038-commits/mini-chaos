@@ -1,0 +1,192 @@
+{
+  "atomic_inhale": {
+    "subtitle": "subtitles.mini_chaos.atomic_inhale",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_inhale",
+        "volume": 1.0,
+        "pitch": 0.85
+      }
+    ]
+  },
+  "atomic_charge_peak": {
+    "subtitle": "subtitles.mini_chaos.atomic_charge_peak",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_charge_peak",
+        "volume": 1.0,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "atomic_release": {
+    "subtitle": "subtitles.mini_chaos.atomic_release",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_release",
+        "volume": 1.0,
+        "pitch": 0.86
+      }
+    ]
+  },
+  "atomic_shockwave": {
+    "subtitle": "subtitles.mini_chaos.atomic_shockwave",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_shockwave",
+        "volume": 1.0,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "atomic_fade": {
+    "subtitle": "subtitles.mini_chaos.atomic_fade",
+    "sounds": [
+      {
+        "name": "mini_chaos:atomic/atomic_fade",
+        "volume": 1.0,
+        "pitch": 0.82
+      }
+    ]
+  },
+  "hollow_charge": {
+    "subtitle": "subtitles.mini_chaos.hollow_charge",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_charge",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_peak": {
+    "subtitle": "subtitles.mini_chaos.hollow_peak",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_peak",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_fire": {
+    "subtitle": "subtitles.mini_chaos.hollow_fire",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_fire",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_impact": {
+    "subtitle": "subtitles.mini_chaos.hollow_impact",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_impact",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_fade": {
+    "subtitle": "subtitles.mini_chaos.hollow_fade",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_fade",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_pulse": {
+    "subtitle": "subtitles.mini_chaos.hollow_pulse",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_pulse",
+        "volume": 0.92,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_shockwave": {
+    "subtitle": "subtitles.mini_chaos.hollow_shockwave",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_shockwave",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_blue": {
+    "subtitle": "subtitles.mini_chaos.hollow_blue",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_blue",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_red": {
+    "subtitle": "subtitles.mini_chaos.hollow_red",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_red",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_merge": {
+    "subtitle": "subtitles.mini_chaos.hollow_merge",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_merge",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "ubw_reality_open": {
+    "subtitle": "subtitles.mini_chaos.ubw_reality_open",
+    "sounds": [
+      {
+        "name": "mini_chaos:ubw/reality_open",
+        "volume": 0.95,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "ubw_gear_resonance": {
+    "subtitle": "subtitles.mini_chaos.ubw_gear_resonance",
+    "sounds": [
+      {
+        "name": "mini_chaos:ubw/gear_resonance",
+        "volume": 0.72,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "ubw_field_stabilize": {
+    "subtitle": "subtitles.mini_chaos.ubw_field_stabilize",
+    "sounds": [
+      {
+        "name": "mini_chaos:ubw/field_stabilize",
+        "volume": 0.72,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "ubw_reality_close": {
+    "subtitle": "subtitles.mini_chaos.ubw_reality_close",
+    "sounds": [
+      {
+        "name": "mini_chaos:ubw/reality_close",
+        "volume": 0.82,
+        "pitch": 1.0
+      }
+    ]
+  }
+}
