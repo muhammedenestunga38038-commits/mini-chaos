@@ -15,6 +15,7 @@ public final class MuichiroPlushModel {
     public final ModelPart root, torso, lap, leftLeg, rightLeg, leftArm, rightArm, head, headBase;
     public final ModelPart hairBack, hairCap, bangs, leftLock, rightLock, leftTip, rightTip;
     public final ModelPart eyeOutlines, eyeSclera, eyeIris, eyePupils, eyeGlints, eyesClosed, cheeks, nose, mouthSmall, mouthSmile, flowers, collar, buttons, bow, chestMark, hands;
+    public float hairWave;
 
     public MuichiroPlushModel(ModelPart root) {
         this.root=root;
@@ -140,10 +141,11 @@ public final class MuichiroPlushModel {
         head.xRot=(float)Math.sin(age*.023F)*.045F;
         head.yRot=(float)Math.sin(age*.018F)*.055F;
         head.zRot=(float)Math.sin(age*.031F)*.024F;
-        leftArm.xRot=.12F+(float)Math.sin(age*.075F)*.035F;
-        rightArm.xRot=.12F-(float)Math.sin(age*.075F)*.035F;
-        leftLock.zRot=(float)Math.sin(age*.05F)*.024F;
-        rightLock.zRot=-(float)Math.sin(age*.05F)*.024F;
+        leftArm.xRot=.12F+(float)Math.sin(age*.075F)*.048F;
+        rightArm.xRot=.12F-(float)Math.sin(age*.075F)*.048F;
+        leftLock.zRot=(float)Math.sin(age*.05F)*.038F;
+        rightLock.zRot=-(float)Math.sin(age*.05F)*.038F;
+        hairWave=(float)Math.sin(age*.043F)*.045F + (float)Math.sin(age*.017F)*.018F;
         eyeOutlines.visible=!blink; eyeSclera.visible=!blink; eyeIris.visible=!blink;
         eyePupils.visible=!blink; eyeGlints.visible=!blink; eyesClosed.visible=blink;
         mouthSmall.visible=!smile; mouthSmile.visible=smile;

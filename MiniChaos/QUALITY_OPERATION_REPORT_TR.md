@@ -1,3 +1,5 @@
+> **TARİHSEL RAPOR:** Bu belge önceki bir revizyona aittir. Güncel değerler için `QUALITY_TARGET_9_REVISION_REPORT_TR.md` dosyasına bakın. Gate of Babylon artık 32 portaldır; Cosmic Atomic arazi yıkım yarıçapı artık 100 bloktur.
+
 # MINI CHAOS — KALİTE VE DÜZELTME OPERASYONU
 
 **Durum:** Kaynak kodu güncellemesi hazırlandı; gerçek Minecraft oyun testi ve Gradle derlemesi bekliyor.  

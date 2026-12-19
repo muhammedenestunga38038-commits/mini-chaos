@@ -2,6 +2,7 @@ package com.example.minichaos.ultimate;
 
 import com.example.minichaos.MiniChaos;
 import com.example.minichaos.network.GateOfBabylonFxPacket;
+import com.example.minichaos.network.GateImpactFxPacket;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
@@ -25,7 +26,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 16-second golden-treasury showcase with five server-authoritative animated sword waves. */
+/** 16-second golden-treasury showcase with four server-authoritative animated weapon waves. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class GateOfBabylonManager {
     private static final int DURATION_TICKS = 320;
@@ -60,7 +61,7 @@ public final class GateOfBabylonManager {
         player.setYRot(state.yaw); player.setXRot(state.pitch);
         player.yRotO = state.yaw; player.xRotO = state.pitch; player.hurtMarked = true;
         state.elapsed++;
-        // Five paced waves: fifteen golden gates release thirty animated swords per wave (150 total).
+        // Four paced waves: eight golden gates release eight animated weapons per wave (32 total).
         int volley = state.elapsed < GateProjectileLayout.FIRST_VOLLEY_TICK ? -1
                 : Math.min(GateProjectileLayout.VOLLEY_COUNT - 1,
                         (state.elapsed - GateProjectileLayout.FIRST_VOLLEY_TICK)
@@ -90,9 +91,11 @@ public final class GateOfBabylonManager {
 
     /** Server collision follows the same arcing, spinning blade flight as the client renderer. */
     private static void applyVolley(ServerLevel level, ServerPlayer owner, State state, int volley, int volleyAge) {
-        double yaw = Math.toRadians(state.yaw);
-        Vec3 forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw)).normalize();
+        double yaw = Math.toRadians(state.yaw), pitch = Math.toRadians(state.pitch);
+        Vec3 forward = new Vec3(-Math.sin(yaw)*Math.cos(pitch), -Math.sin(pitch),
+                Math.cos(yaw)*Math.cos(pitch)).normalize();
         Vec3 right = new Vec3(Math.cos(yaw), 0.0D, Math.sin(yaw)).normalize();
+        Vec3 up = forward.cross(right).normalize();
         Vec3 queryEnd = state.origin.add(forward.scale(GateProjectileLayout.PROJECTILE_TRAVEL_DISTANCE + 4.0D));
         AABB bounds = new AABB(state.origin, queryEnd).inflate(11.0D, 8.0D, 11.0D);
 
@@ -102,13 +105,14 @@ public final class GateOfBabylonManager {
             if (state.hitTargetsThisVolley.contains(targetId)) continue;
             Vec3 center = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
             boolean intersected = false;
+            int hitProjectile = -1;
             for (int i = 0; i < GateProjectileLayout.PROJECTILE_COUNT; i++) {
-                Vec3 previous = GateProjectileLayout.projectilePosition(state.origin, forward, right,
+                Vec3 previous = GateProjectileLayout.projectilePosition(state.origin, forward, right, up,
                         volley, i, Math.max(0.0D, volleyAge - 1.0D));
-                Vec3 current = GateProjectileLayout.projectilePosition(state.origin, forward, right,
+                Vec3 current = GateProjectileLayout.projectilePosition(state.origin, forward, right, up,
                         volley, i, volleyAge);
                 Vec3 bladeTail = current.subtract(GateProjectileLayout.projectileDirection(
-                        state.origin, forward, right, volley, i, volleyAge)
+                        state.origin, forward, right, up, volley, i, volleyAge)
                         .scale(GateProjectileLayout.projectileLength(volley, i)));
                 double bladeDistanceSq = distanceSquaredToSegment(center, bladeTail, current);
                 double sweptDistanceSq = distanceSquaredToSegment(center, previous, current);
@@ -117,6 +121,7 @@ public final class GateOfBabylonManager {
                         + target.getBbWidth() * 0.5D + 0.22D;
                 if (distanceSq <= reach * reach) {
                     intersected = true;
+                    hitProjectile = i;
                     break;
                 }
             }
@@ -125,6 +130,10 @@ public final class GateOfBabylonManager {
             float damagePerVolley = (float)(MiniChaosConfig.GATE_VOLLEY_DAMAGE.get()
                     / GateProjectileLayout.VOLLEY_COUNT);
             target.hurt(level.damageSources().playerAttack(owner), damagePerVolley);
+            Vec3 impactPoint = target.position().add(0.0D, target.getBbHeight() * 0.52D, 0.0D);
+            int impactWeapon = GateProjectileLayout.weaponType(volley, Math.max(0, hitProjectile));
+            ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> owner),
+                    new GateImpactFxPacket(impactPoint.x, impactPoint.y, impactPoint.z, impactWeapon));
             target.setDeltaMovement(target.getDeltaMovement().add(forward.scale(0.42D)).add(0.0D, 0.12D, 0.0D));
             target.hurtMarked = true;
         }
@@ -140,7 +149,7 @@ public final class GateOfBabylonManager {
 
     private static void sync(ServerPlayer p, State s, boolean stop) {
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p),
-                new GateOfBabylonFxPacket(p.getId(), s.origin.x, s.origin.y, s.origin.z, s.yaw, s.elapsed, stop));
+                new GateOfBabylonFxPacket(p.getId(), s.origin.x, s.origin.y, s.origin.z, s.yaw, s.pitch, s.elapsed, stop));
     }
     private static void finish(ServerPlayer p, State s) {
         if (ACTIVE.remove(p.getUUID(), s)) sync(p, s, true);

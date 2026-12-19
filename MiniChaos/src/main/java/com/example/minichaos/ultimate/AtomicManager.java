@@ -49,8 +49,9 @@ public final class AtomicManager {
 
     // Keep the original entity-effect radius and every visual/cinematic value unchanged.
     public static final double ENTITY_EFFECT_RADIUS = 48.0D;
-    // Requested physical terrain radius: 338 blocks from the blast centre.
-    private static final int TERRAIN_RADIUS = 338;
+    // Requested physical terrain radius: 100 blocks (200-block diameter).
+    private static final int TERRAIN_RADIUS = 100;
+    private static final long TERRAIN_COLUMN_COUNT = 31_417L; // lattice points inside a 100-block disk
     private static final int MAX_CRATER_DEPTH = 46;
     private static final int TERRAIN_BLOCKS_PER_TICK = 6_000;
     private static final float MAX_BLOCK_HARDNESS = 50.0F;
@@ -66,9 +67,16 @@ public final class AtomicManager {
         int columnCursor;
         int x, z, nextY, bottomY;
         boolean columnActive;
+        final List<BlockPos> deferredOffsets = new ArrayList<>();
+        List<BlockPos> retryOffsets = List.of();
+        int retryCursor;
+        boolean retryPass;
+        long nextRetryTick;
+        final long createdAtTick;
         TerrainJob(ServerLevel level, BlockPos center) {
             this.level = level;
             this.center = center.immutable();
+            this.createdAtTick = level.getGameTime();
         }
     }
 
@@ -190,9 +198,9 @@ public final class AtomicManager {
         }
     }
 
-    /** Build a radial list of every X/Z column inside the requested 338-block footprint. */
+    /** Build a radial list of every X/Z column inside the requested 100-block footprint. */
     private static List<BlockPos> buildTerrainOffsets() {
-        List<BlockPos> columns = new ArrayList<>(360_000);
+        List<BlockPos> columns = new ArrayList<>((int)TERRAIN_COLUMN_COUNT);
         double radiusSq = TERRAIN_RADIUS * (double) TERRAIN_RADIUS;
         for (int dx = -TERRAIN_RADIUS; dx <= TERRAIN_RADIUS; dx++) {
             for (int dz = -TERRAIN_RADIUS; dz <= TERRAIN_RADIUS; dz++) {
@@ -201,6 +209,9 @@ public final class AtomicManager {
             }
         }
         columns.sort(Comparator.comparingInt(pos -> pos.getX() * pos.getX() + pos.getZ() * pos.getZ()));
+        if (columns.size() != TERRAIN_COLUMN_COUNT) {
+            throw new IllegalStateException("Cosmic Atomic terrain disk mismatch: " + columns.size());
+        }
         return List.copyOf(columns);
     }
 
@@ -225,9 +236,11 @@ public final class AtomicManager {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         TERRAIN_JOBS.clear();
+        // Drop the immutable cache between integrated/dedicated server lifetimes.
+        TERRAIN_OFFSETS.set(null);
     }
 
-    /** @return true once every column in the 338-block circle has been considered. */
+    /** @return true once every loaded column in the 100-block circle has been considered or its chunk retry window expires. */
     private static boolean processTerrainBatch(TerrainJob job, int budget) {
         CompletableFuture<List<BlockPos>> future = TERRAIN_OFFSETS.get();
         if (future == null || !future.isDone()) return false;
@@ -238,24 +251,62 @@ public final class AtomicManager {
             return true; // A failed optional crater cache never interrupts damage or visuals.
         }
         ServerLevel level = job.level;
+        long now = level.getGameTime();
+        // Unloaded columns are deferred and retried for five minutes. This covers chunks that
+        // become naturally loaded while the crater is processing without force-loading terrain.
+        if (now - job.createdAtTick > 6_000L) return true;
+        if (!job.retryPass && job.columnCursor >= columns.size()) {
+            if (job.deferredOffsets.isEmpty()) return true;
+            if (now < job.nextRetryTick) return false;
+            job.retryOffsets = new ArrayList<>(job.deferredOffsets);
+            job.deferredOffsets.clear();
+            job.retryCursor = 0;
+            job.retryPass = true;
+        }
+
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int processed = 0;
         while (processed < budget) {
             if (!job.columnActive) {
-                if (job.columnCursor >= columns.size()) return true;
-                BlockPos offset = columns.get(job.columnCursor++);
-                processed++; // Count empty or unloaded columns too, keeping server-tick work bounded.
+                BlockPos offset;
+                if (job.retryPass) {
+                    if (job.retryCursor >= job.retryOffsets.size()) {
+                        job.retryPass = false;
+                        job.retryOffsets = List.of();
+                        job.retryCursor = 0;
+                        if (job.deferredOffsets.isEmpty()) return true;
+                        job.nextRetryTick = now + 20L;
+                        return false;
+                    }
+                    offset = job.retryOffsets.get(job.retryCursor++);
+                } else {
+                    if (job.columnCursor >= columns.size()) {
+                        if (job.deferredOffsets.isEmpty()) return true;
+                        if (now < job.nextRetryTick) return false;
+                        job.retryOffsets = new ArrayList<>(job.deferredOffsets);
+                        job.deferredOffsets.clear();
+                        job.retryCursor = 0;
+                        job.retryPass = true;
+                        continue;
+                    }
+                    offset = columns.get(job.columnCursor++);
+                }
+                processed++; // Count empty/unloaded columns to keep server-tick work bounded.
                 job.x = job.center.getX() + offset.getX();
                 job.z = job.center.getZ() + offset.getZ();
                 pos.set(job.x, level.getMinBuildHeight(), job.z);
-                if (!level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) continue;
+                if (!level.getWorldBorder().isWithinBounds(pos)) continue;
+                if (!level.hasChunkAt(pos)) {
+                    job.deferredOffsets.add(offset);
+                    continue;
+                }
 
                 int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, job.x, job.z) - 1;
                 if (surfaceY < level.getMinBuildHeight()) continue;
                 double radius = Math.sqrt(offset.getX() * (double) offset.getX()
                         + offset.getZ() * (double) offset.getZ());
                 double radial = Math.max(0.0D, 1.0D - radius / TERRAIN_RADIUS);
-                // Deep centre, broad sloped walls and a smooth taper at the 338-block rim.
+                // Deep central bowl, broad sloped walls and a clean taper at the 100-block rim.
                 double subtleRim = 1.0D + 0.045D * Math.sin(job.x * 0.031D) * Math.cos(job.z * 0.027D);
                 int depth = Math.max(1, Math.min(MAX_CRATER_DEPTH,
                         (int)Math.ceil(MAX_CRATER_DEPTH * Math.pow(radial, 1.42D) * subtleRim)));
@@ -269,7 +320,13 @@ public final class AtomicManager {
             job.nextY--;
             processed++;
             if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()
-                    || !level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) {
+                    || !level.getWorldBorder().isWithinBounds(pos)) {
+                job.columnActive = false;
+                continue;
+            }
+            if (!level.hasChunkAt(pos)) {
+                // The chunk unloaded mid-column: retry this exact X/Z column later.
+                job.deferredOffsets.add(new BlockPos(job.x - job.center.getX(), 0, job.z - job.center.getZ()));
                 job.columnActive = false;
                 continue;
             }
@@ -280,12 +337,12 @@ public final class AtomicManager {
             }
             float hardness = state.getDestroySpeed(level, pos);
             if (hardness >= 0.0F && hardness <= MAX_BLOCK_HARDNESS) {
-                // No item drops: the crater removes actual world blocks without spawning millions of entities.
+                // No item drops: remove actual blocks without spawning an item-entity storm.
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
             if (job.nextY < job.bottomY) job.columnActive = false;
         }
-        return job.columnCursor >= columns.size() && !job.columnActive;
+        return false;
     }
 
     private static void sync(ServerPlayer player, State s) {

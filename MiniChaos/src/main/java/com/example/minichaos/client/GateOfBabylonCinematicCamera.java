@@ -46,9 +46,11 @@ public final class GateOfBabylonCinematicCamera {
 
         float t = fx.ageTicks();
         Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
-        double yaw = Math.toRadians(fx.yaw);
-        Vec3 forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw)).normalize();
+        double yaw = Math.toRadians(fx.yaw), pitch = Math.toRadians(fx.pitch);
+        Vec3 forward = new Vec3(-Math.sin(yaw)*Math.cos(pitch), -Math.sin(pitch),
+                Math.cos(yaw)*Math.cos(pitch)).normalize();
         Vec3 right = new Vec3(Math.cos(yaw), 0.0D, Math.sin(yaw)).normalize();
+        Vec3 up = forward.cross(right).normalize();
         Vec3 desired;
         Vec3 look;
 
@@ -57,29 +59,29 @@ public final class GateOfBabylonCinematicCamera {
             double orbit = t * 0.010D;
             desired = origin.add(forward.scale(7.8D + Math.sin(orbit) * 0.45D))
                     .add(right.scale(4.4D + Math.cos(orbit) * 0.55D))
-                    .add(0.0D, 2.65D + Math.sin(orbit * 0.7D) * 0.18D, 0.0D);
-            look = origin.add(0.0D, 1.65D, 0.0D);
+                    .add(up.scale(2.65D + Math.sin(orbit * 0.7D) * 0.18D));
+            look = origin.add(up.scale(1.65D));
         } else if (t < 150.0F) {
-            // Dolly out and sideways as the full 150-gate treasury wall unfolds in its arched arrangement.
+            // Dolly out and sideways as the full 32-gate treasury fan unfolds in its arched arrangement.
             float reveal = smooth((t - 72.0F) / 78.0F);
-            Vec3 start = origin.add(forward.scale(10.5D)).add(right.scale(5.0D)).add(0.0D, 4.0D, 0.0D);
-            Vec3 end = origin.add(forward.scale(20.5D)).add(right.scale(-10.5D)).add(0.0D, 8.4D, 0.0D);
+            Vec3 start = origin.add(forward.scale(10.5D)).add(right.scale(5.0D)).add(up.scale(4.0D));
+            Vec3 end = origin.add(forward.scale(20.5D)).add(right.scale(-10.5D)).add(up.scale(8.4D));
             desired = start.lerp(end, reveal);
-            look = origin.add(forward.scale(-0.4D)).add(0.0D, 3.8D, 0.0D);
+            look = origin.add(forward.scale(-0.4D)).add(up.scale(3.8D));
         } else if (t < 270.0F) {
             // Tracking orbit holds player and the complete golden constellation in the frame.
             double orbit = (t - 150.0F) * 0.009D;
             desired = origin.add(forward.scale(19.0D + Math.sin(orbit) * 0.9D))
                     .add(right.scale(-9.8D + Math.cos(orbit) * 0.9D))
-                    .add(0.0D, 8.0D + Math.sin(orbit * 0.75D) * 0.38D, 0.0D);
-            look = origin.add(forward.scale(1.5D)).add(0.0D, 3.65D, 0.0D);
+                    .add(up.scale(8.0D + Math.sin(orbit * 0.75D) * 0.38D));
+            look = origin.add(forward.scale(1.5D)).add(up.scale(3.65D));
         } else {
             // Wide closing shot, then return to the player's normal view.
             float close = smooth((t - 270.0F) / 50.0F);
-            Vec3 wide = origin.add(forward.scale(20.0D)).add(right.scale(-9.0D)).add(0.0D, 8.6D, 0.0D);
-            Vec3 finish = origin.add(forward.scale(5.5D)).add(right.scale(1.6D)).add(0.0D, 2.1D, 0.0D);
+            Vec3 wide = origin.add(forward.scale(20.0D)).add(right.scale(-9.0D)).add(up.scale(8.6D));
+            Vec3 finish = origin.add(forward.scale(5.5D)).add(right.scale(1.6D)).add(up.scale(2.1D));
             desired = wide.lerp(finish, close);
-            look = origin.add(0.0D, 1.65D, 0.0D);
+            look = origin.add(up.scale(1.65D));
         }
 
         if (!active) {

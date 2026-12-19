@@ -1,7 +1,6 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
-import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -30,7 +29,8 @@ import java.util.Map;
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicRenderer {
-    private static final double MAX_RENDER_DISTANCE_SQ = 112.0D * 112.0D;
+    // Full-detail range; the legacy VFX_QUALITY setting no longer reduces this cinematic.
+    private static final double MAX_RENDER_DISTANCE_SQ = 192.0D * 192.0D;
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
@@ -40,32 +40,19 @@ public final class AtomicRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
-        AtomicVfx.Effect nearest = null;
-        AtomicVfx.Effect secondNearest = null;
-        double nearestDistanceSq = Double.POSITIVE_INFINITY;
-        double secondDistanceSq = Double.POSITIVE_INFINITY;
-        // Keep at most two casts visible without allocating/sorting a temporary list
-        // every frame. The render budget and detail level are unchanged.
-        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
-        double renderRange = quality == 0 ? 64.0D : quality == 1 ? 88.0D : 112.0D;
-        double maxRenderDistanceSq = renderRange * renderRange;
+        // Render every active Cosmic Atomic cast in range at the same authored detail.
+        // No nearest-two cap and no low/balanced quality tier can silently hide a player's cinematic.
+        boolean hasVisibleEffect = false;
         for (AtomicVfx.Effect fx : active.values()) {
             double dx = fx.x - cameraPos.x;
             double dy = fx.y - cameraPos.y;
             double dz = fx.z - cameraPos.z;
-            double distanceSq = dx * dx + dy * dy + dz * dz;
-            if (distanceSq > maxRenderDistanceSq) continue;
-            if (distanceSq < nearestDistanceSq) {
-                secondNearest = nearest;
-                secondDistanceSq = nearestDistanceSq;
-                nearest = fx;
-                nearestDistanceSq = distanceSq;
-            } else if (distanceSq < secondDistanceSq) {
-                secondNearest = fx;
-                secondDistanceSq = distanceSq;
+            if (dx*dx + dy*dy + dz*dz <= MAX_RENDER_DISTANCE_SQ) {
+                hasVisibleEffect = true;
+                break;
             }
         }
-        if (nearest == null) return;
+        if (!hasVisibleEffect) return;
 
         PoseStack pose = event.getPoseStack();
         Tesselator tessellator = Tesselator.getInstance();
@@ -82,13 +69,19 @@ public final class AtomicRenderer {
             if (atomicShader.getUniform("Time") != null) {
                 atomicShader.getUniform("Time").set((System.nanoTime() % 120_000_000_000L) / 1_000_000_000.0F);
             }
+            if (atomicShader.getUniform("CameraPos") != null) {
+                atomicShader.getUniform("CameraPos").set((float) cameraPos.x, (float) cameraPos.y, (float) cameraPos.z);
+            }
         } else {
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
         }
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
-            drawEffect(buffer, pose, cameraPos, nearest);
-            if (secondNearest != null && quality > 0) drawEffect(buffer, pose, cameraPos, secondNearest);
+            for (AtomicVfx.Effect fx : active.values()) {
+                double dx=fx.x-cameraPos.x, dy=fx.y-cameraPos.y, dz=fx.z-cameraPos.z;
+                if (dx*dx+dy*dy+dz*dz <= MAX_RENDER_DISTANCE_SQ)
+                    drawEffect(buffer, pose, cameraPos, fx);
+            }
             BufferUploader.drawWithShader(buffer.end());
         } finally {
             RenderSystem.depthMask(true);
@@ -181,7 +174,7 @@ public final class AtomicRenderer {
     private static void drawAtomicRelease(BufferBuilder b, Matrix4f m, float t) {
         float p = smooth(Math.min(1.0F, t / 200.0F));
         float flash = 1.0F - smooth(t / 36.0F);
-        float radius = 4.0F + 48.0F * p;
+        float radius = 4.0F + 96.0F * p;
         float fade = 1.0F - 0.72F * p;
 
         // The core has three separately moving shells: dark containment, violet plasma and white-hot center.
@@ -357,7 +350,7 @@ public final class AtomicRenderer {
     /** The finale retains broken orbit arcs and a few sparks instead of cutting to nothing. */
     private static void drawAfterglow(BufferBuilder b, Matrix4f m, float t) {
         float fade = 1.0F - smooth(Math.min(1.0F, t / 100.0F));
-        float radius = 48.0F + 9.0F * smooth(t / 100.0F);
+        float radius = 100.0F + 12.0F * smooth(t / 100.0F);
         drawTorus(b, m, new Vec3(0, 0.11D, 0), radius, 0.10F,
                 new Vec3(0, 1, 0), 0.47F, 0.18F, 0.92F, 0.62F * fade);
         drawTorus(b, m, new Vec3(0, 2.1D, 0), radius * 0.63F, 0.07F,

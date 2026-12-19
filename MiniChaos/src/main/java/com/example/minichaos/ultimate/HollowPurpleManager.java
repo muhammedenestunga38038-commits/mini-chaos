@@ -42,26 +42,27 @@ public final class HollowPurpleManager {
     private static final int[] STAGE_END={280,420,560,700};
     // A forward cylindrical corridor, intentionally smaller than Cosmic Atomic's crater.
     private static final double BEAM_LENGTH = 66.0D;
-    private static final double BEAM_HALF_WIDTH = 8.5D;
-    private static final double BEAM_HALF_HEIGHT = 6.5D;
+    private static final double BEAM_HALF_WIDTH = 13.0D;
+    private static final double BEAM_HALF_HEIGHT = 9.5D;
     private static final int IMPACT_DELAY_TICKS = 52; // Let the beam visibly reach full range before impact.
-    private static final int TERRAIN_MAX_BLOCKS = 25_000;
-    private static final int TERRAIN_BLOCKS_PER_TICK = 256;
+    private static final int TERRAIN_MAX_BLOCKS = 65_000;
+    private static final int TERRAIN_BLOCKS_PER_TICK = 900;
     private static final float MAX_BLOCK_HARDNESS = 50.0F;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
     private static final Map<UUID,State> ACTIVE=new ConcurrentHashMap<>();
     private static final class State {
         final Vec3 origin; final float yaw,pitch; final ResourceKey<Level> dimension;
-        final Vec3 forward, right;
+        final Vec3 forward, right, up;
         int elapsed; int stage;
         boolean impactApplied;
         final Set<UUID> hitTargets = new HashSet<>();
         BlockPos terrainOrigin; int terrainCursor;
         State(ServerPlayer p){
             origin=p.position(); yaw=p.getYRot(); pitch=p.getXRot(); dimension=p.level().dimension();
-            double radians=Math.toRadians(yaw);
-            forward=new Vec3(-Math.sin(radians),0,Math.cos(radians));
-            right=new Vec3(Math.cos(radians),0,Math.sin(radians));
+            double yawRadians=Math.toRadians(yaw), pitchRadians=Math.toRadians(pitch);
+            forward=new Vec3(-Math.sin(yawRadians)*Math.cos(pitchRadians),-Math.sin(pitchRadians),Math.cos(yawRadians)*Math.cos(pitchRadians)).normalize();
+            right=new Vec3(Math.cos(yawRadians),0,Math.sin(yawRadians)).normalize();
+            up=forward.cross(right).normalize();
         }
     }
     public static boolean begin(ServerPlayer p){
@@ -113,7 +114,7 @@ public final class HollowPurpleManager {
             Vec3 relative=target.position().add(0,target.getBbHeight()*0.5D,0).subtract(beamStart);
             double along=relative.dot(s.forward);
             double side=Math.abs(relative.dot(s.right));
-            double vertical=Math.abs(relative.y);
+            double vertical=Math.abs(relative.dot(s.up));
             if(along<0||along>BEAM_LENGTH||side>BEAM_HALF_WIDTH+target.getBbWidth()*0.5D
                     ||vertical>BEAM_HALF_HEIGHT+target.getBbHeight()*0.5D) continue;
             // One instantaneous full-damage hit per eligible living target for this cast; no damage-over-time.
@@ -132,14 +133,27 @@ public final class HollowPurpleManager {
 
     /** Precomputed cylinder along local +Z; rotate it to the caster's facing during processing. */
     private static List<BlockPos> buildBeamOffsets() {
-        List<BlockPos> offsets=new ArrayList<>(TERRAIN_MAX_BLOCKS);
+        // A broad, rounded beam corridor plus a terminal spherical impact cap.
+        java.util.Set<BlockPos> unique = new HashSet<>();
         int length=(int)BEAM_LENGTH;
-        int width=(int)BEAM_HALF_WIDTH;
-        int height=(int)BEAM_HALF_HEIGHT;
-        for(int z=0;z<=length;z++) for(int y=-height;y<=height;y++) for(int x=-width;x<=width;x++) {
-            double ellipse=(x*x)/(BEAM_HALF_WIDTH*BEAM_HALF_WIDTH)+(y*y)/(BEAM_HALF_HEIGHT*BEAM_HALF_HEIGHT);
-            if(ellipse<=1.0D) offsets.add(new BlockPos(x,y,z));
+        int width=(int)Math.ceil(BEAM_HALF_WIDTH);
+        int height=(int)Math.ceil(BEAM_HALF_HEIGHT);
+        for(int z=0;z<=length;z++) {
+            double endBulge = z > length - 9 ? 1.0D + .10D * (z - (length - 9)) / 9.0D : 1.0D;
+            for(int y=-height;y<=height;y++) for(int x=-width;x<=width;x++) {
+                double ellipse=(x*x)/(BEAM_HALF_WIDTH*BEAM_HALF_WIDTH*endBulge*endBulge)
+                        +(y*y)/(BEAM_HALF_HEIGHT*BEAM_HALF_HEIGHT*endBulge*endBulge);
+                if(ellipse<=1.0D) unique.add(new BlockPos(x,y,z));
+            }
         }
+        int capRadius=10;
+        for(int z=length-capRadius;z<=length+capRadius;z++) {
+            for(int y=-capRadius;y<=capRadius;y++) for(int x=-capRadius;x<=capRadius;x++) {
+                int dz=z-length;
+                if(x*x+y*y+dz*dz<=capRadius*capRadius) unique.add(new BlockPos(x,y,z));
+            }
+        }
+        List<BlockPos> offsets=new ArrayList<>(unique);
         offsets.sort(Comparator.comparingInt((BlockPos pos) -> pos.getZ())
                 .thenComparingInt(pos -> pos.getX() * pos.getX() + pos.getY() * pos.getY()));
         return List.copyOf(offsets);
@@ -154,9 +168,19 @@ public final class HollowPurpleManager {
         while(processed<TERRAIN_BLOCKS_PER_TICK&&s.terrainCursor<TERRAIN_MAX_BLOCKS&&s.terrainCursor<BEAM_OFFSETS.size()) {
             BlockPos offset=BEAM_OFFSETS.get(s.terrainCursor++); processed++;
             int dx=offset.getX(),dy=offset.getY(),dz=offset.getZ();
-            int rx=(int)Math.round(s.right.x*dx+s.forward.x*dz);
-            int rz=(int)Math.round(s.right.z*dx+s.forward.z*dz);
-            pos.set(baseX+rx,baseY+dy,baseZ+rz);
+            double radial = (dx*dx)/(BEAM_HALF_WIDTH*BEAM_HALF_WIDTH)
+                    + (dy*dy)/(BEAM_HALF_HEIGHT*BEAM_HALF_HEIGHT);
+            double edge = smooth((radial - .20D) / .80D);
+            long noise = (long)(dx * 73428767L) ^ (long)(dy * 912931L) ^ (long)(dz * 438289L);
+            noise = (noise ^ (noise >>> 33)) * 0xff51afd7ed558ccdL;
+            noise = (noise ^ (noise >>> 33)) * 0xc4ceb9fe1a85ec53L;
+            noise ^= noise >>> 33;
+            double sample = (noise & 0x7fffffffL) / (double)0x7fffffffL;
+            // The hot centre clears completely; the outer beam breaks into a visibly thinning fringe.
+            double removalChance = 1.0D - edge * .78D;
+            if (sample > removalChance) continue;
+            Vec3 rotated=s.right.scale(dx).add(s.up.scale(dy)).add(s.forward.scale(dz));
+            pos.set(baseX+(int)Math.round(rotated.x),baseY+(int)Math.round(rotated.y),baseZ+(int)Math.round(rotated.z));
             if(pos.getY()<level.getMinBuildHeight()||pos.getY()>=level.getMaxBuildHeight()
                     ||!level.getWorldBorder().isWithinBounds(pos)||!level.hasChunkAt(pos)) continue;
             BlockState state=level.getBlockState(pos);
@@ -169,12 +193,17 @@ public final class HollowPurpleManager {
         }
     }
 
+    private static double smooth(double value) {
+        double t = Math.max(0.0D, Math.min(1.0D, value));
+        return t * t * (3.0D - 2.0D * t);
+    }
+
     private static void sync(ServerPlayer p,State s){
         int stageStart = s.stage == 0 ? 0 : s.stage == 1 ? STAGE_END[0] : s.stage == 2 ? STAGE_END[1] : STAGE_END[2];
-        HollowPurpleFxPacket packet=new HollowPurpleFxPacket(p.getId(),s.stage,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.elapsed-stageStart);
+        HollowPurpleFxPacket packet=new HollowPurpleFxPacket(p.getId(),s.stage,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.pitch,s.elapsed-stageStart);
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),packet);
     }
-    private static void finish(ServerPlayer p,State s){if(ACTIVE.remove(p.getUUID(),s)){ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new HollowPurpleFxPacket(p.getId(),-1,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.elapsed));}}
+    private static void finish(ServerPlayer p,State s){if(ACTIVE.remove(p.getUUID(),s)){ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new HollowPurpleFxPacket(p.getId(),-1,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.pitch,s.elapsed));}}
     private static void play(ServerLevel l,Vec3 p,net.minecraft.sounds.SoundEvent sound,float volume,float pitch){l.playSound(null,p.x,p.y,p.z,sound,net.minecraft.sounds.SoundSource.PLAYERS,volume,pitch);}
     @SubscribeEvent public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer player) {

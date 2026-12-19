@@ -1,7 +1,6 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
-import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -12,6 +11,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -23,42 +23,38 @@ import java.util.Map;
 /** Custom world-space 3D geometry for the Hollow Purple cinematic. */
 @Mod.EventBusSubscriber(modid=MiniChaos.MOD_ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.FORGE)
 public final class HollowPurpleRenderer {
-    private static final double RANGE_SQ=112.0*112.0;
+    private static final double RANGE_SQ=160.0*160.0;
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_PARTICLES)return;
         Map<Integer,HollowPurpleVfx.Effect> all=HollowPurpleVfx.active();
         if(all.isEmpty())return;
         Camera camera=event.getCamera();
         Vec3 cameraPos=camera.getPosition();
-        HollowPurpleVfx.Effect nearest=null, secondNearest=null;
-        double nearestDistanceSq=Double.POSITIVE_INFINITY, secondDistanceSq=Double.POSITIVE_INFINITY;
-        // Keep the original nearest-two render budget without sorting/allocating a list each frame.
-        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
-        double renderRange = quality == 0 ? 64.0D : quality == 1 ? 88.0D : 112.0D;
-        double maxRenderDistanceSq = renderRange * renderRange;
-        for(HollowPurpleVfx.Effect fx:all.values()){
-            double dx=fx.x-cameraPos.x,dy=fx.y-cameraPos.y,dz=fx.z-cameraPos.z;
-            double distanceSq=dx*dx+dy*dy+dz*dz;
-            if(distanceSq>maxRenderDistanceSq)continue;
-            if(distanceSq<nearestDistanceSq){
-                secondNearest=nearest;secondDistanceSq=nearestDistanceSq;
-                nearest=fx;nearestDistanceSq=distanceSq;
-            }else if(distanceSq<secondDistanceSq){
-                secondNearest=fx;secondDistanceSq=distanceSq;
-            }
-        }
-        if(nearest==null)return;
         PoseStack pose=event.getPoseStack();
         Tesselator tess=Tesselator.getInstance();
         BufferBuilder b=tess.getBuilder();
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA,GlStateManager.DestFactor.ONE);
         RenderSystem.enableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        ShaderInstance plasmaShader = HollowPurpleShader.get();
+        if (plasmaShader != null) {
+            RenderSystem.setShader(() -> plasmaShader);
+            if (plasmaShader.getUniform("Time") != null) {
+                plasmaShader.getUniform("Time").set((System.nanoTime() % 120_000_000_000L) / 1_000_000_000.0F);
+            }
+            if (plasmaShader.getUniform("CameraPos") != null) {
+                plasmaShader.getUniform("CameraPos").set((float) cameraPos.x, (float) cameraPos.y, (float) cameraPos.z);
+            }
+        } else {
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        }
         b.begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
         try{
-            drawEffect(b,pose,cameraPos,nearest);
-            if(secondNearest!=null && quality>0)drawEffect(b,pose,cameraPos,secondNearest);
+            // Every nearby Hollow Purple cast is rendered at its full authored detail level.
+            for(HollowPurpleVfx.Effect fx:all.values()){
+                double dx=fx.x-cameraPos.x,dy=fx.y-cameraPos.y,dz=fx.z-cameraPos.z;
+                if(dx*dx+dy*dy+dz*dz<=RANGE_SQ)drawEffect(b,pose,cameraPos,fx);
+            }
             BufferUploader.drawWithShader(b.end());
         }finally{
             RenderSystem.depthMask(true);RenderSystem.enableCull();RenderSystem.enableDepthTest();
@@ -66,23 +62,23 @@ public final class HollowPurpleRenderer {
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
         }
     }
-
     private static void drawEffect(BufferBuilder b,PoseStack pose,Vec3 cameraPos,HollowPurpleVfx.Effect fx){
         Vec3 origin=new Vec3(fx.x,fx.y,fx.z);
         float t=fx.ageTicks();
-        double a=Math.toRadians(fx.yaw);
-        Vec3 forward=new Vec3(-Math.sin(a),0,Math.cos(a)).normalize();
-        Vec3 right=new Vec3(Math.cos(a),0,Math.sin(a)).normalize();
+        double yaw=Math.toRadians(fx.yaw), pitch=Math.toRadians(fx.pitch);
+        Vec3 forward=new Vec3(-Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).normalize();
+        Vec3 right=new Vec3(Math.cos(yaw),0,Math.sin(yaw)).normalize();
+        Vec3 up=forward.cross(right).normalize();
         pose.pushPose();
         pose.translate(origin.x-cameraPos.x,origin.y-cameraPos.y,origin.z-cameraPos.z);
         Matrix4f m=pose.last().pose();
-        if(fx.stage==0)convergence(b,m,t,right,forward);
-        else if(fx.stage==1)singularity(b,m,t,right,forward);
-        else if(fx.stage==2)projection(b,m,t,right,forward);
-        else afterimage(b,m,t,right,forward);
+        if(fx.stage==0)convergence(b,m,t,right,up,forward);
+        else if(fx.stage==1)singularity(b,m,t,right,up,forward);
+        else if(fx.stage==2)projection(b,m,t,right,up,forward);
+        else afterimage(b,m,t,right,up,forward);
         pose.popPose();
     }
-    private static void convergence(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
+    private static void convergence(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
         // Blue and Red are two distinct techniques, staged clearly in front of the player's hands.
         // Their lateral gap closes gradually; no decorative orbit rings surround the character.
         float gather=smooth(t/280f);
@@ -91,8 +87,8 @@ public final class HollowPurpleRenderer {
         Vec3 handPoint=new Vec3(0,1.48,0).add(f.scale(1.82));
         double separation=1.42D-.92D*gather;
         double bob=.075D*Math.sin(t*.055D);
-        Vec3 blue=handPoint.add(right.scale(-separation)).add(f.scale(.05*Math.sin(t*.045))).add(0,bob,0);
-        Vec3 red=handPoint.add(right.scale(separation)).add(f.scale(.05*Math.cos(t*.047))).add(0,-bob,0);
+        Vec3 blue=handPoint.add(right.scale(-separation)).add(f.scale(.05*Math.sin(t*.045))).add(up.scale(bob));
+        Vec3 red=handPoint.add(right.scale(separation)).add(f.scale(.05*Math.cos(t*.047))).add(up.scale(-bob));
         float sourceAlpha=1.0f-.92f*merge;
         double radius=.38D+.07D*gather;
         // Blue: saturated azure outer corona, cyan-white inner core.
@@ -106,12 +102,12 @@ public final class HollowPurpleRenderer {
 
         // Thin energy tethers form only during the final merge; they are open arcs, not rings.
         if(t>145f){
-            int strands=MiniChaosClientConfig.VFX_QUALITY.get()==0?3:5;
+            int strands=10;
             for(int i=0;i<strands;i++){
                 double u=(i+1.0)/(strands+1.0);
                 Vec3 a=blue.lerp(handPoint,u*.88);
                 Vec3 d=red.lerp(handPoint,u*.88);
-                Vec3 bend=handPoint.add(0,.18*Math.sin(t*.04+i),0);
+                Vec3 bend=handPoint.add(up.scale(.18*Math.sin(t*.04+i)));
                 segment(b,m,a,bend,.018,.18f,.52f,1f,.44f*sourceAlpha);
                 segment(b,m,bend,d,.018,1f,.18f,.25f,.44f*sourceAlpha);
             }
@@ -119,36 +115,61 @@ public final class HollowPurpleRenderer {
         // As the source energies meet, one violet-white forming core replaces them in place.
         if(merge>.02f){
             Vec3 core=handPoint.add(f.scale(.10));
-            sphere(b,m,core,.50*merge,.34f,.07f,.82f,.34f*merge,18,24);
-            sphere(b,m,core,.31*merge,.68f,.56f,1f,.76f*merge,18,22);
-            sphere(b,m,core,.16*merge,.98f,.96f,1f,.98f*merge,14,18);
+            sphere(b,m,core,.50*merge,.34f,.07f,.82f,.34f*merge,24,32);
+            sphere(b,m,core,.31*merge,.68f,.56f,1f,.76f*merge,22,30);
+            sphere(b,m,core,.16*merge,.98f,.96f,1f,.98f*merge,18,24);
+        }
+        // Blue and red plasma ribbons spiral inward on separate helical paths before collapsing into violet.
+        for(int polarity=0;polarity<2;polarity++){
+            Vec3 source=polarity==0?blue:red;
+            int ribbonCount=5;
+            for(int ribbon=0;ribbon<ribbonCount;ribbon++){
+                Vec3 previous=source;
+                for(int step=1;step<=40;step++){
+                    double u=step/40.0;
+                    double phase=t*.065+u*Math.PI*5.0+ribbon*Math.PI*2.0/ribbonCount+polarity*Math.PI;
+                    double ribbonRadius=(.10+.58*(1.0-u))*(1.0-.55*merge);
+                    Vec3 centre=source.lerp(handPoint,u);
+                    Vec3 next=centre.add(right.scale(Math.cos(phase)*ribbonRadius))
+                            .add(up.scale(Math.sin(phase)*ribbonRadius*.66))
+                            .add(f.scale(.10*Math.sin(phase*1.7)*u));
+                    if(polarity==0) segment(b,m,previous,next,.024,.13f,.56f,1f,.76f*sourceAlpha);
+                    else segment(b,m,previous,next,.024,1f,.16f,.22f,.74f*sourceAlpha);
+                    previous=next;
+                }
+            }
         }
         // Sparse forked arcs keep the charge alive without enclosing the player in geometry.
-        int arcCount=MiniChaosClientConfig.VFX_QUALITY.get()==0?2:4;
+        int arcCount=9;
         for(int i=0;i<arcCount;i++){
             double q=t*.021+i*Math.PI*2.0/arcCount;
-            Vec3 a=handPoint.add(right.scale(Math.cos(q)*.66)).add(0,.30*Math.sin(q*1.7),0);
-            Vec3 d=handPoint.add(right.scale(Math.cos(q+.78)*.98)).add(f.scale(.22*Math.sin(q))).add(0,.32*Math.cos(q*1.4),0);
-            arc(b,m,a,d,.014,.72f,.58f,1f,.38f*(1f-.35f*merge));
+            Vec3 a=handPoint.add(right.scale(Math.cos(q)*.66)).add(up.scale(.30*Math.sin(q*1.7)));
+            Vec3 d=handPoint.add(right.scale(Math.cos(q+.78)*.98)).add(f.scale(.22*Math.sin(q))).add(up.scale(.32*Math.cos(q*1.4)));
+            arc(b,m,a,d,up,.014,.72f,.58f,1f,.38f*(1f-.35f*merge));
         }
     }
-    private static void singularity(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
+    private static void singularity(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
         float pulse=1f+.055f*(float)Math.sin(t*.16f);
         Vec3 c=new Vec3(0,1.48,0).add(f.scale(1.92));
         // Purple-white density core. Its centre stays beyond the player's collision box.
-        sphere(b,m,c,.82*pulse,.20f,.025f,.56f,.32f,22,30);
-        sphere(b,m,c,.59*pulse,.42f,.12f,.88f,.62f,22,28);
-        sphere(b,m,c,.34*pulse,.78f,.68f,1f,.96f,20,26);
-        sphere(b,m,c,.16*pulse,1f,.99f,1f,1f,16,20);
-        int arcs=MiniChaosClientConfig.VFX_QUALITY.get()==0?4:7;
+        sphere(b,m,c,1.02*pulse,.13f,.012f,.43f,.24f,28,36);
+        sphere(b,m,c,.78*pulse,.30f,.055f,.72f,.48f,26,34);
+        sphere(b,m,c,.54*pulse,.52f,.24f,.94f,.74f,24,32);
+        sphere(b,m,c,.32*pulse,.80f,.72f,1f,.98f,22,30);
+        sphere(b,m,c,.145*pulse,1f,.99f,1f,1f,18,24);
+        int arcs=18;
         for(int i=0;i<arcs;i++){
             double q=t*.031+i*Math.PI*2.0/arcs;
-            Vec3 a=c.add(right.scale(Math.cos(q)*.58)).add(f.scale(Math.sin(q)*.38)).add(0,.22*Math.sin(q*1.9),0);
-            Vec3 d=c.add(right.scale(Math.cos(q+.72)*1.05)).add(f.scale(Math.sin(q+.72)*.64)).add(0,.38*Math.cos(q*1.3),0);
-            arc(b,m,a,d,.018,.70f,.46f,1f,.66f);
+            Vec3 a=c.add(right.scale(Math.cos(q)*.58)).add(f.scale(Math.sin(q)*.38)).add(up.scale(.22*Math.sin(q*1.9)));
+            Vec3 d=c.add(right.scale(Math.cos(q+.72)*1.05)).add(f.scale(Math.sin(q+.72)*.64)).add(up.scale(.38*Math.cos(q*1.3)));
+            arc(b,m,a,d,up,.018,.70f,.46f,1f,.66f);
         }
+        // Three true 3D toroidal energy shells intersect through the core, rather than flat orbit lines.
+        torus(b,m,c,1.12F,.035F,f,.72F,.42F,1.0F,.62F);
+        torus(b,m,c,.86F,.026F,right,.34F,.62F,1.0F,.52F);
+        torus(b,m,c,.72F,.022F,up,.88F,.45F,1.0F,.48F);
         // Short fragments are pulled into the core, not spun around it.
-        int fragments=MiniChaosClientConfig.VFX_QUALITY.get()==0?4:7;
+        int fragments=14;
         for(int i=0;i<fragments;i++){
             double q=i*Math.PI*2.0/fragments+t*.008;
             Vec3 from=c.add(right.scale(Math.cos(q)*1.2)).add(f.scale(Math.sin(q)*.88));
@@ -156,16 +177,21 @@ public final class HollowPurpleRenderer {
             segment(b,m,from,to,.026,.76f,.62f,1f,.62f);
         }
     }
-    private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
+    private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
         Vec3 start=new Vec3(0,1.48,0).add(f.scale(1.82));
         float grow=smooth(t/34f);
         double length=3+63*grow;
         float beamPulse=1.0f+.045f*(float)Math.sin(t*.22f);
         // Three independently animated shells create a broad violet body and a hard white-hot core.
-        taperedTube(b,m,start,f,length,.12,2.40*beamPulse,.38f,.08f,.88f,.24f);
-        taperedTube(b,m,start,f,length*.995,.22,4.25*beamPulse,.20f,.035f,.72f,.20f);
-        taperedTube(b,m,start,f,length*.985,.045,.62*beamPulse,.82f,.88f,1f,.90f);
-        taperedTube(b,m,start,f,length*.98,.40,3.85*beamPulse,.42f,.18f,1f,.13f);
+        taperedTube(b,m,start,f,length,.12,10.6*beamPulse,.32f,.045f,.82f,.34f);
+        taperedTube(b,m,start,f,length*.997,.22,8.45*beamPulse,.18f,.025f,.68f,.27f);
+        taperedTube(b,m,start,f,length*.989,.045,1.05*beamPulse,.86f,.91f,1f,.96f);
+        taperedTube(b,m,start,f,length*.98,.40,9.25*beamPulse,.42f,.14f,1f,.20f);
+
+        // Two high-resolution displaced plasma skins give the beam a genuinely volumetric,
+        // irregular surface. Their cross-sections ripple and twist independently of the core.
+        drawWarpedBeamSkin(b,m,start,f,right,up,length,10.15D,4.05D,t,.58F,.24F,1.0F,.22F*grow);
+        drawWarpedBeamSkin(b,m,start,f,right,up,length,7.15D,2.55D,-t*1.13D,.80F,.56F,1.0F,.25F*grow);
 
         // A compact luminous compression front travels down the beam; no closed rings.
         double travel=Math.min(length,2.0+((t*1.32)%Math.max(3.0,length)));
@@ -174,8 +200,7 @@ public final class HollowPurpleRenderer {
         sphere(b,m,travellingFront,.17,.96f,.92f,1f,.92f*grow,10,14);
 
         // Curved plasma streamers twist around the beam's length on both sides.
-        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
-        int streamerSegments = quality == 0 ? 28 : quality == 1 ? 42 : 58;
+        int streamerSegments = 96;
         for(int side=-1;side<=1;side+=2){
             Vec3 prev=start.add(right.scale(side*.35));
             for(int i=1;i<=streamerSegments;i++){
@@ -183,13 +208,13 @@ public final class HollowPurpleRenderer {
                 double wave=Math.sin(u*24+t*.13+side)*(.28+u*.52);
                 Vec3 next=start.add(f.scale(length*u))
                         .add(right.scale(side*(.35+wave)))
-                        .add(0,Math.cos(u*20+t*.11+side)*(.20+u*.36),0);
+                        .add(up.scale(Math.cos(u*20+t*.11+side)*(.20+u*.36)));
                 segment(b,m,prev,next,.070,.58f,.24f,1f,.67f);prev=next;
             }
         }
         // Four counter-rotating filaments add a layered, braided 3D silhouette.
-        int strandCount = quality == 0 ? 2 : quality == 1 ? 3 : 4;
-        int strandSegments = quality == 0 ? 32 : quality == 1 ? 48 : 64;
+        int strandCount = 8;
+        int strandSegments = 96;
         for(int strand=0;strand<strandCount;strand++){
             Vec3 prev=start.add(right.scale(.24));
             for(int i=1;i<=strandSegments;i++){
@@ -197,17 +222,65 @@ public final class HollowPurpleRenderer {
                 double radius=.42+.18*Math.sin(u*8+t*.05);
                 Vec3 next=start.add(f.scale(length*u))
                         .add(right.scale(Math.cos(q)*radius))
-                        .add(0,Math.sin(q)*radius,0);
+                        .add(up.scale(Math.sin(q)*radius));
                 segment(b,m,prev,next,.040,.74f,.46f,1f,.64f);prev=next;
             }
         }
+        // A translucent, twisted outer sheath adds volume around the bright core instead of leaving a bare tube.
+        for (int shell=0; shell<3; shell++) {
+            double shellRadius = 3.85D + shell*.48D;
+            double phase = t*.028D + shell*Math.PI*.66D;
+            Vec3 previous = start.add(right.scale(shellRadius));
+            for (int step=1; step<=120; step++) {
+                double u=step/120.0D;
+                double angle=phase + u*Math.PI*18.0D;
+                double wobble=.18D*Math.sin(u*31.0D-t*.11D+shell);
+                Vec3 next=start.add(f.scale(length*u))
+                        .add(right.scale(Math.cos(angle)*(shellRadius+wobble)))
+                        .add(up.scale(Math.sin(angle)*(shellRadius+wobble)));
+                segment(b,m,previous,next,.032D,.35F+.12F*shell,.16F,.98F,.24F*grow);
+                previous=next;
+            }
+        }
+
+        // Paired white-violet compression filaments pulse along the beam axis.
+        for (int filament=0;filament<12;filament++) {
+            double a=filament*Math.PI*2.0D/12.0D+t*.019D;
+            Vec3 previous=start.add(right.scale(Math.cos(a)*.21D)).add(up.scale(Math.sin(a)*.21D));
+            for (int step=1;step<=72;step++) {
+                double u=step/72.0D;
+                double twist=a+u*Math.PI*4.0D;
+                double r=.22D+.10D*Math.sin(u*9.0D+t*.06D);
+                Vec3 next=start.add(f.scale(length*u))
+                        .add(right.scale(Math.cos(twist)*r)).add(up.scale(Math.sin(twist)*r));
+                segment(b,m,previous,next,.025D,.86F,.76F,1.0F,.82F*grow);
+                previous=next;
+            }
+        }
+
+        // Broken spatial-shear crescents bend around the beam at staggered depths.
+        int shearBands = 24;
+        for (int band=0; band<shearBands; band++) {
+            double u=(band+1.0)/(shearBands+1.0);
+            Vec3 center=start.add(f.scale(length*u));
+            double phase=t*.035+band*1.71;
+            for (int arcPart=0; arcPart<3; arcPart++) {
+                double a0=phase+arcPart*2.094;
+                double a1=a0+.72;
+                Vec3 a=center.add(right.scale(Math.cos(a0)*(.78+u*.55)))
+                        .add(up.scale(Math.sin(a0)*(.78+u*.55)));
+                Vec3 d=center.add(right.scale(Math.cos(a1)*(.78+u*.55)))
+                        .add(up.scale(Math.sin(a1)*(.78+u*.55)));
+                segment(b,m,a,d,.026,.62f,.34f,1f,.42f);
+            }
+        }
         // Small side arcs flicker out from the outer shell without using vanilla particles.
-        for(int bolt=0;bolt<6;bolt++){
-            double u=.12+bolt*.145;
+        for(int bolt=0;bolt<14;bolt++){
+            double u=.055+bolt*.067;
             double q=t*.075+bolt*2.31;
-            Vec3 base=start.add(f.scale(length*u)).add(right.scale(Math.cos(q)*1.65)).add(0,Math.sin(q)*1.65,0);
+            Vec3 base=start.add(f.scale(length*u)).add(right.scale(Math.cos(q)*1.65)).add(up.scale(Math.sin(q)*1.65));
             Vec3 tip=base.add(right.scale(Math.cos(q+1.1)*(.55+.22*Math.sin(t*.12+bolt))))
-                    .add(0,.42*Math.sin(t*.16+bolt*1.7),0).add(f.scale(.18*Math.cos(q)));
+                    .add(up.scale(.42*Math.sin(t*.16+bolt*1.7))).add(f.scale(.18*Math.cos(q)));
             segment(b,m,base,tip,.035,.66f,.42f,1f,.68f);
         }
 
@@ -220,45 +293,96 @@ public final class HollowPurpleRenderer {
         sphere(b,m,end,.68*impactPulse,.62f,.32f,1f,.58f*impactIn,20,26);
         sphere(b,m,end,.30*impactPulse,.92f,.90f,1f,.88f*impactIn,18,22);
         if(impactAge>=0){
-            double radius=.65+Math.max(0,impactAge)*.24;
-            // A broken radial corona reads as a spatial shock front without mechanical orbit bands.
-            sphere(b,m,end,Math.min(6.4,radius*.30),.54f,.30f,1f,.22f*impactFade,12,16);
-            // Eight outward energy spokes briefly form a readable radial shock-bloom.
-            if(impactAge<30){
-                for(int spoke=0;spoke<8;spoke++){
-                    double q=spoke*Math.PI/4+impactAge*.018;
-                    Vec3 radial=right.scale(Math.cos(q)).add(0,Math.sin(q),0).normalize();
-                    Vec3 a=end.add(radial.scale(.35));
-                    Vec3 d=end.add(radial.scale(1.8+impactAge*.18)).add(f.scale(.10*Math.sin(q*3+t*.07)));
-                    segment(b,m,a,d,.052,.82f,.60f,1f,.72f*impactFade);
+            double radius=.95+Math.max(0,impactAge)*.39;
+            // The impact bloom has three intersecting volumetric shock shells, not one flat ring.
+            sphere(b,m,end,Math.min(13.0,radius*.56),.36f,.11f,.92f,.19f*impactFade,28,36);
+            sphere(b,m,end,Math.min(8.0,radius*.37),.70f,.48f,1f,.24f*impactFade,24,32);
+            torus(b,m,end,(float)Math.min(12.4,radius),.085F,f,.68F,.35F,1.0F,.68F*impactFade);
+            torus(b,m,end,(float)Math.min(9.2,radius*.82),.062F,right,.42F,.62F,1.0F,.52F*impactFade);
+            torus(b,m,end,(float)Math.min(8.5,radius*.74),.052F,up,.91F,.55F,1.0F,.46F*impactFade);
+            // Twenty asymmetrical fracture lances make the impact read as a spatial rupture.
+            if(impactAge<42){
+                for(int spoke=0;spoke<20;spoke++){
+                    double q=spoke*Math.PI*2.0/20.0+impactAge*.014;
+                    Vec3 radial=right.scale(Math.cos(q)).add(up.scale(Math.sin(q))).normalize();
+                    double reach=2.0+impactAge*.25+Math.sin(spoke*1.9)*.52;
+                    Vec3 a=end.add(radial.scale(.22));
+                    Vec3 elbow=end.add(radial.scale(reach*.58)).add(f.scale(.18*Math.sin(q*3+t*.07)));
+                    Vec3 d=end.add(radial.scale(reach)).add(f.scale(.32*Math.cos(q*2.0+t*.05)));
+                    segment(b,m,a,elbow,.060,.92f,.72f,1f,.80f*impactFade);
+                    segment(b,m,elbow,d,.038,.62f,.35f,1f,.64f*impactFade);
                 }
+            }
+            // A final pale inner shell contracts into the hit point while the violet perimeter fades.
+            float collapse=smooth((impactAge-22.0F)/18.0F);
+            if(collapse>0.0F){
+                sphere(b,m,end,.42*(1.0-collapse*.45),.84f,.72f,1f,.34f*impactFade,18,24);
+                torus(b,m,end,(float)(4.0+collapse*5.5),.040F,f,.88F,.73F,1.0F,.38F*impactFade);
             }
         }
     }
 
-    private static void afterimage(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
+    private static void afterimage(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
         float fade=1f-smooth(t/140f);
         Vec3 impact=new Vec3(0,1.48,0).add(f.scale(67.82));
-        sphere(b,m,impact,.62,.48f,.22f,.96f,.24f*fade,16,20);
-        int rays=MiniChaosClientConfig.VFX_QUALITY.get()==0?6:10;
+        sphere(b,m,impact,.82,.48f,.22f,.96f,.28f*fade,24,32);
+        sphere(b,m,impact,.34,.90f,.82f,1f,.40f*fade,20,28);
+        int rays=18;
         for(int i=0;i<rays;i++){
             double q=i*Math.PI*2.0/rays+t*.004;
-            Vec3 radial=right.scale(Math.cos(q)).add(0,.35*Math.sin(q*1.4),0).add(f.scale(Math.sin(q))).normalize();
+            Vec3 radial=right.scale(Math.cos(q)).add(up.scale(.35*Math.sin(q*1.4))).add(f.scale(Math.sin(q))).normalize();
             Vec3 a=impact.add(radial.scale(.30));
             Vec3 d=impact.add(radial.scale(1.4+Math.min(3.2,t*.035)));
             segment(b,m,a,d,.025,.72f,.54f,1f,.42f*fade);
         }
-        for(int i=0;i<12;i++){
-            double u=i/11.0;
+        torus(b,m,impact,3.2F,.060F,up,.62F,.38F,1F,.42F*fade);
+        torus(b,m,impact,2.2F,.050F,f,.88F,.62F,1F,.34F*fade);
+        torus(b,m,impact,1.55F,.042F,right,.52F,.32F,1F,.30F*fade);
+        for(int i=0;i<20;i++){
+            double u=i/19.0;
             double drift=(t*.045+i*.73)%2.8;
             Vec3 bead=new Vec3(0,1.48,0).add(f.scale(49*(1-u)+1.82-drift))
                     .add(right.scale(Math.sin(t*.035+i*1.7)*(.25+u*.45)))
-                    .add(0,Math.cos(t*.04+i*2.1)*(.18+u*.32),0);
+                    .add(up.scale(Math.cos(t*.04+i*2.1)*(.18+u*.32)));
             sphere(b,m,bead,.045+.035*(1-u),.48f,.35f,1f,.42f*fade,7,9);
         }
         Vec3 handPoint=new Vec3(0,1.48,0).add(f.scale(1.82));
         sphere(b,m,handPoint,.22,.52f,.30f,1f,.16f*fade,12,16);
     }
+    /** Dense, animated 3D ribbon shell with a distorted cross-section around the beam axis. */
+    private static void drawWarpedBeamSkin(BufferBuilder b, Matrix4f m, Vec3 start, Vec3 forward,
+                                           Vec3 right, Vec3 up, double length, double startRadius,
+                                           double endRadius, float time, float red, float green,
+                                           float blue, float alpha) {
+        final int sections=128, sides=32;
+        for(int section=0; section<sections; section++) {
+            double u0=section/(double)sections, u1=(section+1)/(double)sections;
+            double taper0=startRadius+(endRadius-startRadius)*smooth((float)u0);
+            double taper1=startRadius+(endRadius-startRadius)*smooth((float)u1);
+            for(int side=0; side<sides; side++) {
+                double a0=2.0D*Math.PI*side/sides, a1=2.0D*Math.PI*(side+1)/sides;
+                Vec3 p00=warpedBeamPoint(start,forward,right,up,length,u0,a0,taper0,time);
+                Vec3 p01=warpedBeamPoint(start,forward,right,up,length,u0,a1,taper0,time);
+                Vec3 p10=warpedBeamPoint(start,forward,right,up,length,u1,a0,taper1,time);
+                Vec3 p11=warpedBeamPoint(start,forward,right,up,length,u1,a1,taper1,time);
+                float shimmer=(float)(.82D+.18D*Math.sin(a0*7.0D+u0*29.0D-time*.14D));
+                float edge=(float)(.80D+.20D*Math.cos(a0*5.0D-u0*17.0D+time*.09D));
+                tri(b,m,p00,p10,p11,red*shimmer,green*shimmer,blue,alpha*edge);
+                tri(b,m,p00,p11,p01,red*edge,green*edge,blue,alpha*shimmer);
+            }
+        }
+    }
+
+    private static Vec3 warpedBeamPoint(Vec3 start,Vec3 forward,Vec3 right,Vec3 up,
+                                        double length,double u,double angle,double radius,float time) {
+        double ripple=1.0D+.085D*Math.sin(angle*7.0D+u*31.0D+time*.12D)
+                +.045D*Math.sin(angle*13.0D-u*19.0D-time*.17D);
+        double r=radius*ripple;
+        double drift=.16D*Math.sin(u*22.0D+time*.08D);
+        Vec3 center=start.add(forward.scale(length*u)).add(right.scale(drift));
+        return center.add(right.scale(Math.cos(angle)*r)).add(up.scale(Math.sin(angle)*r));
+    }
+
     private static void sphere(BufferBuilder b,Matrix4f m,Vec3 c,double r,float cr,float cg,float cb,float alpha,int rings,int sides){
         for(int y=0;y<rings;y++){double p0=-Math.PI/2+Math.PI*y/rings,p1=-Math.PI/2+Math.PI*(y+1)/rings;
             for(int x=0;x<sides;x++){double q0=2*Math.PI*x/sides,q1=2*Math.PI*(x+1)/sides;
@@ -268,7 +392,7 @@ public final class HollowPurpleRenderer {
     }
     private static Vec3 sp(Vec3 c,double r,double p,double q){return c.add(r*Math.cos(p)*Math.cos(q),r*Math.sin(p),r*Math.cos(p)*Math.sin(q));}
     private static void torus(BufferBuilder b,Matrix4f m,Vec3 c,float major,float minor,Vec3 normal,float r,float g,float blue,float alpha){
-        Vec3 n=normal.normalize(),u=Math.abs(n.y)<.9?new Vec3(0,1,0).cross(n).normalize():new Vec3(1,0,0);Vec3 v=n.cross(u).normalize();int seg=56,side=8;
+        Vec3 n=normal.normalize(),u=Math.abs(n.y)<.9?new Vec3(0,1,0).cross(n).normalize():new Vec3(1,0,0);Vec3 v=n.cross(u).normalize();int seg=88,side=12;
         for(int i=0;i<seg;i++)for(int j=0;j<side;j++){
             Vec3 a=tor(c,u,v,major,minor,i,j,seg,side),bb=tor(c,u,v,major,minor,i+1,j,seg,side),cc=tor(c,u,v,major,minor,i+1,j+1,seg,side),d=tor(c,u,v,major,minor,i,j+1,seg,side);
             tri(b,m,a,bb,cc,r,g,blue,alpha);tri(b,m,a,cc,d,r,g,blue,alpha);
@@ -280,7 +404,7 @@ public final class HollowPurpleRenderer {
         Vec3 f=direction.normalize(),u=new Vec3(0,1,0).cross(f);
         if(u.lengthSqr()<1e-5)u=new Vec3(1,0,0);
         u=u.normalize();Vec3 v=f.cross(u).normalize();
-        final int sections=10,sides=16;
+        final int sections=24,sides=24;
         for(int i=0;i<sections;i++){
             double t0=i/(double)sections,t1=(i+1)/(double)sections;
             double radius0=startRadius+(endRadius-startRadius)*smooth((float)t0);
@@ -296,8 +420,8 @@ public final class HollowPurpleRenderer {
             }
         }
     }
-    private static void arc(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 d,double width,float r,float g,float blue,float alpha){
-        Vec3 prev=a;for(int i=1;i<=12;i++){double u=i/12.0;Vec3 p=a.lerp(d,u).add(0,Math.sin(u*Math.PI)*.28,0);segment(b,m,prev,p,width,r,g,blue,alpha);prev=p;}
+    private static void arc(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 d,Vec3 up,double width,float r,float g,float blue,float alpha){
+        Vec3 prev=a;for(int i=1;i<=24;i++){double u=i/24.0;Vec3 p=a.lerp(d,u).add(up.scale(Math.sin(u*Math.PI)*.28));segment(b,m,prev,p,width,r,g,blue,alpha);prev=p;}
     }
     private static void segment(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 c,double w,float r,float g,float blue,float alpha){Vec3 d=c.subtract(a);if(d.lengthSqr()<1e-8)return;Vec3 side=d.cross(new Vec3(0,1,0));if(side.lengthSqr()<1e-6)side=d.cross(new Vec3(1,0,0));side=side.normalize().scale(w);tri(b,m,a.add(side),a.subtract(side),c.add(side),r,g,blue,alpha);tri(b,m,a.subtract(side),c.subtract(side),c.add(side),r,g,blue,alpha);}
     private static void tri(BufferBuilder b,Matrix4f m,Vec3 a,Vec3 c,Vec3 d,float r,float g,float blue,float alpha){vertex(b,m,a,r,g,blue,alpha);vertex(b,m,c,r,g,blue,alpha);vertex(b,m,d,r,g,blue,alpha);}
