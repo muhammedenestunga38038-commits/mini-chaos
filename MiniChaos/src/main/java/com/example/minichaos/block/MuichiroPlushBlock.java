@@ -19,8 +19,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** A large, placeable seated chibi Muichiro-inspired plush decoration. */
 public final class MuichiroPlushBlock extends HorizontalDirectionalBlock implements EntityBlock {
-    private static final VoxelShape SHAPE = Shapes.box(1.5 / 16.0, 0.0, 1.5 / 16.0,
-            14.5 / 16.0, 1.0, 14.5 / 16.0);
+    // The rendered plush is wider and taller than a vanilla cube; collision follows its actual silhouette.
+    private static final VoxelShape SHAPE = Shapes.box(-0.25D, 0.0D, -0.25D,
+            1.25D, 2.12D, 1.25D);
 
     public MuichiroPlushBlock(Properties properties) {
         super(properties);

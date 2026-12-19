@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -45,18 +47,30 @@ public final class AtomicManager {
     private static final int DETONATION_TICKS = 200;
     private static final int FADE_TICKS = 100;
 
-    // Large, shallow roughly 70-block-wide crater. Blocks are removed in small server batches.
-    public static final double EFFECT_RADIUS = 48.0D;
-    private static final int TERRAIN_RADIUS = 38;
-    private static final int TERRAIN_VERTICAL_RADIUS = 14;
-    private static final double TERRAIN_VERTICAL_STRETCH = 2.2D;
-    private static final int MAX_TERRAIN_POSITIONS = 80_000;
-    private static final int TERRAIN_BLOCKS_PER_TICK = 650;
+    // Keep the original entity-effect radius and every visual/cinematic value unchanged.
+    public static final double ENTITY_EFFECT_RADIUS = 48.0D;
+    // Requested physical terrain radius: 338 blocks from the blast centre.
+    private static final int TERRAIN_RADIUS = 338;
+    private static final int MAX_CRATER_DEPTH = 46;
+    private static final int TERRAIN_BLOCKS_PER_TICK = 6_000;
     private static final float MAX_BLOCK_HARDNESS = 50.0F;
-    // The 100k-position crater is prepared off-thread during the long cinematic charge.
-    // This avoids doing a large sort during class loading or on the detonation tick.
+    // A sorted 2-D column map is much smaller than precomputing millions of 3-D block positions.
+    // It is prepared during the long charge and shared by subsequent casts.
     private static final AtomicReference<CompletableFuture<List<BlockPos>>> TERRAIN_OFFSETS =
             new AtomicReference<>();
+    private static final Map<UUID, TerrainJob> TERRAIN_JOBS = new ConcurrentHashMap<>();
+
+    private static final class TerrainJob {
+        final ServerLevel level;
+        final BlockPos center;
+        int columnCursor;
+        int x, z, nextY, bottomY;
+        boolean columnActive;
+        TerrainJob(ServerLevel level, BlockPos center) {
+            this.level = level;
+            this.center = center.immutable();
+        }
+    }
 
     private static final class State {
         final Vec3 origin;
@@ -64,8 +78,6 @@ public final class AtomicManager {
         final ResourceKey<Level> dimension;
         final Vec3 forward;
         int stage, ticks;
-        BlockPos terrainBase;
-        int terrainCursor;
         State(ServerPlayer p) {
             origin = p.position(); yaw = p.getYRot(); pitch = p.getXRot();
             dimension = p.level().dimension();
@@ -134,9 +146,6 @@ public final class AtomicManager {
             finish(player, s);
             return;
         }
-        if (s.stage == 1 && s.terrainBase != null) {
-            processTerrainBatch((ServerLevel) player.level(), s);
-        }
         if (s.ticks % 5 == 0) sync(player, s);
     }
 
@@ -149,11 +158,11 @@ public final class AtomicManager {
 
     private static void applyBlast(ServerLevel level, ServerPlayer owner, State s) {
         Vec3 center = s.origin.add(s.forward.scale(8.0D)).add(0, 1.0D, 0);
-        AABB bounds = new AABB(center, center).inflate(EFFECT_RADIUS);
+        AABB bounds = new AABB(center, center).inflate(ENTITY_EFFECT_RADIUS);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
                 e -> AbilityTargeting.canDamage(owner, e))) {
             double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
-            if (distance > EFFECT_RADIUS) continue;
+            if (distance > ENTITY_EFFECT_RADIUS) continue;
             // The configured value is the actual hit amount, not a centre-point multiplier.
             target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.ATOMIC_DAMAGE.get().floatValue());
             Vec3 away = target.position().subtract(center);
@@ -165,8 +174,10 @@ public final class AtomicManager {
         // Preserve the cinematic crater by default, but let server owners disable terrain edits.
         if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) {
             preloadTerrainOffsets();
-            s.terrainBase = BlockPos.containing(center);
-            s.terrainCursor = 0;
+            // The terrain job outlives the cinematic state, so the crater can finish
+            // after the camera and player controls have already been restored.
+            BlockPos terrainCenter = BlockPos.containing(center.x, s.origin.y, center.z);
+            TERRAIN_JOBS.put(UUID.randomUUID(), new TerrainJob(level, terrainCenter));
         }
     }
 
@@ -179,63 +190,102 @@ public final class AtomicManager {
         }
     }
 
-    /** Build one shared, distance-sorted ellipsoid so each cast does not allocate/sort it again. */
+    /** Build a radial list of every X/Z column inside the requested 338-block footprint. */
     private static List<BlockPos> buildTerrainOffsets() {
-        List<BlockPos> offsets = new ArrayList<>(100_000);
+        List<BlockPos> columns = new ArrayList<>(360_000);
         double radiusSq = TERRAIN_RADIUS * (double) TERRAIN_RADIUS;
         for (int dx = -TERRAIN_RADIUS; dx <= TERRAIN_RADIUS; dx++) {
-            for (int dy = -TERRAIN_VERTICAL_RADIUS; dy <= TERRAIN_VERTICAL_RADIUS; dy++) {
-                for (int dz = -TERRAIN_RADIUS; dz <= TERRAIN_RADIUS; dz++) {
-                    double y = dy * TERRAIN_VERTICAL_STRETCH;
-                    double distanceSq = dx * (double) dx + dz * (double) dz + y * y;
-                    if (distanceSq <= radiusSq) offsets.add(new BlockPos(dx, dy, dz));
-                }
+            for (int dz = -TERRAIN_RADIUS; dz <= TERRAIN_RADIUS; dz++) {
+                double distanceSq = dx * (double) dx + dz * (double) dz;
+                if (distanceSq <= radiusSq) columns.add(new BlockPos(dx, 0, dz));
             }
         }
-        offsets.sort(Comparator.comparingDouble(pos -> {
-            double y = pos.getY() * TERRAIN_VERTICAL_STRETCH;
-            return pos.getX() * (double) pos.getX() + pos.getZ() * (double) pos.getZ() + y * y;
-        }));
-        return List.copyOf(offsets);
+        columns.sort(Comparator.comparingInt(pos -> pos.getX() * pos.getX() + pos.getZ() * pos.getZ()));
+        return List.copyOf(columns);
     }
 
     /**
-     * Gradually removes the 76-block-wide shallow crater. No item entities are spawned:
-     * dropping tens of thousands of blocks would overwhelm the world with entities.
-     * Block entities, unbreakable blocks and very hard blocks remain protected.
+     * Process pending craters independently from the caster's 25-second cinematic.
+     * Each column is cut from its real surface height with a smooth bowl profile.
+     * Only already-loaded chunks are touched; this avoids silently force-loading
+     * more than a thousand chunks in the middle of a combat ability.
      */
-    private static void processTerrainBatch(ServerLevel level, State s) {
-        if (s.terrainBase == null || s.terrainCursor >= MAX_TERRAIN_POSITIONS) return;
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || TERRAIN_JOBS.isEmpty()) return;
+        int jobBudget = Math.max(1, TERRAIN_BLOCKS_PER_TICK / TERRAIN_JOBS.size());
+        for (Map.Entry<UUID, TerrainJob> entry : TERRAIN_JOBS.entrySet()) {
+            TerrainJob job = entry.getValue();
+            if (processTerrainBatch(job, jobBudget)) {
+                TERRAIN_JOBS.remove(entry.getKey(), job);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        TERRAIN_JOBS.clear();
+    }
+
+    /** @return true once every column in the 338-block circle has been considered. */
+    private static boolean processTerrainBatch(TerrainJob job, int budget) {
         CompletableFuture<List<BlockPos>> future = TERRAIN_OFFSETS.get();
-        if (future == null || !future.isDone()) return;
-        final List<BlockPos> offsets;
+        if (future == null || !future.isDone()) return false;
+        final List<BlockPos> columns;
         try {
-            offsets = future.join();
+            columns = future.join();
         } catch (CompletionException failedBuild) {
-            // A failed optional crater cache must not interrupt the ultimate or its damage.
-            s.terrainBase = null;
-            return;
+            return true; // A failed optional crater cache never interrupts damage or visuals.
         }
-        if (s.terrainCursor >= offsets.size()) return;
-        int processed = 0;
+        ServerLevel level = job.level;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        final int baseX = s.terrainBase.getX(), baseY = s.terrainBase.getY(), baseZ = s.terrainBase.getZ();
-        while (processed < TERRAIN_BLOCKS_PER_TICK
-                && s.terrainCursor < MAX_TERRAIN_POSITIONS
-                && s.terrainCursor < offsets.size()) {
-            BlockPos offset = offsets.get(s.terrainCursor++);
+        int processed = 0;
+        while (processed < budget) {
+            if (!job.columnActive) {
+                if (job.columnCursor >= columns.size()) return true;
+                BlockPos offset = columns.get(job.columnCursor++);
+                processed++; // Count empty or unloaded columns too, keeping server-tick work bounded.
+                job.x = job.center.getX() + offset.getX();
+                job.z = job.center.getZ() + offset.getZ();
+                pos.set(job.x, level.getMinBuildHeight(), job.z);
+                if (!level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) continue;
+
+                int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, job.x, job.z) - 1;
+                if (surfaceY < level.getMinBuildHeight()) continue;
+                double radius = Math.sqrt(offset.getX() * (double) offset.getX()
+                        + offset.getZ() * (double) offset.getZ());
+                double radial = Math.max(0.0D, 1.0D - radius / TERRAIN_RADIUS);
+                // Deep centre, broad sloped walls and a smooth taper at the 338-block rim.
+                double subtleRim = 1.0D + 0.045D * Math.sin(job.x * 0.031D) * Math.cos(job.z * 0.027D);
+                int depth = Math.max(1, Math.min(MAX_CRATER_DEPTH,
+                        (int)Math.ceil(MAX_CRATER_DEPTH * Math.pow(radial, 1.42D) * subtleRim)));
+                job.nextY = Math.min(surfaceY, level.getMaxBuildHeight() - 1);
+                job.bottomY = Math.max(level.getMinBuildHeight(), surfaceY - depth + 1);
+                job.columnActive = job.nextY >= job.bottomY;
+                if (!job.columnActive) continue;
+            }
+
+            pos.set(job.x, job.nextY, job.z);
+            job.nextY--;
             processed++;
-            pos.set(baseX + offset.getX(), baseY + offset.getY(), baseZ + offset.getZ());
-            if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()) continue;
-            if (!level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) continue;
+            if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()
+                    || !level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) {
+                job.columnActive = false;
+                continue;
+            }
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || state.hasBlockEntity() || level.getBlockEntity(pos) != null) continue;
+            if (state.isAir() || state.hasBlockEntity() || level.getBlockEntity(pos) != null) {
+                if (job.nextY < job.bottomY) job.columnActive = false;
+                continue;
+            }
             float hardness = state.getDestroySpeed(level, pos);
-            if (hardness < 0.0F || hardness > MAX_BLOCK_HARDNESS) continue;
-            // Direct state replacement: no drops, no loot calculation, no mobGriefing dependency.
-            // UPDATE_CLIENTS synchronizes the removal without a costly neighbor-update cascade.
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            if (hardness >= 0.0F && hardness <= MAX_BLOCK_HARDNESS) {
+                // No item drops: the crater removes actual world blocks without spawning millions of entities.
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            if (job.nextY < job.bottomY) job.columnActive = false;
         }
+        return job.columnCursor >= columns.size() && !job.columnActive;
     }
 
     private static void sync(ServerPlayer player, State s) {

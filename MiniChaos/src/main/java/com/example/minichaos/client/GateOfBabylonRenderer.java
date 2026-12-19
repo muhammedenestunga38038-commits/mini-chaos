@@ -105,9 +105,12 @@ public final class GateOfBabylonRenderer {
             Vec3 center = right.scale(GateProjectileLayout.portalX(i) * opening)
                     .add(up.scale(GateProjectileLayout.portalY(i) * (0.70D + 0.30D * opening)))
                     .subtract(forward.scale(GateProjectileLayout.portalDepth(i)));
+            Vec3 gateForward = GateProjectileLayout.portalForward(i, forward, right, up);
+            Vec3 gateRight = GateProjectileLayout.portalRight(i, forward, right, up);
+            Vec3 gateUp = GateProjectileLayout.portalUp(i, forward, right, up);
             float pulse = 1.0F + .035F * (float)Math.sin(age * .105F + i * .37F);
             float radius = (float)(GateProjectileLayout.portalRadius(i) * pulse * (0.72F + 0.28F * opening));
-            drawGate(b, matrix, center, right, up, forward, radius, age, alpha * opening, i, ornamentLevel);
+            drawGate(b, matrix, center, gateRight, gateUp, gateForward, radius, age, alpha * opening, i, ornamentLevel);
         }
         // A few long parallax filaments tie the dense 150-gate wall together.
         if (ornamentLevel > 0) {
@@ -146,7 +149,7 @@ public final class GateOfBabylonRenderer {
                 Vec3 rolledSide = side.scale(Math.cos(spin)).add(up.scale(Math.sin(spin))).normalize();
 
                 float bladeAlpha = alpha * fade;
-                drawWeapon(b, m, tail, tip, flight, rolledSide, 0, bladeAlpha);
+                drawWeapon(b, m, tail, tip, flight, rolledSide, GateProjectileLayout.weaponType(wave, i), bladeAlpha);
                 // Two tapered-looking gold streaks follow the sword instead of a straight static line.
                 for (int streak = 1; streak <= 2; streak++) {
                     double ago = 1.0D + streak * 1.8D;

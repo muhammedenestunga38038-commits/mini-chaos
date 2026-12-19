@@ -159,13 +159,13 @@ public final class HollowPurpleRenderer {
     private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
         Vec3 start=new Vec3(0,1.48,0).add(f.scale(1.82));
         float grow=smooth(t/34f);
-        double length=3+57*grow;
+        double length=3+63*grow;
         float beamPulse=1.0f+.045f*(float)Math.sin(t*.22f);
         // Three independently animated shells create a broad violet body and a hard white-hot core.
-        taperedTube(b,m,start,f,length,.12,1.85*beamPulse,.38f,.08f,.88f,.24f);
-        taperedTube(b,m,start,f,length*.995,.22,3.35*beamPulse,.20f,.035f,.72f,.20f);
+        taperedTube(b,m,start,f,length,.12,2.40*beamPulse,.38f,.08f,.88f,.24f);
+        taperedTube(b,m,start,f,length*.995,.22,4.25*beamPulse,.20f,.035f,.72f,.20f);
         taperedTube(b,m,start,f,length*.985,.045,.62*beamPulse,.82f,.88f,1f,.90f);
-        taperedTube(b,m,start,f,length*.98,.40,2.85*beamPulse,.42f,.18f,1f,.13f);
+        taperedTube(b,m,start,f,length*.98,.40,3.85*beamPulse,.42f,.18f,1f,.13f);
 
         // A compact luminous compression front travels down the beam; no closed rings.
         double travel=Math.min(length,2.0+((t*1.32)%Math.max(3.0,length)));
@@ -222,14 +222,14 @@ public final class HollowPurpleRenderer {
         if(impactAge>=0){
             double radius=.65+Math.max(0,impactAge)*.24;
             // A broken radial corona reads as a spatial shock front without mechanical orbit bands.
-            sphere(b,m,end,Math.min(3.2,radius*.22),.54f,.30f,1f,.22f*impactFade,12,16);
+            sphere(b,m,end,Math.min(6.4,radius*.30),.54f,.30f,1f,.22f*impactFade,12,16);
             // Eight outward energy spokes briefly form a readable radial shock-bloom.
             if(impactAge<30){
                 for(int spoke=0;spoke<8;spoke++){
                     double q=spoke*Math.PI/4+impactAge*.018;
                     Vec3 radial=right.scale(Math.cos(q)).add(0,Math.sin(q),0).normalize();
                     Vec3 a=end.add(radial.scale(.35));
-                    Vec3 d=end.add(radial.scale(1.2+impactAge*.13)).add(f.scale(.10*Math.sin(q*3+t*.07)));
+                    Vec3 d=end.add(radial.scale(1.8+impactAge*.18)).add(f.scale(.10*Math.sin(q*3+t*.07)));
                     segment(b,m,a,d,.052,.82f,.60f,1f,.72f*impactFade);
                 }
             }
@@ -238,7 +238,7 @@ public final class HollowPurpleRenderer {
 
     private static void afterimage(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
         float fade=1f-smooth(t/140f);
-        Vec3 impact=new Vec3(0,1.48,0).add(f.scale(61.82));
+        Vec3 impact=new Vec3(0,1.48,0).add(f.scale(67.82));
         sphere(b,m,impact,.62,.48f,.22f,.96f,.24f*fade,16,20);
         int rays=MiniChaosClientConfig.VFX_QUALITY.get()==0?6:10;
         for(int i=0;i<rays;i++){

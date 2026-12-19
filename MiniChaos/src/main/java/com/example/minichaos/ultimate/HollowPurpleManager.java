@@ -41,12 +41,12 @@ public final class HollowPurpleManager {
     private static final int TOTAL=700; // 35 seconds
     private static final int[] STAGE_END={280,420,560,700};
     // A forward cylindrical corridor, intentionally smaller than Cosmic Atomic's crater.
-    private static final double BEAM_LENGTH = 60.0D;
-    private static final double BEAM_HALF_WIDTH = 7.0D;
-    private static final double BEAM_HALF_HEIGHT = 5.0D;
+    private static final double BEAM_LENGTH = 66.0D;
+    private static final double BEAM_HALF_WIDTH = 8.5D;
+    private static final double BEAM_HALF_HEIGHT = 6.5D;
     private static final int IMPACT_DELAY_TICKS = 52; // Let the beam visibly reach full range before impact.
-    private static final int TERRAIN_MAX_BLOCKS = 12_000;
-    private static final int TERRAIN_BLOCKS_PER_TICK = 128;
+    private static final int TERRAIN_MAX_BLOCKS = 25_000;
+    private static final int TERRAIN_BLOCKS_PER_TICK = 256;
     private static final float MAX_BLOCK_HARDNESS = 50.0F;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
     private static final Map<UUID,State> ACTIVE=new ConcurrentHashMap<>();
