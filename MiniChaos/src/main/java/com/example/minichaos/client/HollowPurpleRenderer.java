@@ -191,7 +191,7 @@ public final class HollowPurpleRenderer {
         // Two high-resolution displaced plasma skins give the beam a genuinely volumetric,
         // irregular surface. Their cross-sections ripple and twist independently of the core.
         drawWarpedBeamSkin(b,m,start,f,right,up,length,10.15D,4.05D,t,.58F,.24F,1.0F,.22F*grow);
-        drawWarpedBeamSkin(b,m,start,f,right,up,length,7.15D,2.55D,-t*1.13D,.80F,.56F,1.0F,.25F*grow);
+        drawWarpedBeamSkin(b,m,start,f,right,up,length,7.15D,2.55D,-t*1.13F,.80F,.56F,1.0F,.25F*grow);
 
         // A compact luminous compression front travels down the beam; no closed rings.
         double travel=Math.min(length,2.0+((t*1.32)%Math.max(3.0,length)));
