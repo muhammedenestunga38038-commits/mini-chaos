@@ -461,7 +461,7 @@ public final class UnlimitedBladeWorksRenderer {
             if (launched.ownerEntityId != fx.entityId || launched.removing()) continue;
             int sourceIndex = launched.sourceMonumentIndex;
             float portalAge = launched.portalAgeTicks();
-            if (sourceIndex < 0 || sourceIndex >= SWORD_COUNT || portalAge < 0.0F || portalAge > 11.0F) continue;
+            if (sourceIndex < 0 || sourceIndex >= SWORD_COUNT || portalAge < 0.0F || portalAge > 18.0F) continue;
             double sourceAngle = sourceIndex * 2.399963229728653D;
             double sourceRadius = 13.0D + (sourceIndex % 9) * 7.15D + (sourceIndex % 4) * 1.2D;
             double sourceX = Math.cos(sourceAngle) * sourceRadius;
@@ -477,8 +477,8 @@ public final class UnlimitedBladeWorksRenderer {
     /** Short-lived, upright 3D gate: aperture, dual gold toroidal rims and rotating runic arcs. */
     private static void drawGoldenSwordPortal(BufferBuilder b, Matrix4f m, Vec3 center,
                                               Vec3 travelDirection, float age, float fieldAlpha) {
-        float open = smooth(age / 2.4F);
-        float close = 1.0F - smooth((age - 5.6F) / 4.8F);
+        float open = smooth(age / 2.8F);
+        float close = 1.0F - smooth((age - 11.0F) / 6.5F);
         float reveal = Math.max(0.0F, Math.min(1.0F, open * close));
         if (reveal <= 0.008F) return;
 
@@ -489,8 +489,8 @@ public final class UnlimitedBladeWorksRenderer {
         up = up.normalize();
         Vec3 right = up.cross(normal).normalize();
         double pulse = 1.0D + 0.035D * Math.sin(age * 0.8D);
-        double rx = (0.78D + 0.10D * open) * pulse;
-        double ry = (1.50D + 0.18D * open) * pulse;
+        double rx = (1.02D + 0.12D * open) * pulse;
+        double ry = (1.78D + 0.20D * open) * pulse;
         Vec3 front = center.add(normal.scale(0.08D));
         Vec3 back = center.subtract(normal.scale(0.12D));
         float alpha = fieldAlpha * reveal;
@@ -498,8 +498,8 @@ public final class UnlimitedBladeWorksRenderer {
         // A deep violet aperture gives the portal readable volume instead of a flat gold ring.
         drawEllipticPortalAperture(b, m, center, right, up, rx * 0.88D, ry * 0.88D,
                 0.035F, 0.008F, 0.12F, alpha * 0.34F, age * 0.055D);
-        drawEllipticPortalTorus(b, m, front, right, up, normal, rx, ry, 0.085D,
-                1.0F, 0.58F, 0.19F, alpha * 0.96F, age * 0.035D);
+        drawEllipticPortalTorus(b, m, front, right, up, normal, rx, ry, 0.105D,
+                1.0F, 0.66F, 0.22F, alpha * 1.00F, age * 0.035D);
         drawEllipticPortalTorus(b, m, back, right, up, normal, rx * 0.90D, ry * 0.91D, 0.045D,
                 0.68F, 0.32F, 0.10F, alpha * 0.80F, -age * 0.045D);
         drawEllipticPortalTorus(b, m, front.add(normal.scale(0.055D)), right, up, normal,
@@ -595,7 +595,7 @@ public final class UnlimitedBladeWorksRenderer {
             float swordAge = sword.ageTicks();
             float alpha = sword.removing()
                     ? 0.98F * (1.0F - smooth(swordAge / 8.0F))
-                    : 0.98F * (1.0F - smooth((swordAge - 52.0F) / 12.0F));
+                    : 0.98F * (1.0F - smooth((swordAge - 124.0F) / 16.0F));
             if (alpha <= 0.015F) continue;
             Vec3 direction = sword.currentVelocity().normalize();
             drawFlyingSword(b, m, local, direction, 5.35D, sword.modelStyle, age + swordAge, alpha);

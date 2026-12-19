@@ -121,7 +121,7 @@ public final class UnlimitedBladeWorksVfx {
 
     public static Map<Integer, SwordView> swords() {
         SWORDS.entrySet().removeIf(entry -> entry.getValue().removing()
-                ? entry.getValue().ageTicks() > 8.0F : entry.getValue().ageTicks() > 64.0F);
+                ? entry.getValue().ageTicks() > 8.0F : entry.getValue().ageTicks() > 144.0F);
         return SWORDS;
     }
 

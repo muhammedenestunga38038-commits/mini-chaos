@@ -49,37 +49,28 @@ public final class UnlimitedBladeWorksManager {
     private static final int VOLLEY_START = OPENING_TICKS + 8;
     private static final int VOLLEY_INTERVAL = 78;
     private static final int TOTAL_VOLLEYS = 5;
-    private static final int SWORDS_PER_VOLLEY = 3;
-    private static final double SWORD_SPEED = 2.55D;
+    private static final int SWORDS_PER_VOLLEY = 5;
+    // Five coordinated waves of five swords each create a denser barrage without
+    // turning it into an instantaneous wall of projectiles.
+    private static final int TOTAL_ATTACK_SWORDS = TOTAL_VOLLEYS * SWORDS_PER_VOLLEY;
+    private static final int TOTAL_DAMAGE_MILLI = 1_850_000;
+    private static final int DAMAGE_PER_SWORD_MILLI = TOTAL_DAMAGE_MILLI / TOTAL_ATTACK_SWORDS;
+    private static final double SWORD_SPEED = 1.22D;
     private static final double SWORD_MODEL_LENGTH = 5.35D;
     // The projectile root is the visible blade tip. Sweep the complete 0.70-length blade
     // behind it, matching drawSwordGeometry rather than leaving the rear third unhittable.
     private static final double SWORD_COLLISION_LENGTH = SWORD_MODEL_LENGTH * 0.70D;
     private static final int SWORD_COLLISION_SAMPLES = 7;
-    private static final int[] SWORD_DAMAGE_MILLI = {123333, 123333, 123333, 123333, 123333,
-            123333, 123333, 123333, 123333, 123333, 123333, 123333, 123333, 123333, 123338};
-    private static final double MAX_SWORD_RANGE = 145.0D;
-    private static final int MAX_SWORD_AGE = 64;
-    private static final double[][] VOLLEY_VERTICAL_BIAS = {
-            {-0.34D, 0.02D, -0.22D},
-            {-0.18D, -0.31D, 0.12D},
-            {-0.42D, -0.04D, -0.16D},
-            {-0.20D, 0.10D, -0.35D},
-            {-0.30D, -0.12D, 0.06D}
-    };
-    private static final double[][] VOLLEY_LATERAL_BIAS = {
-            {0.20D, -0.30D, 0.12D},
-            {-0.26D, 0.18D, 0.32D},
-            {0.28D, -0.14D, -0.24D},
-            {-0.16D, 0.34D, -0.22D},
-            {0.30D, -0.24D, 0.08D}
-    };
+    private static final double MAX_SWORD_RANGE = 150.0D;
+    private static final int MAX_SWORD_AGE = 140;
+    private static final double[] VERTICAL_BIAS = {-0.11D, -0.055D, 0.0D, 0.055D, 0.11D};
+    private static final double[] LATERAL_BIAS = {-0.15D, -0.075D, 0.0D, 0.075D, 0.15D};
     private static final AtomicInteger NEXT_PROJECTILE_ID = new AtomicInteger(1);
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
 
     private static final class SwordFlight {
         final int id;
-        final int targetEntityId;
+        int targetEntityId;
         Vec3 position;
         Vec3 velocity;
         final int damageMilli;
@@ -197,7 +188,7 @@ public final class UnlimitedBladeWorksManager {
         if (state.elapsed % 10 == 0) sync(player, state, false);
     }
 
-    /** Launches one coordinated three-sword salvo. Each sword has its own source, path and launch time. */
+    /** Launches one coordinated five-sword salvo from five distinct visible field swords. */
     private static void launchVolley(ServerLevel level, ServerPlayer owner, State state) {
         Vec3 forward = owner.getLookAngle().normalize();
         Vec3 right = new Vec3(-forward.z, 0.0D, forward.x);
@@ -205,56 +196,62 @@ public final class UnlimitedBladeWorksManager {
         right = right.normalize();
         Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
 
-        AABB targetArea = new AABB(owner.position(), owner.position()).inflate(64.0D, 36.0D, 64.0D);
+        AABB targetArea = new AABB(owner.position(), owner.position()).inflate(72.0D, 40.0D, 72.0D);
         List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, targetArea,
-                target -> AbilityTargeting.canDamage(owner, target));
+                target -> AbilityTargeting.canDamage(owner, target)
+                        && (target instanceof net.minecraft.world.entity.monster.Enemy
+                        || target instanceof ServerPlayer));
+        // Prefer actual hostile mobs/valid enemy players. Only fall back to any other
+        // damageable living entity when no hostile target is present in the Marble.
+        if (targets.isEmpty()) {
+            targets = level.getEntitiesOfClass(LivingEntity.class, targetArea,
+                    target -> AbilityTargeting.canDamage(owner, target));
+        }
         targets.sort(Comparator.comparingDouble(target -> target.distanceToSqr(owner)));
         List<SwordOrigin> monumentSources = findNearbySwordMonuments(level, owner, state);
-        int salvo = state.volleyIndex;
-        int sourceGap = Math.max(1, monumentSources.size() / 3);
-        int salvoShift = Math.max(1, monumentSources.size() / 5);
+        if (monumentSources.size() < SWORDS_PER_VOLLEY) return;
 
+        int salvo = state.volleyIndex;
         for (int slot = 0; slot < SWORDS_PER_VOLLEY; slot++) {
+            int globalIndex = state.launchedSwordCount++;
             LivingEntity target = targets.isEmpty() ? null
                     : targets.get((salvo * SWORDS_PER_VOLLEY + slot) % targets.size());
-            // The three blades emerge from separated field positions and heights.
-            Vec3 launch;
-            if (monumentSources.size() < SWORDS_PER_VOLLEY) return;
-            // Spread the three origins around the full field; each following salvo shifts
-            // to a different sector instead of exhausting only the first few sword indices.
-            int sourceIndex = Math.floorMod(salvo * salvoShift + slot * sourceGap, monumentSources.size());
-            SwordOrigin source = monumentSources.get(sourceIndex);
-            // The golden aperture is centered 1.42 blocks up the monument. Spawn the
-            // actual sword at that exact point so the rendered blade visibly leaves the
-            // portal instead of beginning at the floor below it.
-            launch = source.position().add(0.0D, 1.42D, 0.0D);
 
-            Vec3 aimPoint = target == null
-                    ? owner.position().add(forward.scale(34.0D)).add(right.scale((slot - 1) * 4.0D))
-                            .add(0.0D, 1.0D, 0.0D)
-                    : target.getBoundingBox().getCenter();
+            // Step 17 is coprime to 42, so all 25 launch points are unique and
+            // distributed around the complete decorative sword field.
+            int sourceIndex = Math.floorMod(globalIndex * 17 + 3, monumentSources.size());
+            SwordOrigin source = monumentSources.get(sourceIndex);
+            Vec3 launch = source.position().add(0.0D, 1.42D, 0.0D);
+
+            Vec3 aimPoint;
+            if (target == null) {
+                aimPoint = owner.position().add(forward.scale(34.0D))
+                        .add(right.scale((slot - 2) * 2.5D)).add(0.0D, 1.0D, 0.0D);
+            } else {
+                // A short lead aims at the mob's predicted centre instead of where it
+                // happened to stand when the salvo was created.
+                aimPoint = target.getBoundingBox().getCenter()
+                        .add(target.getDeltaMovement().scale(4.0D));
+            }
             Vec3 direct = aimPoint.subtract(launch).normalize();
             if (direct.lengthSqr() < 1.0E-6D) direct = forward;
 
-            // Each successive barrage changes its crossfire pattern. Every three-blade
-            // salvo includes a low/descending approach, a near-level cross shot and a
-            // second diagonal line; different monument launch positions make the blades
-            // converge from distinct bearings rather than repeat the same animation.
-            Vec3 varied = direct.add(up.scale(VOLLEY_VERTICAL_BIAS[salvo][slot]))
-                    .add(right.scale(VOLLEY_LATERAL_BIAS[salvo][slot])).normalize();
-            int speedBand = Math.floorMod(salvo * 2 + slot * 3, 5);
-            double speed = SWORD_SPEED * (0.88D + speedBand * 0.075D);
-            int globalIndex = state.launchedSwordCount++;
-            int damageMilli = SWORD_DAMAGE_MILLI[Math.min(globalIndex, SWORD_DAMAGE_MILLI.length - 1)];
-            int staggerTicks = 3 + Math.floorMod(salvo, 3);
+            // Small trajectory offsets produce different approach angles, while the
+            // server's strong homing correction keeps every blade committed to its mob.
+            double verticalBias = VERTICAL_BIAS[(slot + salvo) % VERTICAL_BIAS.length];
+            double lateralBias = LATERAL_BIAS[(slot * 2 + salvo) % LATERAL_BIAS.length];
+            Vec3 varied = direct.add(up.scale(verticalBias)).add(right.scale(lateralBias)).normalize();
+            int speedBand = Math.floorMod(salvo * 3 + slot * 2, 5);
+            double speed = SWORD_SPEED * (0.94D + speedBand * 0.035D);
+            int staggerTicks = slot * 4 + (salvo & 1);
             SwordFlight sword = new SwordFlight(NEXT_PROJECTILE_ID.getAndIncrement(),
-                    target == null ? -1 : target.getId(), launch, varied.scale(speed), damageMilli,
-                    speed, source.modelStyle(), source.monumentIndex(), slot * staggerTicks);
+                    target == null ? -1 : target.getId(), launch, varied.scale(speed),
+                    DAMAGE_PER_SWORD_MILLI, speed, source.modelStyle(), source.monumentIndex(), staggerTicks);
             state.swords.add(sword);
         }
         state.volleyIndex++;
         play(level, owner.position().add(0.0D, 1.2D, 0.0D),
-                ModSounds.UBW_GEAR_RESONANCE.get(), 0.72F, 1.12F + (salvo % 3) * 0.075F);
+                ModSounds.UBW_GEAR_RESONANCE.get(), 0.72F, 1.08F + (salvo % 3) * 0.06F);
     }
 
     /**
@@ -325,12 +322,19 @@ public final class UnlimitedBladeWorksManager {
 
             Vec3 previousVelocity = sword.velocity;
             Entity targetEntity = sword.targetEntityId < 0 ? null : level.getEntity(sword.targetEntityId);
-            if (targetEntity instanceof LivingEntity target && AbilityTargeting.canDamage(owner, target)) {
-                Vec3 toTarget = target.getBoundingBox().getCenter().subtract(previous);
+            LivingEntity target = targetEntity instanceof LivingEntity living
+                    && AbilityTargeting.canDamage(owner, living) ? living
+                    : findReplacementTarget(level, owner, previous);
+            if (target != null) {
+                sword.targetEntityId = target.getId();
+                Vec3 predictedTarget = target.getBoundingBox().getCenter()
+                        .add(target.getDeltaMovement().scale(3.0D));
+                Vec3 toTarget = predictedTarget.subtract(previous);
                 if (toTarget.lengthSqr() > 0.01D) {
-                    Vec3 guided = previousVelocity.normalize().scale(0.78D)
-                            .add(toTarget.normalize().scale(0.22D)).normalize();
-                    // Retain the individual speed selected when this sword was launched.
+                    Vec3 guided = previousVelocity.normalize().scale(0.30D)
+                            .add(toTarget.normalize().scale(0.70D)).normalize();
+                    // Retain the modest per-sword speed while steering decisively at the
+                    // current/predicted hostile target. A lost/dead target is reacquired.
                     sword.velocity = guided.scale(sword.speed);
                 }
             }
@@ -389,8 +393,8 @@ public final class UnlimitedBladeWorksManager {
             }
 
             if (firstHit != null && firstContact != null) {
-                // Fourteen 123.333 hits plus the 123.338 remainder sum to exactly 1850.000
-                // in Minecraft's float damage representation. Damage is only applied on collision.
+                // Twenty-five exact 74.0 damage hits sum to exactly 1850.0. Damage is only
+                // applied when this real projectile intersects a valid target.
                 float damage = sword.damageMilli / 1000.0F;
                 boolean applied = damage > 0.0F && AbilityDamage.hurt(level, owner, firstHit, damage);
                 if (applied) {
@@ -426,6 +430,20 @@ public final class UnlimitedBladeWorksManager {
                 syncSword(owner, sword, false);
             }
         }
+    }
+
+    private static LivingEntity findReplacementTarget(ServerLevel level, ServerPlayer owner, Vec3 from) {
+        AABB area = new AABB(from, from).inflate(48.0D);
+        List<LivingEntity> hostiles = level.getEntitiesOfClass(LivingEntity.class, area,
+                candidate -> AbilityTargeting.canDamage(owner, candidate)
+                        && (candidate instanceof net.minecraft.world.entity.monster.Enemy
+                        || candidate instanceof ServerPlayer));
+        List<LivingEntity> candidates = hostiles.isEmpty()
+                ? level.getEntitiesOfClass(LivingEntity.class, area,
+                    candidate -> AbilityTargeting.canDamage(owner, candidate))
+                : hostiles;
+        return candidates.stream().min(Comparator.comparingDouble(candidate ->
+                candidate.getBoundingBox().getCenter().distanceToSqr(from))).orElse(null);
     }
 
     private static AABB boundsOf(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {

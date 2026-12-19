@@ -32,34 +32,40 @@ public final class HollowPurpleCinematicCamera {
         HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null){restore(mc);return;}
         Vec3 origin=new Vec3(fx.x,fx.y,fx.z);double a=Math.toRadians(fx.yaw);Vec3 f=new Vec3(-Math.sin(a),0,Math.cos(a));Vec3 r=new Vec3(f.z,0,-f.x);float t=fx.ageTicks();Vec3 desired,look;
         if(fx.stage==0){
-            // Opening hero orbit: start at a readable three-quarter view, make a slow arc,
-            // then settle into a low-angle full-body shot as the two energies converge.
-            double orbit=t*.0062;
-            float low=smooth((t-190f)/90f);
-            desired=origin.add(f.scale(9.2+Math.sin(orbit)*1.1))
-                    .add(r.scale(4.2*Math.cos(orbit*.62)))
-                    .add(0,3.5-1.15*low+Math.sin(orbit*.7)*.30,0);
-            look=origin.add(0,1.45+low*.18,0);
+            // Blue source: three-quarter view keeps the isolated blue orb and its pull rings readable.
+            double orbit=t*.009;
+            desired=origin.add(f.scale(8.8+Math.sin(orbit)*.65))
+                    .add(r.scale(3.8+Math.cos(orbit*.7)*.45)).add(0,3.0+Math.sin(orbit)*.22,0);
+            look=origin.add(f.scale(.5)).add(0,1.55,0);
         }
         else if(fx.stage==1){
-            // Tight orbit around the forming purple core; camera looks just above the player's hands.
-            double orbit=t*.015;
-            desired=origin.add(f.scale(5.6+Math.sin(orbit)*.55))
-                    .add(r.scale(2.2+Math.cos(orbit)*1.0))
-                    .add(0,2.25+Math.sin(orbit*1.3)*.42,0);
-            look=origin.add(f.scale(.35)).add(0,1.72,0);
+            // Red source: a mirrored angle gives the second formation its own visual beat.
+            double orbit=t*.010;
+            desired=origin.add(f.scale(8.4+Math.sin(orbit)*.55))
+                    .add(r.scale(-3.9-Math.cos(orbit*.72)*.38)).add(0,2.85+Math.sin(orbit*1.2)*.20,0);
+            look=origin.add(f.scale(.65)).add(0,1.52,0);
         }
         else if(fx.stage==2){
-            // Track the sphere's server-reported position (including an early wall stop),
-            // not a separate 52-tick camera animation that could drift ahead of the projectile.
-            double travelled = fx.currentProjectileDistance();
-            double lateral=7.4+Math.sin(t*.022)*.55;
-            desired=origin.add(f.scale(7.5+travelled*.58)).add(r.scale(lateral))
-                    .add(0,5.2+2.8*smooth((float)(travelled/66.0D))+Math.sin(t*.018)*.35,0);
-            look=origin.add(f.scale(1.82+travelled)).add(0,1.48,0);
+            // Convergence: low angle, both hands and the central violet flash in frame.
+            double orbit=t*.008;
+            desired=origin.add(f.scale(7.2+Math.sin(orbit)*.35))
+                    .add(r.scale(2.1*Math.cos(orbit))).add(0,2.65,0);
+            look=origin.add(f.scale(1.05)).add(0,1.60,0);
+        }
+        else if(fx.stage==3){
+            // Completed orb: slow close orbit around the held, fully formed sphere.
+            double orbit=t*.012;
+            desired=origin.add(f.scale(5.8+Math.sin(orbit)*.35))
+                    .add(r.scale(2.75*Math.cos(orbit))).add(0,2.25+Math.sin(orbit*1.3)*.22,0);
+            look=origin.add(f.scale(1.35)).add(0,1.85,0);
+        }
+        else if(fx.stage==4){
+            // Fixed side rail: the sphere crosses the frame rather than being followed and pinned.
+            desired=origin.add(f.scale(33.0D)).add(r.scale(40.0D)).add(0,10.0D,0);
+            look=origin.add(f.scale(33.0D)).add(0,1.48D,0);
         }
         else{
-            // Begin on the distant impact wide shot, then dolly back toward the caster for the finish.
+            // Impact wide shot, then a smooth dolly-back toward the caster during the aftermath.
             float settle=smooth(t/138f);
             desired=origin.add(f.scale(39.0-28.0*settle)).add(r.scale(8.5-4.0*settle))
                     .add(0,10.5-5.2*settle,0);
@@ -69,23 +75,25 @@ public final class HollowPurpleCinematicCamera {
         long now=System.nanoTime();float dt=(float)Math.max(.001,Math.min(.1,(now-last)/1e9));last=now;smooth=smooth.lerp(desired,1-(float)Math.exp(-dt*4.8));Vec3 d=look.subtract(smooth);float yaw=(float)Math.toDegrees(Math.atan2(-d.x,d.z));float pitch=(float)-Math.toDegrees(Math.atan2(d.y,Math.max(.001,Math.sqrt(d.x*d.x+d.z*d.z))));anchor.setOldPosAndRot();anchor.setPos(smooth.x,smooth.y,smooth.z);anchor.setYRot(yaw);anchor.setXRot(pitch);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void pose(RenderPlayerEvent.Pre e){HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(e.getEntity().getId());if(fx==null||e.isCanceled())return;PlayerModel<?> m=e.getRenderer().getModel();POSES.putIfAbsent(m,Pose.capture(m));float t=fx.ageTicks();float wave=(float)Math.sin(t*.055)*.045f;
-        if(fx.stage==0){float gather=smooth(t/180f);float separate=smooth((t-190)/90f);float arm=-.18f-1.55f*gather-.45f*separate;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.35f;m.rightArm.yRot=-.35f;m.leftArm.zRot=.38f+wave;m.rightArm.zRot=-.38f-wave;m.body.xRot=-.05f*gather;m.body.yRot=wave*.6f;m.head.xRot=-.10f*gather;m.head.yRot=wave*.8f;}
-        else if(fx.stage==1){m.leftArm.xRot=-2.1f+wave;m.rightArm.xRot=-2.1f-wave;m.leftArm.yRot=.5f;m.rightArm.yRot=-.5f;m.leftArm.zRot=.65f+wave;m.rightArm.zRot=-.65f-wave;m.body.xRot=.04f;m.body.yRot=wave;m.head.xRot=-.14f;m.head.yRot=-wave*.5f;}
-        else if(fx.stage==2){m.leftArm.xRot=-2.35f;m.rightArm.xRot=-2.35f;m.leftArm.yRot=.28f;m.rightArm.yRot=-.28f;m.leftArm.zRot=.9f;m.rightArm.zRot=-.9f;m.body.xRot=.06f;m.head.xRot=-.08f;}
+        if(fx.stage==0){float lift=smooth(t/70f);float arm=-.30f-1.05f*lift;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.42f;m.rightArm.yRot=-.16f;m.leftArm.zRot=.34f+wave;m.rightArm.zRot=-.24f-wave;m.body.xRot=-.03f*lift;m.head.xRot=-.08f*lift;m.head.yRot=wave;}
+        else if(fx.stage==1){float lift=smooth(t/70f);float arm=-.30f-1.05f*lift;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.16f;m.rightArm.yRot=-.42f;m.leftArm.zRot=.24f+wave;m.rightArm.zRot=-.34f-wave;m.body.xRot=.03f*lift;m.head.xRot=-.10f;m.head.yRot=-wave;}
+        else if(fx.stage==2){float merge=smooth(t/100f);float arm=-1.35f-.72f*merge;m.leftArm.xRot=arm-wave;m.rightArm.xRot=arm+wave;m.leftArm.yRot=.28f*(1-merge);m.rightArm.yRot=-.28f*(1-merge);m.leftArm.zRot=.48f;m.rightArm.zRot=-.48f;m.body.xRot=-.04f;m.head.xRot=-.12f;}
+        else if(fx.stage==3){m.leftArm.xRot=-2.12f+wave;m.rightArm.xRot=-2.12f-wave;m.leftArm.yRot=.42f;m.rightArm.yRot=-.42f;m.leftArm.zRot=.58f+wave;m.rightArm.zRot=-.58f-wave;m.body.xRot=.025f;m.head.xRot=-.10f;}
+        else if(fx.stage==4){m.leftArm.xRot=-2.35f;m.rightArm.xRot=-2.35f;m.leftArm.yRot=.28f;m.rightArm.yRot=-.28f;m.leftArm.zRot=.9f;m.rightArm.zRot=-.9f;m.body.xRot=.06f;m.head.xRot=-.08f;}
         else{float relax=smooth(t/130f);float arm=-2.35f*(1-relax);m.leftArm.xRot=arm;m.rightArm.xRot=arm;m.leftArm.yRot=.1f*(1-relax);m.rightArm.yRot=-.1f*(1-relax);m.leftArm.zRot=.12f*(1-relax);m.rightArm.zRot=-.12f*(1-relax);m.body.xRot=0;m.head.xRot=0;}}
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void restorePose(RenderPlayerEvent.Post e){Pose p=POSES.remove(e.getRenderer().getModel());if(p!=null)p.restore(e.getRenderer().getModel());}
-    @SubscribeEvent public static void fov(ViewportEvent.ComputeFov e){Minecraft mc=Minecraft.getInstance();if(mc.player==null)return;HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null)return;float t=fx.ageTicks();float mul=fx.stage==2?1.12f-.10f*smooth(t/130f):fx.stage==0?.94f+.04f*smooth(t/280f):1f;e.setFOV(e.getFOV()*mul);}
+    @SubscribeEvent public static void fov(ViewportEvent.ComputeFov e){Minecraft mc=Minecraft.getInstance();if(mc.player==null)return;HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null)return;float t=fx.ageTicks();float mul=fx.stage==4?1.15f-.04f*smooth(t/139f):fx.stage==0||fx.stage==1?.96f+.02f*smooth(t/80f):fx.stage==5?1.0f+.025f*(1-smooth(t/80f)):1f;e.setFOV(e.getFOV()*mul);}
     @SubscribeEvent public static void shake(ViewportEvent.ComputeCameraAngles e){
         Minecraft mc=Minecraft.getInstance();if(mc.player==null)return;
         HollowPurpleVfx.Effect fx=HollowPurpleVfx.active().get(mc.player.getId());if(fx==null)return;
         float t=fx.ageTicks();float strength;
-        if(fx.stage==0)strength=.018f+.018f*smooth(t/280f);
-        else if(fx.stage==1)strength=.055f;
-        else if(fx.stage==2){float impactAge=fx.currentImpactAge();float charge=.05f*(1-smooth(t/34f));float impact=impactAge<0.0F?0.0F:.22f*(1-smooth(impactAge/28f));strength=charge+impact;}
-        else strength=.04f*(1-smooth(t/110f));
+        if(fx.stage==0||fx.stage==1)strength=.018f+.018f*smooth(t/80f);
+        else if(fx.stage==2||fx.stage==3)strength=.045f;
+        else if(fx.stage==4){float impactAge=fx.currentImpactAge();float charge=.035f*(1-smooth(t/139f));float impact=impactAge<0.0F?0.0F:.22f*(1-smooth(impactAge/28f));strength=charge+impact;}
+        else strength=.08f*(1-smooth(t/70f));
         float pulse=(float)Math.sin(t*.8f)*strength;
         e.setRoll(e.getRoll()+pulse);
-        if(fx.stage==2){
+        if(fx.stage==4){
             float impactAge=fx.currentImpactAge();
             float hit=impactAge<0.0F?0.0F:.42f*(1-smooth(impactAge/25f));
             e.setYaw(e.getYaw()+(float)Math.sin(t*1.7f)*hit);

@@ -10,14 +10,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Matrix3f;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -29,8 +30,15 @@ import java.util.Map;
 public final class MuichiroPlushRenderer implements BlockEntityRenderer<MuichiroPlushBlockEntity> {
     private static final ResourceLocation FLEECE = new ResourceLocation(MiniChaos.MOD_ID,
             "textures/entity/plush_fleece_rev29.png");
-    private static final float SKIN_R = 0.96F, SKIN_G = 0.84F, SKIN_B = 0.79F;
-    private static final float HAIR_R = 0.025F, HAIR_G = 0.045F, HAIR_B = 0.105F;
+    private static final ResourceLocation FACE_OPEN = new ResourceLocation(MiniChaos.MOD_ID,
+            "textures/entity/muichiro_plush_face_open.png");
+    private static final ResourceLocation FACE_BLINK = new ResourceLocation(MiniChaos.MOD_ID,
+            "textures/entity/muichiro_plush_face_blink.png");
+    private static final ResourceLocation FACE_SMILE = new ResourceLocation(MiniChaos.MOD_ID,
+            "textures/entity/muichiro_plush_face_smile.png");
+    private static final float SKIN_R = 1.00F, SKIN_G = 0.925F, SKIN_B = 0.89F;
+    // Deep navy rather than near-black: the plush keeps readable volume in caves.
+    private static final float HAIR_R = 0.105F, HAIR_G = 0.145F, HAIR_B = 0.255F;
     private static final Map<Long, SphereSamples> SAMPLE_CACHE = new HashMap<>();
     private static final class SphereSamples {
         final double[] sinLat, cosLat, sinLon, cosLon;
@@ -65,11 +73,14 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         Direction facing=entity.getBlockState().hasProperty(MuichiroPlushBlock.FACING)
                 ?entity.getBlockState().getValue(MuichiroPlushBlock.FACING):Direction.NORTH;
         float yaw=switch(facing){case EAST->-90F;case SOUTH->180F;case WEST->90F;default->0F;};
-        int light=Math.max(packedLight,LevelRenderer.getLightColor(entity.getLevel(),entity.getBlockPos()));
+        int worldLight = Math.max(packedLight, LevelRenderer.getLightColor(entity.getLevel(), entity.getBlockPos()));
+        // A plush should retain its soft face and mint hair detail in caves without
+        // becoming fully emissive; keep a modest minimum packed light level.
+        int light = Math.max(worldLight, 0xC000C0);
         pose.pushPose();
         pose.translate(0.5D,0.006D,0.5D);
         pose.mulPose(Axis.YP.rotationDegrees(yaw));
-        pose.scale(1F/16F,1F/16F,1F/16F);
+        pose.scale(1F/15.25F,1F/15.25F,1F/15.25F);
         rig.root.translateAndRotate(pose);
         drawSeat(pose,buffers,light,age);
         drawTorso(pose,buffers,light,age);
@@ -88,15 +99,59 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         float scale;
         pose.pushPose();
         switch(context){
-            case GUI -> { scale=0.039F; pose.translate(0.0D,-0.36D,0.0D); pose.mulPose(Axis.YP.rotationDegrees(-8F)); }
-            case FIXED -> { scale=0.036F; pose.translate(0.0D,-0.34D,0.0D); }
-            case GROUND -> { scale=0.027F; pose.translate(0.0D,-0.25D,0.0D); pose.mulPose(Axis.XP.rotationDegrees(-4F)); }
-            case FIRST_PERSON_RIGHT_HAND -> { scale=0.032F; pose.translate(-0.018D,-0.31D,0.045D); pose.mulPose(Axis.XP.rotationDegrees(-7F)); pose.mulPose(Axis.YP.rotationDegrees(-8F)); }
-            case FIRST_PERSON_LEFT_HAND -> { scale=0.032F; pose.translate(0.018D,-0.31D,0.045D); pose.mulPose(Axis.XP.rotationDegrees(-7F)); pose.mulPose(Axis.YP.rotationDegrees(8F)); }
-            case THIRD_PERSON_RIGHT_HAND -> { scale=0.030F; pose.translate(-0.012D,-0.34D,0.035D); pose.mulPose(Axis.YP.rotationDegrees(-6F)); }
-            case THIRD_PERSON_LEFT_HAND -> { scale=0.030F; pose.translate(0.012D,-0.34D,0.035D); pose.mulPose(Axis.YP.rotationDegrees(6F)); }
-            case HEAD -> { scale=0.032F; pose.translate(0.0D,-0.34D,0.0D); }
-            default -> { scale=0.036F; pose.translate(0.0D,-0.34D,0.0D); }
+            // The model's face is built on local -Z. Item cameras look from +Z,
+            // so all held/GUI variants turn the face toward the viewer explicitly.
+            case GUI -> {
+                scale=0.039F;
+                pose.translate(0.0D,-0.385D,0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+                pose.mulPose(Axis.XP.rotationDegrees(-2F));
+            }
+            case FIXED -> {
+                scale=0.036F;
+                pose.translate(0.0D,-0.36D,0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+            }
+            case GROUND -> {
+                scale=0.028F;
+                pose.translate(0.0D,-0.255D,0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+                pose.mulPose(Axis.XP.rotationDegrees(-4F));
+            }
+            case FIRST_PERSON_RIGHT_HAND -> {
+                scale=0.035F;
+                pose.translate(-0.018D,-0.345D,0.075D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+                pose.mulPose(Axis.XP.rotationDegrees(-6F));
+            }
+            case FIRST_PERSON_LEFT_HAND -> {
+                scale=0.035F;
+                pose.translate(0.018D,-0.345D,0.075D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+                pose.mulPose(Axis.XP.rotationDegrees(-6F));
+            }
+            case THIRD_PERSON_RIGHT_HAND -> {
+                scale=0.032F;
+                pose.translate(-0.012D,-0.35D,0.055D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+                pose.mulPose(Axis.XP.rotationDegrees(3F));
+            }
+            case THIRD_PERSON_LEFT_HAND -> {
+                scale=0.032F;
+                pose.translate(0.012D,-0.35D,0.055D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+                pose.mulPose(Axis.XP.rotationDegrees(3F));
+            }
+            case HEAD -> {
+                scale=0.032F;
+                pose.translate(0.0D,-0.35D,0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+            }
+            default -> {
+                scale=0.036F;
+                pose.translate(0.0D,-0.36D,0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(180F));
+            }
         }
         pose.scale(scale,scale,scale);
         rig.root.translateAndRotate(pose);
@@ -109,25 +164,25 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
 
     private void drawSeat(PoseStack p,MultiBufferSource b,int l,float age){
         // Seated legs remain within the block footprint; the shoe soles are just above y=0.
-        ellipsoid(p,b,l,0F,2.05F,0.32F,3.95F,1.72F,2.95F,.045F,.055F,.105F,26,34);
+        ellipsoid(p,b,l,0F,2.05F,0.32F,3.95F,1.72F,2.95F,.075F,.085F,.15F,26,34);
         for(int side:new int[]{-1,1}){
-            ellipsoid(p,b,l,side*2.10F,1.58F,-1.52F,1.82F,1.33F,1.92F,.055F,.067F,.13F,24,32);
-            ellipsoid(p,b,l,side*2.20F,.64F,-2.88F,1.38F,.62F,1.02F,.035F,.045F,.09F,22,30);
+            ellipsoid(p,b,l,side*2.10F,1.58F,-1.52F,1.82F,1.33F,1.92F,.085F,.10F,.18F,24,32);
+            ellipsoid(p,b,l,side*2.20F,.64F,-2.88F,1.38F,.62F,1.02F,.065F,.08F,.14F,22,30);
             ellipsoid(p,b,l,side*2.20F,.15F,-2.93F,1.18F,.13F,.88F,.13F,.15F,.19F,16,22);
             // Small paired stitching on the padded knee/leg seam.
             stitch(p,b,l,new Vec3(side*2.20D,2.18D,-3.22D),new Vec3(side*2.05D,2.00D,-3.34D),.018F,.34F,.42F,.49F);
         }
-        ellipsoid(p,b,l,0F,3.05F,.26F,4.05F,1.52F,2.86F,.045F,.055F,.11F,24,32);
+        ellipsoid(p,b,l,0F,3.05F,.26F,4.05F,1.52F,2.86F,.075F,.09F,.16F,24,32);
     }
 
     private void drawTorso(PoseStack p,MultiBufferSource b,int l,float age){
         float breath=(float)Math.sin(age*.075F)*.055F;
-        ellipsoid(p,b,l,0F,6.75F,.12F,3.52F,3.62F+breath,2.72F,.022F,.032F,.073F,30,38);
+        ellipsoid(p,b,l,0F,6.75F,.12F,3.52F,3.62F+breath,2.72F,.105F,.125F,.205F,30,38);
         // Soft shoulder and waist padding blend the torso into the seated lap.
-        ellipsoid(p,b,l,0F,8.75F,.02F,3.10F,1.38F,2.50F,.028F,.04F,.09F,24,32);
+        ellipsoid(p,b,l,0F,8.75F,.02F,3.10F,1.38F,2.50F,.12F,.145F,.22F,24,32);
         ellipsoid(p,b,l,0F,4.65F,-1.05F,3.40F,.34F,1.85F,.17F,.19F,.23F,18,24);
         // High soft collar and layered front lapels.
-        ellipsoid(p,b,l,0F,9.55F,-1.55F,2.22F,.78F,1.15F,.012F,.018F,.045F,24,32);
+        ellipsoid(p,b,l,0F,9.55F,-1.55F,2.22F,.78F,1.15F,.105F,.125F,.19F,24,32);
         ellipsoid(p,b,l,0F,9.18F,-2.15F,.80F,.72F,.48F,.045F,.055F,.09F,18,24);
         for(int side:new int[]{-1,1}){
             oriented(p,b,l,side*1.28F,8.82F,-2.35F,.42F,1.30F,.19F,side*.15F,.10F,.12F,.17F,14,18);
@@ -150,11 +205,11 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
 
     private void drawArms(PoseStack p,MultiBufferSource b,int l){
         p.pushPose();rig.leftArm.translateAndRotate(p);
-        ellipsoid(p,b,l,-.72F,-1.22F,-.52F,1.30F,2.02F,1.26F,.025F,.04F,.09F,22,30);
+        ellipsoid(p,b,l,-.72F,-1.22F,-.52F,1.30F,2.02F,1.26F,.065F,.082F,.15F,22,30);
         ellipsoid(p,b,l,-.92F,-2.65F,-1.22F,.94F,.62F,.82F,SKIN_R,SKIN_G,SKIN_B,18,24);
         p.popPose();
         p.pushPose();rig.rightArm.translateAndRotate(p);
-        ellipsoid(p,b,l,.72F,-1.22F,-.52F,1.30F,2.02F,1.26F,.025F,.04F,.09F,22,30);
+        ellipsoid(p,b,l,.72F,-1.22F,-.52F,1.30F,2.02F,1.26F,.065F,.082F,.15F,22,30);
         ellipsoid(p,b,l,.92F,-2.65F,-1.22F,.94F,.62F,.82F,SKIN_R,SKIN_G,SKIN_B,18,24);
         p.popPose();
     }
@@ -171,7 +226,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         drawFace(p,b,l);
         // Rounded dark crown is set behind the face plane; it cannot read as a flat hat.
         ellipsoid(p,b,l,0F,4.15F,.76F,5.95F,2.02F,4.62F,HAIR_R,HAIR_G,HAIR_B,34,46);
-        ellipsoid(p,b,l,0F,4.92F,1.65F,4.95F,1.12F,3.60F,.045F,.072F,.15F,28,38);
+        ellipsoid(p,b,l,0F,4.92F,1.65F,4.95F,1.12F,3.60F,.075F,.115F,.23F,28,38);
         // Cool blue highlights on a few upper locks suggest soft individual fibers.
         for(int side:new int[]{-1,1}){
             oriented(p,b,l,side*3.75F,4.30F,-2.80F,1.55F,.86F,.70F,side*.16F,.055F,.082F,.16F,18,24);
@@ -188,35 +243,60 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         p.popPose();
     }
 
-    private void drawFace(PoseStack p,MultiBufferSource b,int l){
-        for(int side:new int[]{-1,1}){
-            float x=side*2.02F, y=-.70F, z=faceZ(x,y)-.05F;
-            // Dark plush eye rim, warm sclera, bright turquoise iris and a deep pupil.
-            ellipsoid(p,b,l,x,y,z,1.12F,.98F,.24F,.13F,.10F,.16F,22,28);
-            if(rig.blink()){
-                stitch(p,b,l,new Vec3(x-.78D,y-.02D,z-.27D),new Vec3(x+.78D,y-.02D,z-.27D),.105F,.12F,.09F,.14F);
-                oriented(p,b,l,x,y-.16F,z-.25F,.78F,.15F,.10F,0F,.90F,.66F,.63F,12,16);
-            }else{
-                ellipsoid(p,b,l,x,y,z-.20F,.91F,.79F,.17F,.97F,.95F,.88F,24,30);
-                ellipsoid(p,b,l,x+side*.06F,y-.035F,z-.335F,.50F,.62F,.105F,.08F,.62F,.67F,22,28);
-                ellipsoid(p,b,l,x+side*.06F,y-.08F,z-.415F,.235F,.40F,.075F,.018F,.075F,.115F,18,22);
-                ellipsoid(p,b,l,x-.10F,y+.22F,z-.495F,.19F,.22F,.035F,1F,1F,1F,12,16);
-                ellipsoid(p,b,l,x+.19F,y-.24F,z-.48F,.085F,.095F,.026F,.74F,.92F,.93F,10,12);
+    private void drawFace(PoseStack p, MultiBufferSource buffers, int light) {
+        // Use the established hand-painted Muichiro face atlas as a curved decal on
+        // the plush head. It has matching open-eye, blink and smile frames, so the
+        // face stays symmetric and readable instead of being assembled from dark dots.
+        ResourceLocation faceTexture = rig.blink() ? FACE_BLINK : (rig.smile() ? FACE_SMILE : FACE_OPEN);
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(faceTexture));
+        PoseStack.Pose facePose = p.last();
+        Matrix4f matrix = facePose.pose();
+        Matrix3f normalMatrix = facePose.normal();
+        int columns = 16;
+        int rows = 16;
+        double left = -4.42D, right = 4.42D;
+        double top = 3.62D, bottom = -3.62D;
+        for (int row = 0; row < rows; row++) {
+            double v0 = row / (double) rows;
+            double v1 = (row + 1) / (double) rows;
+            double y0 = top + (bottom - top) * v0;
+            double y1 = top + (bottom - top) * v1;
+            for (int col = 0; col < columns; col++) {
+                double u0 = col / (double) columns;
+                double u1 = (col + 1) / (double) columns;
+                double x0 = left + (right - left) * u0;
+                double x1 = left + (right - left) * u1;
+                Vec3 a = facePoint(x0, y0);
+                Vec3 d = facePoint(x1, y0);
+                Vec3 c = facePoint(x1, y1);
+                Vec3 bb = facePoint(x0, y1);
+                faceVertex(out, matrix, normalMatrix, a, (float) u0, (float) v0, light);
+                faceVertex(out, matrix, normalMatrix, bb, (float) u0, (float) v1, light);
+                faceVertex(out, matrix, normalMatrix, c, (float) u1, (float) v1, light);
+                faceVertex(out, matrix, normalMatrix, a, (float) u0, (float) v0, light);
+                faceVertex(out, matrix, normalMatrix, c, (float) u1, (float) v1, light);
+                faceVertex(out, matrix, normalMatrix, d, (float) u1, (float) v0, light);
             }
-            float cheekX=side*3.70F, cheekY=-2.20F, cheekZ=faceZ(cheekX,cheekY)-.06F;
-            ellipsoid(p,b,l,cheekX,cheekY,cheekZ,.74F,.34F,.13F,1F,.48F,.53F,16,22);
-            // Soft eyebrow follows the eye line without making the expression severe.
-            stitch(p,b,l,new Vec3(x-.62D,-1.62D,faceZ(x-.62F,-1.62F)-.12D),
-                    new Vec3(x+.58D,-1.58D,faceZ(x+.58F,-1.58F)-.12D),.075F,.18F,.14F,.18F);
         }
-        float noseZ=faceZ(0F,-1.72F)-.075F;
-        ellipsoid(p,b,l,0F,-1.72F,noseZ,.17F,.12F,.09F,.91F,.65F,.59F,12,16);
-        float mouthZ=faceZ(0F,-2.60F)-.075F;
-        if(rig.smile()){
-            stitch(p,b,l,new Vec3(-.36D,-2.62D,mouthZ),new Vec3(.36D,-2.62D,mouthZ),.065F,.43F,.16F,.22F);
-        }else{
-            ellipsoid(p,b,l,0F,-2.62F,mouthZ,.19F,.11F,.06F,.40F,.14F,.20F,12,16);
-        }
+    }
+
+    private static Vec3 facePoint(double x, double y) {
+        return new Vec3(x, y, faceZ((float) x, (float) y) - 0.075D);
+    }
+
+    private static void faceVertex(VertexConsumer out, Matrix4f matrix, Matrix3f normalMatrix,
+                                   Vec3 point, float u, float v, int light) {
+        double nx = point.x / (6.18D * 6.18D);
+        double ny = point.y / (5.78D * 5.78D);
+        double nz = point.z / (4.92D * 4.92D);
+        double normalLength = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        float normalX = (float) (nx / normalLength);
+        float normalY = (float) (ny / normalLength);
+        float normalZ = (float) (nz / normalLength);
+        out.vertex(matrix, (float) point.x, (float) point.y, (float) point.z)
+                .color(1F, 1F, 1F, 1F).uv(u, v)
+                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                .normal(normalMatrix, normalX, normalY, normalZ).endVertex();
     }
 
     private void drawBangs(PoseStack p,MultiBufferSource b,int l,float age){
@@ -235,18 +315,18 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
     private void drawSideLock(PoseStack p,MultiBufferSource b,int l,int side){
         float x=-side*.05F;
         ellipsoid(p,b,l,x,-2.48F,.12F,1.02F,3.55F,1.13F,HAIR_R,HAIR_G,HAIR_B,24,30);
-        ellipsoid(p,b,l,x-side*.04F,-5.45F,-.02F,.92F,1.55F,1.02F,.035F,.095F,.17F,20,26);
-        ellipsoid(p,b,l,x-side*.02F,-6.72F,-.10F,.78F,.98F,.91F,.055F,.28F,.34F,18,24);
-        ellipsoid(p,b,l,x,-7.42F,-.12F,.60F,.49F,.72F,.10F,.43F,.49F,16,22);
+        ellipsoid(p,b,l,x-side*.04F,-5.45F,-.02F,.92F,1.55F,1.02F,.075F,.27F,.36F,20,26);
+        ellipsoid(p,b,l,x-side*.02F,-6.72F,-.10F,.78F,.98F,.91F,.10F,.48F,.55F,18,24);
+        ellipsoid(p,b,l,x,-7.42F,-.12F,.60F,.49F,.72F,.13F,.56F,.61F,16,22);
     }
 
     private void drawRearHair(PoseStack p,MultiBufferSource b,int l,float age){
         ellipsoid(p,b,l,0F,-2.05F,.10F,4.72F,3.42F,1.78F,HAIR_R,HAIR_G,HAIR_B,28,38);
         for(int i=-2;i<=2;i++){
             float x=i*1.78F, sway=(float)Math.sin(age*.026F+i*.6F)*.06F;
-            ellipsoid(p,b,l,x+sway,-4.85F,.10F,1.02F,2.50F,1.05F,.032F,.075F,.14F,18,24);
-            ellipsoid(p,b,l,x+sway,-6.62F,.02F,.88F,1.18F,.94F,.045F,.22F,.28F,16,22);
-            ellipsoid(p,b,l,x+sway,-7.42F,-.02F,.71F,.58F,.78F,.075F,.39F,.45F,14,18);
+            ellipsoid(p,b,l,x+sway,-4.85F,.10F,1.02F,2.50F,1.05F,.075F,.25F,.34F,18,24);
+            ellipsoid(p,b,l,x+sway,-6.62F,.02F,.88F,1.18F,.94F,.10F,.46F,.53F,16,22);
+            ellipsoid(p,b,l,x+sway,-7.42F,-.02F,.71F,.58F,.78F,.13F,.55F,.62F,14,18);
         }
     }
 

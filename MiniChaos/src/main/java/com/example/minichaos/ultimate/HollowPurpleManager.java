@@ -43,12 +43,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Mod.EventBusSubscriber(modid=MiniChaos.MOD_ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
 public final class HollowPurpleManager {
-    private static final int TOTAL=700; // 35 seconds
-    private static final int[] STAGE_END={280,420,560,700};
+    private static final int TOTAL=700; // 35 seconds; six distinct visual phases
+    // Blue, Red, convergence, formed orb, travelling orb, impact/aftermath.
+    private static final int[] STAGE_END={90,180,280,420,560,700};
     // Hollow Purple is simulated as a moving 3D sphere, not a corridor-shaped laser.
     private static final double PROJECTILE_RANGE = 66.0D;
     private static final double PROJECTILE_RADIUS = 2.42D;
-    private static final int BEAM_GROW_TICKS = 34;
+    // Slow enough for the entire 66-block sphere travel to read clearly on screen.
+    private static final int BEAM_GROW_TICKS = 139;
     private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
@@ -108,24 +110,30 @@ public final class HollowPurpleManager {
         State s=ACTIVE.get(p.getUUID());if(s==null)return;
         if(!p.isAlive()||p.isRemoved()||!p.level().dimension().equals(s.dimension)||!p.getMainHandItem().is(ModItems.CHAOS_ORB.get())){finish(p,s);return;}
         p.setPos(s.origin.x,s.origin.y,s.origin.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;p.setSprinting(false);p.setYRot(s.yaw);p.setXRot(s.pitch);p.yRotO=s.yaw;p.xRotO=s.pitch;p.hurtMarked=true;
-        s.elapsed++;int next=s.elapsed<STAGE_END[0]?0:s.elapsed<STAGE_END[1]?1:s.elapsed<STAGE_END[2]?2:3;
+        s.elapsed++;
+        int next = s.elapsed < STAGE_END[0] ? 0
+                : s.elapsed < STAGE_END[1] ? 1
+                : s.elapsed < STAGE_END[2] ? 2
+                : s.elapsed < STAGE_END[3] ? 3
+                : s.elapsed < STAGE_END[4] ? 4 : 5;
         if(next!=s.stage){s.stage=next;
-            if(next==1)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PEAK.get(),1.45F,1.0F);
-            if(next==2)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_FIRE.get(),1.55F,0.92F);
-            if(next==3)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_FADE.get(),0.95F,0.9F);
+            if(next==1)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_RED.get(),1.15F,0.92F);
+            if(next==2)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_MERGE.get(),1.28F,0.88F);
+            if(next==3)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PEAK.get(),1.45F,1.0F);
+            if(next==4)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_FIRE.get(),1.55F,0.92F);
+            if(next==5)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_FADE.get(),0.95F,0.9F);
             sync(p,s);
         }
-        // Three deliberate energy surges punctuate the long convergence instead of one flat loop.
-        if (s.stage == 0 && s.elapsed == 58) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_BLUE.get(), 1.05F, 0.96F);
-        if (s.stage == 0 && s.elapsed == 136) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_RED.get(), 1.05F, 0.92F);
-        if (s.stage == 0 && s.elapsed == 244) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_MERGE.get(), 1.18F, 0.88F);
-        if(s.stage==0&&(s.elapsed==72||s.elapsed==154||s.elapsed==236))
-            play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PULSE.get(),0.82F,0.92F+(s.elapsed/236.0F)*0.12F);
+        // Audio accents line up with the visible six-panel design rather than firing
+        // all source sounds during one long, visually ambiguous formation phase.
+        if (s.stage == 0 && s.elapsed == 12) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_BLUE.get(), 1.05F, 0.96F);
+        if (s.stage == 1 && s.elapsed == STAGE_END[0] + 12) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_PULSE.get(), 0.82F, 0.98F);
+        if (s.stage == 2 && s.elapsed == STAGE_END[1] + 48) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_PULSE.get(), 0.92F, 1.08F);
         // The sphere moves through the same 66-block range shown by the renderer. The
         // server checks only the newly travelled segment each tick, so targets cannot be
         // hit merely because they happen to lie somewhere along a future path.
-        int projectionAge = s.elapsed - STAGE_END[1];
-        if (s.stage == 2) {
+        int projectionAge = s.elapsed - STAGE_END[3];
+        if (s.stage == 4) {
             if (!s.projectileStopped) {
                 double desiredDistance = 3.0D + (PROJECTILE_RANGE - 3.0D)
                         * smooth(projectionAge / (double) BEAM_GROW_TICKS);
@@ -154,10 +162,21 @@ public final class HollowPurpleManager {
                 s.finalImpactSoundPlayed = true;
             }
         }
+        if (s.stage == 5) {
+            // Defensive terminal guard: the projectile must always enter the impact
+            // scene at its last authoritative position, never silently vanish.
+            if (!s.projectileStopped) {
+                s.projectileStopped = true;
+                s.impactAge = 0;
+                applyImpactBurstDamage((ServerLevel) p.level(), p, s);
+            } else if (s.impactAge >= 0) {
+                s.impactAge++;
+            }
+        }
         if(s.elapsed>=TOTAL){finish(p,s);return;}
-        // Stage 2 is a fast moving projectile; syncing each tick avoids a visible position
+        // Stage 4 is the moving projectile; syncing each tick avoids a visible position
         // correction when it collides with a wall or entity between ordinary timeline packets.
-        if (s.stage == 2 || s.elapsed % 5 == 0) sync(p,s);
+        if (s.stage == 4 || s.elapsed % 5 == 0) sync(p,s);
     }
 
     /**
@@ -420,7 +439,14 @@ public final class HollowPurpleManager {
     }
 
     private static void sync(ServerPlayer p,State s){
-        int stageStart = s.stage == 0 ? 0 : s.stage == 1 ? STAGE_END[0] : s.stage == 2 ? STAGE_END[1] : STAGE_END[2];
+        int stageStart = switch (s.stage) {
+            case 0 -> 0;
+            case 1 -> STAGE_END[0];
+            case 2 -> STAGE_END[1];
+            case 3 -> STAGE_END[2];
+            case 4 -> STAGE_END[3];
+            default -> STAGE_END[4];
+        };
         HollowPurpleFxPacket packet=new HollowPurpleFxPacket(p.getId(),s.stage,s.origin.x,s.origin.y,s.origin.z,
                 s.yaw,s.pitch,s.elapsed-stageStart,s.projectileDistance,s.projectileStopped,s.impactAge);
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),packet);
