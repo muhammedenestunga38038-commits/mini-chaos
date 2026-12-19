@@ -59,6 +59,15 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
             poseStack.scale(0.92F, 0.92F, 0.92F);
         }
 
+        // I AM ATOMIC temporarily transforms the held Chaos Orb into Shadow's
+        // signature dark-violet sword silhouette. The server-synced AtomicVfx
+        // timeline makes the form visible to every client rendering the caster.
+        if (isAtomicSwordForm(stack, minecraft)) {
+            drawAtomicSword(poseStack, buffers, time, packedLight, packedOverlay);
+            poseStack.popPose();
+            return;
+        }
+
         poseStack.mulPose(Axis.YP.rotationDegrees(time * 1.15F));
         poseStack.mulPose(Axis.XP.rotationDegrees((float) Math.sin(time * 0.027F) * 4.0F));
         poseStack.mulPose(Axis.ZP.rotationDegrees((float) Math.cos(time * 0.031F) * 2.5F));
@@ -105,6 +114,94 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
         drawOrbitMotes(details, poseStack, time);
 
         poseStack.popPose();
+    }
+
+    private static boolean isAtomicSwordForm(ItemStack stack, Minecraft minecraft) {
+        if (minecraft.level == null || stack.isEmpty()) return false;
+        for (java.util.Map.Entry<Integer, AtomicVfx.Effect> entry : AtomicVfx.active().entrySet()) {
+            net.minecraft.world.entity.Entity entity = minecraft.level.getEntity(entry.getKey());
+            if (entity instanceof net.minecraft.world.entity.player.Player player
+                    && (player.getMainHandItem() == stack || player.getOffhandItem() == stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Original 3D dark-violet fantasy sword mesh, rendered only during I AM ATOMIC. */
+    private static void drawAtomicSword(PoseStack pose, MultiBufferSource buffers, float time,
+                                        int light, int overlay) {
+        pose.mulPose(Axis.ZP.rotationDegrees(-8.0F + (float)Math.sin(time * 0.035F) * 1.2F));
+        pose.mulPose(Axis.YP.rotationDegrees(-18.0F));
+        pose.scale(0.92F, 0.92F, 0.92F);
+        VertexConsumer blade = buffers.getBuffer(RenderType.entityTranslucentEmissive(DETAIL_WHITE));
+        VertexConsumer core = buffers.getBuffer(RenderType.entityTranslucentEmissive(CORE_WHITE));
+
+        // Long, tapered, double-edged blade with a raised central ridge.
+        drawSwordPrism(blade, pose, -0.075F, 0.035F, 0.015F, 0.075F,
+                -0.10F, 0.47F, 0.018F, 0.012F, 31, 12, 62, light, overlay);
+        drawSwordPrism(blade, pose, -0.052F, 0.020F, 0.032F, 0.052F,
+                -0.10F, 0.43F, 0.010F, 0.008F, 72, 24, 116, light, overlay);
+        // Narrow luminous fuller and pointed tip.
+        drawSwordBox(core, pose, -0.010F, 0.010F, 0.040F, 0.010F,
+                -0.045F, 0.385F, 0.003F, 0.003F, 174, 83, 255, 235, light, overlay);
+        drawSwordPrism(core, pose, -0.024F, 0.024F, 0.012F, 0.012F,
+                0.365F, 0.505F, 0.001F, 0.001F, 215, 177, 255, 240, light, overlay);
+
+        // Angular guard, dark metal grip and pommel.
+        drawSwordBox(blade, pose, -0.205F, 0.205F, -0.045F, 0.045F,
+                -0.145F, -0.095F, 0.035F, 0.035F, 24, 12, 45, 255, light, overlay);
+        drawSwordBox(core, pose, -0.190F, 0.190F, -0.020F, 0.020F,
+                -0.126F, -0.112F, 0.040F, 0.040F, 135, 48, 220, 255, light, overlay);
+        drawSwordBox(blade, pose, -0.047F, 0.047F, -0.042F, 0.042F,
+                -0.405F, -0.145F, 0.040F, 0.040F, 19, 10, 34, 255, light, overlay);
+        for (int i = 0; i < 4; i++) {
+            float y = -0.355F + i * 0.052F;
+            drawSwordBox(core, pose, -0.052F, 0.052F, -0.047F, 0.047F,
+                    y, y + 0.010F, 0.043F, 0.043F, 100, 42, 164, 225, light, overlay);
+        }
+        drawSwordBox(blade, pose, -0.075F, 0.075F, -0.060F, 0.060F,
+                -0.455F, -0.395F, 0.055F, 0.055F, 37, 15, 61, 255, light, overlay);
+        drawSwordBox(core, pose, -0.022F, 0.022F, -0.018F, 0.018F,
+                -0.455F, -0.395F, 0.060F, 0.060F, 180, 91, 255, 255, light, overlay);
+    }
+
+    private static void drawSwordBox(VertexConsumer out, PoseStack pose,
+                                     float x0, float x1, float z0, float z1,
+                                     float y0, float y1, float hx, float hz,
+                                     int r, int g, int b, int a, int light, int overlay) {
+        float[][] v = {{x0,y0,z0},{x1,y0,z0},{x1,y1,z0},{x0,y1,z0},
+                {x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1}};
+        int[][] faces = {{0,1,2,3},{5,4,7,6},{4,0,3,7},{1,5,6,2},{3,2,6,7},{4,5,1,0}};
+        float[][] normals = {{0,0,-1},{0,0,1},{-1,0,0},{1,0,0},{0,1,0},{0,-1,0}};
+        Matrix4f matrix = pose.last().pose();
+        Matrix3f normal = pose.last().normal();
+        for (int f=0; f<faces.length; f++) {
+            for (int j=0; j<4; j++) {
+                float[] q=v[faces[f][j]];
+                out.vertex(matrix,q[0],q[1],q[2]).color(r,g,b,a)
+                        .uv((j==1||j==2)?1:0,(j>=2)?1:0).overlayCoords(overlay).uv2(light)
+                        .normal(normal,normals[f][0],normals[f][1],normals[f][2]).endVertex();
+            }
+        }
+    }
+
+    private static void drawSwordPrism(VertexConsumer out, PoseStack pose,
+                                       float x0, float x1, float z0, float z1,
+                                       float y0, float yTip, float tipX, float tipZ,
+                                       int r, int g, int b, int light, int overlay) {
+        Matrix4f m=pose.last().pose(); Matrix3f n=pose.last().normal();
+        float[][] p={{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1},
+                {tipX,yTip,tipZ}};
+        int[][] faces={{0,1,4},{1,2,4},{2,3,4},{3,0,4},{0,3,2,1}};
+        for (int[] face:faces) {
+            for (int idx:face) {
+                float[] q=p[idx];
+                out.vertex(m,q[0],q[1],q[2]).color(r,g,b,255)
+                        .uv((q[0]+0.5F),(q[1]+0.5F)).overlayCoords(overlay).uv2(light)
+                        .normal(n,0.0F,0.0F,1.0F).endVertex();
+            }
+        }
     }
 
     private static void drawTexturedSphere(VertexConsumer out, PoseStack pose, float radius,

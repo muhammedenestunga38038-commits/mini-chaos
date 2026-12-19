@@ -3,17 +3,24 @@ package com.example.minichaos.client;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.network.SelectAbilityPacket;
 import com.example.minichaos.registry.ModItems;
-import com.example.minichaos.client.ClientAbilityState;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import java.util.List;
 
-/** Cosmic ability matrix. Retired powers are replaced by empty future ability slots. */
+/** Cosmic ability matrix containing the three retained powers. */
 public final class AbilityMenuScreen extends Screen {
     private int panelX, panelY, panelW, panelH;
     private int clearX, clearY, clearW, clearH;
     private float scale;
     private int atomicX, atomicY, atomicW, atomicH;
+    private int hollowX, hollowY, hollowW, hollowH;
+    private int gateX, gateY, gateW, gateH;
+    private final net.minecraft.world.item.ItemStack orbIcon = new net.minecraft.world.item.ItemStack(ModItems.CHAOS_ORB.get());
+    private List<FormattedCharSequence> atomicDescriptionLines = List.of();
+    private List<FormattedCharSequence> hollowDescriptionLines = List.of();
+    private List<FormattedCharSequence> gateDescriptionLines = List.of();
 
     public AbilityMenuScreen() {
         super(Component.translatable("screen.mini_chaos.abilities.title"));
@@ -22,10 +29,13 @@ public final class AbilityMenuScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        scale = Math.min(1.0F, Math.min((width - 24.0F) / 650.0F, (height - 24.0F) / 370.0F));
-        scale = Math.max(0.58F, scale);
-        panelW = Math.min(width - 20, Math.round(650 * scale));
-        panelH = Math.min(height - 20, Math.round(370 * scale));
+        float availableScale = Math.min((width - 24.0F) / 650.0F, (height - 24.0F) / 370.0F);
+        scale = Math.max(0.38F, Math.min(1.0F, availableScale));
+        panelW = Math.max(1, Math.min(width - 20, Math.round(650 * scale)));
+        panelH = Math.max(1, Math.min(height - 20, Math.round(370 * scale)));
+        // Reconcile the layout scale with the final panel dimensions. This prevents
+        // content from overflowing on unusually short or narrow game windows.
+        scale = Math.min(scale, Math.min(panelW / 650.0F, panelH / 370.0F));
         panelX = (width - panelW) / 2;
         panelY = (height - panelH) / 2;
 
@@ -35,6 +45,13 @@ public final class AbilityMenuScreen extends Screen {
         clearH = Math.round(22 * scale);
         clearX = panelX + panelW - clearW - pad;
         clearY = panelY + panelH - clearH - Math.round(10 * scale);
+
+        int twoColumnWidth = (panelW - Math.round(48 * scale)) / 2;
+        int descriptionWidth = Math.max(42, twoColumnWidth - 54);
+        int gateDescriptionWidth = Math.max(42, panelW - Math.round(36 * scale) - 54);
+        atomicDescriptionLines = font.split(Component.translatable("ability.mini_chaos.atomic.description"), descriptionWidth);
+        hollowDescriptionLines = font.split(Component.translatable("ability.mini_chaos.hollow_purple.description"), descriptionWidth);
+        gateDescriptionLines = font.split(Component.translatable("ability.mini_chaos.gate_of_babylon.description"), gateDescriptionWidth);
     }
 
     @Override
@@ -51,7 +68,7 @@ public final class AbilityMenuScreen extends Screen {
         g.drawCenteredString(font, Component.translatable("screen.mini_chaos.abilities.subtitle"),
                 width / 2, panelY + Math.round(38 * scale), 0xFF9DB7ED);
 
-        // I AM ATOMIC is the only active card. The two retired powers remain empty.
+        // Three authored abilities; Gate of Babylon now has server-authoritative damage.
         int slotW = (panelW - Math.round(48 * scale)) / 2;
         int slotH = Math.round(82 * scale);
         int slotGap = Math.round(12 * scale);
@@ -60,8 +77,10 @@ public final class AbilityMenuScreen extends Screen {
         int slotY1 = panelY + Math.round(82 * scale);
         int slotY2 = slotY1 + slotH + slotGap;
         drawAtomicCard(g, slotX1, slotY1, slotW, slotH, mouseX, mouseY);
-        drawEmptySlot(g, slotX2, slotY1, slotW, slotH);
-        drawEmptySlot(g, slotX1, slotY2, panelW - Math.round(36 * scale), slotH);
+        drawHollowCard(g, slotX2, slotY1, slotW, slotH, mouseX, mouseY);
+        this.hollowX = slotX2; this.hollowY = slotY1; this.hollowW = slotW; this.hollowH = slotH;
+        drawGateCard(g, slotX1, slotY2, panelW - Math.round(36 * scale), slotH, mouseX, mouseY);
+        this.gateX = slotX1; this.gateY = slotY2; this.gateW = panelW - Math.round(36 * scale); this.gateH = slotH;
         this.atomicX = slotX1; this.atomicY = slotY1; this.atomicW = slotW; this.atomicH = slotH;
 
         int footerY = panelY + panelH - Math.round(39 * scale);
@@ -82,26 +101,78 @@ public final class AbilityMenuScreen extends Screen {
         g.fill(x, y, x + w, y + h, border);
         g.fill(x + 3, y + 3, x + w - 3, y + h - 3, selected ? 0xFF302044 : 0xFF151D3A);
         g.fill(x + 4, y + 4, x + w - 4, y + 6, 0xFFB477FF);
-        g.renderItem(new net.minecraft.world.item.ItemStack(ModItems.CHAOS_ORB.get()), x + 12, y + 26);
+        g.renderItem(orbIcon,
+                x + 10, y + Math.max(4, (h - 16) / 2));
+        int textCenter = x + w / 2 + 8;
+        int descriptionY = y + Math.max(15, Math.round(34 * scale));
+        int statusY = y + h - Math.max(10, Math.round(20 * scale));
         g.drawCenteredString(font, Component.translatable("ability.mini_chaos.atomic.name"),
-                x + w / 2 + 8, y + 17, 0xFFF5DFFF);
-        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.atomic.description"),
-                x + w / 2 + 8, y + 34, 0xFFB9C8F0);
+                textCenter, y + Math.max(5, Math.round(17 * scale)), 0xFFF5DFFF);
+        drawWrappedCentered(g, atomicDescriptionLines, textCenter, descriptionY,
+                statusY - descriptionY - 2, 0xFFB9C8F0);
         int remaining = ClientAbilityState.cooldown(0);
         String status = remaining > 0
                 ? Component.translatable("screen.mini_chaos.abilities.cooldown",
                     (remaining + 19) / 20).getString()
                 : Component.translatable("screen.mini_chaos.abilities.ready").getString();
-        g.drawCenteredString(font, status, x + w / 2, y + h - 20,
+        g.drawCenteredString(font, status, x + w / 2, statusY,
                 remaining > 0 ? 0xFFFFA4C8 : 0xFF80F2D2);
     }
 
-    private void drawEmptySlot(GuiGraphics g, int x, int y, int w, int h) {
-        g.fill(x, y, x + w, y + h, 0xFF30314F);
-        g.fill(x + 2, y + 2, x + w - 2, y + h - 2, 0xE5101832);
-        g.fill(x + 3, y + 3, x + w - 3, y + 5, 0xFF48527D);
-        g.drawCenteredString(font, Component.translatable("screen.mini_chaos.abilities.empty_slot"),
-                x + w / 2, y + h / 2 - 4, 0xFF8794BA);
+    private void drawHollowCard(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, h);
+        boolean selected = ClientAbilityState.selectedId() == 1;
+        int border = selected ? 0xFFB7F5FF : hover ? 0xFF6BDCFB : 0xFF6579C9;
+        g.fill(x, y, x + w, y + h, border);
+        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, selected ? 0xFF18334A : 0xFF101D36);
+        g.fill(x + 4, y + 4, x + w - 4, y + 6, 0xFF79DFFF);
+        g.renderItem(orbIcon,
+                x + 10, y + Math.max(4, (h - 16) / 2));
+        int textCenter = x + w / 2 + 8;
+        int descriptionY = y + Math.max(15, Math.round(34 * scale));
+        int statusY = y + h - Math.max(10, Math.round(20 * scale));
+        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.hollow_purple.name"),
+                textCenter, y + Math.max(5, Math.round(17 * scale)), 0xFFE5FAFF);
+        drawWrappedCentered(g, hollowDescriptionLines, textCenter, descriptionY,
+                statusY - descriptionY - 2, 0xFFB9D9F0);
+        int remaining = ClientAbilityState.cooldown(1);
+        String status = remaining > 0 ? Component.translatable("screen.mini_chaos.abilities.cooldown", (remaining + 19) / 20).getString()
+                : Component.translatable("screen.mini_chaos.abilities.ready").getString();
+        g.drawCenteredString(font, status, x + w / 2, statusY, remaining > 0 ? 0xFFFFA4C8 : 0xFF80F2D2);
+    }
+
+    private void drawGateCard(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, h);
+        boolean selected = ClientAbilityState.selectedId() == 2;
+        int border = selected ? 0xFFFFD36A : hover ? 0xFFFFC34D : 0xFF8D6A35;
+        g.fill(x, y, x + w, y + h, border);
+        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, selected ? 0xFF3A2B16 : 0xFF171D32);
+        g.fill(x + 4, y + 4, x + w - 4, y + 6, 0xFFFFD36A);
+        g.renderItem(orbIcon,
+                x + 10, y + Math.max(4, (h - 16) / 2));
+        int textCenter = x + w / 2 + 8;
+        int descriptionY = y + Math.max(15, Math.round(34 * scale));
+        int statusY = y + h - Math.max(10, Math.round(20 * scale));
+        g.drawCenteredString(font, Component.translatable("ability.mini_chaos.gate_of_babylon.name"),
+                textCenter, y + Math.max(5, Math.round(17 * scale)), 0xFFFFE8B0);
+        drawWrappedCentered(g, gateDescriptionLines, textCenter, descriptionY,
+                statusY - descriptionY - 2, 0xFFE6D4A6);
+        int remaining = ClientAbilityState.cooldown(2);
+        String status = remaining > 0
+                ? Component.translatable("screen.mini_chaos.abilities.cooldown", (remaining + 19) / 20).getString()
+                : Component.translatable("screen.mini_chaos.abilities.ready").getString();
+        g.drawCenteredString(font, status, x + w / 2, statusY,
+                remaining > 0 ? 0xFFFFA4C8 : 0xFF80F2D2);
+    }
+
+    private void drawWrappedCentered(GuiGraphics g, List<FormattedCharSequence> lines,
+                                     int centerX, int y, int availableHeight, int color) {
+        int lineHeight = font.lineHeight;
+        if (availableHeight < lineHeight) return;
+        int maxLines = Math.min(2, availableHeight / Math.max(1, lineHeight));
+        for (int i = 0; i < Math.min(maxLines, lines.size()); i++) {
+            g.drawCenteredString(font, lines.get(i), centerX, y + i * lineHeight, color);
+        }
     }
 
     private void drawStars(GuiGraphics g) {
@@ -126,6 +197,14 @@ public final class AbilityMenuScreen extends Screen {
         } else if (inside(mouseX, mouseY, atomicX, atomicY, atomicW, atomicH)) {
             ClientAbilityState.selectLocally(0);
             ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(0));
+            if (minecraft != null) minecraft.setScreen(null);
+        } else if (inside(mouseX, mouseY, hollowX, hollowY, hollowW, hollowH)) {
+            ClientAbilityState.selectLocally(1);
+            ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(1));
+            if (minecraft != null) minecraft.setScreen(null);
+        } else if (inside(mouseX, mouseY, gateX, gateY, gateW, gateH)) {
+            ClientAbilityState.selectLocally(2);
+            ModNetwork.CHANNEL.sendToServer(new SelectAbilityPacket(2));
             if (minecraft != null) minecraft.setScreen(null);
         }
         return true;

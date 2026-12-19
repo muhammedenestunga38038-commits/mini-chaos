@@ -1,214 +1,4 @@
 {
-  "celestial_gate_open": {
-    "subtitle": "subtitles.mini_chaos.celestial_gate_open",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/gate_open",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_dragon_emerge": {
-    "subtitle": "subtitles.mini_chaos.celestial_dragon_emerge",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/dragon_emerge",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_dragon_roar": {
-    "subtitle": "subtitles.mini_chaos.celestial_dragon_roar",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/dragon_roar",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_wing_unfurl": {
-    "subtitle": "subtitles.mini_chaos.celestial_wing_unfurl",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/wing_unfurl",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_wing_flap": {
-    "subtitle": "subtitles.mini_chaos.celestial_wing_flap",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/wing_flap",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_cosmic_charge": {
-    "subtitle": "subtitles.mini_chaos.celestial_cosmic_charge",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/cosmic_charge",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_charge_peak": {
-    "subtitle": "subtitles.mini_chaos.celestial_charge_peak",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/charge_peak",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_judgment_fire": {
-    "subtitle": "subtitles.mini_chaos.celestial_judgment_fire",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/judgment_fire",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_judgment_impact": {
-    "subtitle": "subtitles.mini_chaos.celestial_judgment_impact",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/judgment_impact",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_cosmic_explosion": {
-    "subtitle": "subtitles.mini_chaos.celestial_cosmic_explosion",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/cosmic_explosion",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_shockwave": {
-    "subtitle": "subtitles.mini_chaos.celestial_shockwave",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/shockwave",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_dragon_depart": {
-    "subtitle": "subtitles.mini_chaos.celestial_dragon_depart",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/dragon_depart",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "celestial_gate_close": {
-    "subtitle": "subtitles.mini_chaos.celestial_gate_close",
-    "sounds": [
-      {
-        "name": "mini_chaos:celestial/gate_close",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "meteor_lock": {
-    "subtitle": "subtitles.mini_chaos.meteor_lock",
-    "sounds": [
-      {
-        "name": "mini_chaos:meteor/meteor_lock",
-        "volume": 0.85,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "meteor_fall": {
-    "subtitle": "subtitles.mini_chaos.meteor_fall",
-    "sounds": [
-      {
-        "name": "mini_chaos:meteor/meteor_fall",
-        "volume": 0.9,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "meteor_impact": {
-    "subtitle": "subtitles.mini_chaos.meteor_impact",
-    "sounds": [
-      {
-        "name": "mini_chaos:meteor/meteor_impact",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "eclipse_howl_inhale": {
-    "subtitle": "subtitles.mini_chaos.eclipse_howl_inhale",
-    "sounds": [
-      {
-        "name": "mini_chaos:eclipse/eclipse_howl_inhale",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "eclipse_howl_first": {
-    "subtitle": "subtitles.mini_chaos.eclipse_howl_first",
-    "sounds": [
-      {
-        "name": "mini_chaos:eclipse/eclipse_howl_first",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "eclipse_howl_second": {
-    "subtitle": "subtitles.mini_chaos.eclipse_howl_second",
-    "sounds": [
-      {
-        "name": "mini_chaos:eclipse/eclipse_howl_second",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "eclipse_howl_final": {
-    "subtitle": "subtitles.mini_chaos.eclipse_howl_final",
-    "sounds": [
-      {
-        "name": "mini_chaos:eclipse/eclipse_howl_final",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
-  "eclipse_howl_pressure_peak": {
-    "subtitle": "subtitles.mini_chaos.eclipse_howl_pressure_peak",
-    "sounds": [
-      {
-        "name": "mini_chaos:eclipse/eclipse_howl_pressure_peak",
-        "volume": 1.0,
-        "pitch": 1.0
-      }
-    ]
-  },
   "atomic_inhale": {
     "subtitle": "subtitles.mini_chaos.atomic_inhale",
     "sounds": [
@@ -256,6 +46,106 @@
         "name": "mini_chaos:atomic/atomic_fade",
         "volume": 1.0,
         "pitch": 0.82
+      }
+    ]
+  },
+  "hollow_charge": {
+    "subtitle": "subtitles.mini_chaos.hollow_charge",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_charge",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_peak": {
+    "subtitle": "subtitles.mini_chaos.hollow_peak",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_peak",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_fire": {
+    "subtitle": "subtitles.mini_chaos.hollow_fire",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_fire",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_impact": {
+    "subtitle": "subtitles.mini_chaos.hollow_impact",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_impact",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_fade": {
+    "subtitle": "subtitles.mini_chaos.hollow_fade",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_fade",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "gate_open": {
+    "subtitle": "subtitles.mini_chaos.gate_open",
+    "sounds": [
+      {
+        "name": "mini_chaos:gate/gate_open",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "gate_volley": {
+    "subtitle": "subtitles.mini_chaos.gate_volley",
+    "sounds": [
+      {
+        "name": "mini_chaos:gate/gate_volley",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "gate_close": {
+    "subtitle": "subtitles.mini_chaos.gate_close",
+    "sounds": [
+      {
+        "name": "mini_chaos:gate/gate_close",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_pulse": {
+    "subtitle": "subtitles.mini_chaos.hollow_pulse",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_pulse",
+        "volume": 0.92,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "hollow_shockwave": {
+    "subtitle": "subtitles.mini_chaos.hollow_shockwave",
+    "sounds": [
+      {
+        "name": "mini_chaos:hollow/hollow_shockwave",
+        "volume": 1.0,
+        "pitch": 1.0
       }
     ]
   }

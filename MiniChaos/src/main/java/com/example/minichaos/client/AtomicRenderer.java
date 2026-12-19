@@ -19,9 +19,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -42,15 +39,29 @@ public final class AtomicRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
-        List<AtomicVfx.Effect> visible = new ArrayList<>();
+        AtomicVfx.Effect nearest = null;
+        AtomicVfx.Effect secondNearest = null;
+        double nearestDistanceSq = Double.POSITIVE_INFINITY;
+        double secondDistanceSq = Double.POSITIVE_INFINITY;
+        // Keep at most two casts visible without allocating/sorting a temporary list
+        // every frame. The render budget and detail level are unchanged.
         for (AtomicVfx.Effect fx : active.values()) {
-            Vec3 point = new Vec3(fx.x, fx.y, fx.z);
-            if (cameraPos.distanceToSqr(point) <= MAX_RENDER_DISTANCE_SQ) visible.add(fx);
+            double dx = fx.x - cameraPos.x;
+            double dy = fx.y - cameraPos.y;
+            double dz = fx.z - cameraPos.z;
+            double distanceSq = dx * dx + dy * dy + dz * dz;
+            if (distanceSq > MAX_RENDER_DISTANCE_SQ) continue;
+            if (distanceSq < nearestDistanceSq) {
+                secondNearest = nearest;
+                secondDistanceSq = nearestDistanceSq;
+                nearest = fx;
+                nearestDistanceSq = distanceSq;
+            } else if (distanceSq < secondDistanceSq) {
+                secondNearest = fx;
+                secondDistanceSq = distanceSq;
+            }
         }
-        visible.sort(Comparator.comparingDouble(fx -> cameraPos.distanceToSqr(new Vec3(fx.x, fx.y, fx.z))));
-        // Keep simultaneous multiplayer casts bounded on mid-range machines.
-        if (visible.size() > 2) visible = new ArrayList<>(visible.subList(0, 2));
-        if (visible.isEmpty()) return;
+        if (nearest == null) return;
 
         PoseStack pose = event.getPoseStack();
         Tesselator tessellator = Tesselator.getInstance();
@@ -72,17 +83,8 @@ public final class AtomicRenderer {
         }
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
-            for (AtomicVfx.Effect fx : visible) {
-                Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
-                float t = fx.ageTicks();
-                pose.pushPose();
-                pose.translate(origin.x - cameraPos.x, origin.y - cameraPos.y, origin.z - cameraPos.z);
-                Matrix4f matrix = pose.last().pose();
-                if (fx.stage == 0) drawAscension(buffer, matrix, t);
-                else if (fx.stage == 1) drawAtomicRelease(buffer, matrix, t);
-                else drawAfterglow(buffer, matrix, t);
-                pose.popPose();
-            }
+            drawEffect(buffer, pose, cameraPos, nearest);
+            if (secondNearest != null) drawEffect(buffer, pose, cameraPos, secondNearest);
             BufferUploader.drawWithShader(buffer.end());
         } finally {
             RenderSystem.depthMask(true);
@@ -90,7 +92,20 @@ public final class AtomicRenderer {
             RenderSystem.enableDepthTest();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
         }
+    }
+
+    private static void drawEffect(BufferBuilder buffer, PoseStack pose, Vec3 cameraPos, AtomicVfx.Effect fx) {
+        Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
+        float t = fx.ageTicks();
+        pose.pushPose();
+        pose.translate(origin.x - cameraPos.x, origin.y - cameraPos.y, origin.z - cameraPos.z);
+        Matrix4f matrix = pose.last().pose();
+        if (fx.stage == 0) drawAscension(buffer, matrix, t);
+        else if (fx.stage == 1) drawAtomicRelease(buffer, matrix, t);
+        else drawAfterglow(buffer, matrix, t);
+        pose.popPose();
     }
 
     /** Long, controlled power-up: ground seal, crown halo, vertical rings and three ribbons. */

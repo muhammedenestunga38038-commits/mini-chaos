@@ -20,7 +20,7 @@ public final class ModCreativeTabs {
                             .icon(() -> new ItemStack(ModItems.CHAOS_ORB.get()))
                             .displayItems((parameters, output) -> {
                                 output.accept(ModItems.CHAOS_ORB.get());
-                                output.accept(ModItems.CHAOS_SCORCHED_STONE.get());
+                                output.accept(ModItems.MUICHIRO_PLUSH.get());
                             })
                             .build());
 

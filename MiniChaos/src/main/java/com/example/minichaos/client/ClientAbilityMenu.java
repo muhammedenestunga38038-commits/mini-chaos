@@ -8,6 +8,9 @@ public final class ClientAbilityMenu {
     public static void open() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.screen instanceof AbilityMenuScreen) return;
+        int playerId = minecraft.player.getId();
+        if (AtomicVfx.active().containsKey(playerId) || HollowPurpleVfx.isActive(playerId)
+                || GateOfBabylonVfx.isActive(playerId)) return;
         minecraft.setScreen(new AbilityMenuScreen());
         ModNetwork.CHANNEL.sendToServer(new RequestAbilityMenuStatePacket());
     }

@@ -6,7 +6,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "6";
+    private static final String PROTOCOL = "9";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MiniChaos.MOD_ID, "main"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -23,12 +23,12 @@ public final class ModNetwork {
                 ActivateSelectedAbilityPacket::handle);
         CHANNEL.registerMessage(id++, AbilityMenuStatePacket.class,
                 AbilityMenuStatePacket::encode, AbilityMenuStatePacket::decode, AbilityMenuStatePacket::handle);
-        CHANNEL.registerMessage(id++, MeteorVfxPacket.class,
-                MeteorVfxPacket::encode, MeteorVfxPacket::decode, MeteorVfxPacket::handle);
-        CHANNEL.registerMessage(id++, UltimateFxPacket.class,
-                UltimateFxPacket::encode, UltimateFxPacket::decode, UltimateFxPacket::handle);
         CHANNEL.registerMessage(id++, AtomicFxPacket.class,
                 AtomicFxPacket::encode, AtomicFxPacket::decode, AtomicFxPacket::handle);
+        CHANNEL.registerMessage(id++, HollowPurpleFxPacket.class,
+                HollowPurpleFxPacket::encode, HollowPurpleFxPacket::decode, HollowPurpleFxPacket::handle);
+        CHANNEL.registerMessage(id++, GateOfBabylonFxPacket.class,
+                GateOfBabylonFxPacket::encode, GateOfBabylonFxPacket::decode, GateOfBabylonFxPacket::handle);
     }
 
     private ModNetwork() {}

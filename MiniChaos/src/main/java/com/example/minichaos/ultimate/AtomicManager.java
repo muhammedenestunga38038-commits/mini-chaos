@@ -5,9 +5,12 @@ import com.example.minichaos.network.AtomicFxPacket;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
 import com.example.minichaos.registry.ModSounds;
+import com.example.minichaos.registry.MiniChaosConfig;
+import com.example.minichaos.ability.AbilityTargeting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -27,6 +30,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletionException;
 
 /**
  * I AM ATOMIC: extended staged charge, detonation and afterglow.
@@ -41,14 +47,16 @@ public final class AtomicManager {
 
     // Large, shallow roughly 70-block-wide crater. Blocks are removed in small server batches.
     public static final double EFFECT_RADIUS = 48.0D;
-    public static final float DAMAGE = 100.0F;
     private static final int TERRAIN_RADIUS = 38;
     private static final int TERRAIN_VERTICAL_RADIUS = 14;
     private static final double TERRAIN_VERTICAL_STRETCH = 2.2D;
     private static final int MAX_TERRAIN_POSITIONS = 80_000;
     private static final int TERRAIN_BLOCKS_PER_TICK = 650;
     private static final float MAX_BLOCK_HARDNESS = 50.0F;
-    private static final List<BlockPos> TERRAIN_OFFSETS = buildTerrainOffsets();
+    // The 100k-position crater is prepared off-thread during the long cinematic charge.
+    // This avoids doing a large sort during class loading or on the detonation tick.
+    private static final AtomicReference<CompletableFuture<List<BlockPos>>> TERRAIN_OFFSETS =
+            new AtomicReference<>();
 
     private static final class State {
         final Vec3 origin;
@@ -70,11 +78,11 @@ public final class AtomicManager {
     public static boolean begin(ServerPlayer player) {
         if (!player.getMainHandItem().is(ModItems.CHAOS_ORB.get())
                 || ACTIVE.containsKey(player.getUUID())
-                || UltimateManager.isActive(player.getUUID())
-                || MeteorRainManager.isActive(player.getUUID())
-                || EclipseHowlManager.isActive(player.getUUID())) return false;
+                || HollowPurpleManager.isActive(player.getUUID())
+                || GateOfBabylonManager.isActive(player.getUUID())) return false;
         State s = new State(player);
         ACTIVE.put(player.getUUID(), s);
+        if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) preloadTerrainOffsets();
         player.displayClientMessage(net.minecraft.network.chat.Component.literal("§5✦ I AM ATOMIC — CHARGING"), true);
         play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_INHALE.get(), 1.8F, 0.72F);
         sync(player, s);
@@ -127,7 +135,7 @@ public final class AtomicManager {
             return;
         }
         if (s.stage == 1 && s.terrainBase != null) {
-            processTerrainBatch((ServerLevel) player.level(), player, s);
+            processTerrainBatch((ServerLevel) player.level(), s);
         }
         if (s.ticks % 5 == 0) sync(player, s);
     }
@@ -143,20 +151,31 @@ public final class AtomicManager {
         Vec3 center = s.origin.add(s.forward.scale(8.0D)).add(0, 1.0D, 0);
         AABB bounds = new AABB(center, center).inflate(EFFECT_RADIUS);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
-                e -> e != owner && e.isAlive() && !e.isSpectator() && e.isPickable() && !e.isAlliedTo(owner))) {
+                e -> AbilityTargeting.canDamage(owner, e))) {
             double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
             if (distance > EFFECT_RADIUS) continue;
             float falloff = (float)Math.max(0.40D, 1.0D - (distance / EFFECT_RADIUS) * 0.60D);
-            target.hurt(level.damageSources().playerAttack(owner), DAMAGE * falloff);
+            target.hurt(level.damageSources().playerAttack(owner), (float) MiniChaosConfig.ATOMIC_DAMAGE.get() * falloff);
             Vec3 away = target.position().subtract(center);
             if (away.lengthSqr() < 1.0E-6D) away = s.forward;
             Vec3 push = away.normalize().scale(1.85D).add(0, 0.72D, 0);
             target.setDeltaMovement(target.getDeltaMovement().add(push));
             target.hurtMarked = true;
         }
-        if (level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
+        // Preserve the cinematic crater by default, but let server owners disable terrain edits.
+        if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) {
+            preloadTerrainOffsets();
             s.terrainBase = BlockPos.containing(center);
             s.terrainCursor = 0;
+        }
+    }
+
+    /** Start a single shared background build; immutable BlockPos values are safe to publish. */
+    private static void preloadTerrainOffsets() {
+        synchronized (TERRAIN_OFFSETS) {
+            if (TERRAIN_OFFSETS.get() == null) {
+                TERRAIN_OFFSETS.set(CompletableFuture.supplyAsync(AtomicManager::buildTerrainOffsets));
+            }
         }
     }
 
@@ -185,23 +204,37 @@ public final class AtomicManager {
      * dropping tens of thousands of blocks would overwhelm the world with entities.
      * Block entities, unbreakable blocks and very hard blocks remain protected.
      */
-    private static void processTerrainBatch(ServerLevel level, ServerPlayer owner, State s) {
-        if (s.terrainBase == null || s.terrainCursor >= MAX_TERRAIN_POSITIONS
-                || s.terrainCursor >= TERRAIN_OFFSETS.size()) return;
+    private static void processTerrainBatch(ServerLevel level, State s) {
+        if (s.terrainBase == null || s.terrainCursor >= MAX_TERRAIN_POSITIONS) return;
+        CompletableFuture<List<BlockPos>> future = TERRAIN_OFFSETS.get();
+        if (future == null || !future.isDone()) return;
+        final List<BlockPos> offsets;
+        try {
+            offsets = future.join();
+        } catch (CompletionException failedBuild) {
+            // A failed optional crater cache must not interrupt the ultimate or its damage.
+            s.terrainBase = null;
+            return;
+        }
+        if (s.terrainCursor >= offsets.size()) return;
         int processed = 0;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        final int baseX = s.terrainBase.getX(), baseY = s.terrainBase.getY(), baseZ = s.terrainBase.getZ();
         while (processed < TERRAIN_BLOCKS_PER_TICK
                 && s.terrainCursor < MAX_TERRAIN_POSITIONS
-                && s.terrainCursor < TERRAIN_OFFSETS.size()) {
-            BlockPos offset = TERRAIN_OFFSETS.get(s.terrainCursor++);
+                && s.terrainCursor < offsets.size()) {
+            BlockPos offset = offsets.get(s.terrainCursor++);
             processed++;
-            BlockPos pos = s.terrainBase.offset(offset.getX(), offset.getY(), offset.getZ());
+            pos.set(baseX + offset.getX(), baseY + offset.getY(), baseZ + offset.getZ());
             if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()) continue;
-            if (!level.hasChunkAt(pos)) continue;
+            if (!level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) continue;
             BlockState state = level.getBlockState(pos);
             if (state.isAir() || state.hasBlockEntity() || level.getBlockEntity(pos) != null) continue;
             float hardness = state.getDestroySpeed(level, pos);
             if (hardness < 0.0F || hardness > MAX_BLOCK_HARDNESS) continue;
-            level.destroyBlock(pos, false, owner);
+            // Direct state replacement: no drops, no loot calculation, no mobGriefing dependency.
+            // UPDATE_CLIENTS synchronizes the removal without a costly neighbor-update cascade.
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
         }
     }
 

@@ -5,31 +5,40 @@ import com.example.minichaos.network.ActivateSelectedAbilityPacket;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
-    @SubscribeEvent
-    public static void preloadDragonMesh(FMLClientSetupEvent event) {
-        event.enqueueWork(DragonMesh::preload);
-    }
-
     @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
     public static final class ClientEvents {
+        private static ClientLevel observedLevel;
+
+        private static void clearVisualState() {
+            AtomicVfx.clearAll();
+            HollowPurpleVfx.clearAll();
+            GateOfBabylonVfx.clearAll();
+        }
+
         @SubscribeEvent
         public static void clientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
             Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.player == null) {
+            if (minecraft.player == null || minecraft.level == null) {
                 ClientAbilityState.clearSelection();
-                MeteorVfx.clearAll();
-                AtomicVfx.clearAll();
+                clearVisualState();
+                observedLevel = null;
                 return;
+            }
+            // A ClientLevel instance changes on dimension/world transitions. Clear old
+            // visual timelines before any new packets are rendered in the new world.
+            if (observedLevel != minecraft.level) {
+                clearVisualState();
+                observedLevel = minecraft.level;
             }
             ClientAbilityState.clientTick();
             if (!minecraft.player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) {
@@ -42,7 +51,9 @@ public final class ClientSetup {
         public static void onAttackInput(InputEvent.InteractionKeyMappingTriggered event) {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null) return;
-            if (AtomicVfx.active().containsKey(minecraft.player.getId())) {
+            if (AtomicVfx.active().containsKey(minecraft.player.getId())
+                    || HollowPurpleVfx.isActive(minecraft.player.getId())
+                    || GateOfBabylonVfx.isActive(minecraft.player.getId())) {
                 if (event.isAttack() || event.isUseItem()) {
                     event.setCanceled(true);
                     event.setSwingHand(false);
