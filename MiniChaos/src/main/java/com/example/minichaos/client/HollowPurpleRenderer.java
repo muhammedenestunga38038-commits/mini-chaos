@@ -82,65 +82,77 @@ public final class HollowPurpleRenderer {
         else afterimage(b,m,t,right,forward);
         pose.popPose();
     }
-    private static void convergence(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
-        float p=0.5f+0.5f*(float)Math.sin(t*.11f);float gather=smooth(t/280f);
-        Vec3 c=new Vec3(0,1.55,0);double orbit=.012*t;
-        // The two cores visibly spiral inward over the full convergence phase.
-        double approach=1.0-.48*gather;
-        Vec3 blue=c.add(right.scale((-1.05-0.42*Math.sin(orbit))*approach)).add(f.scale(.25*Math.cos(orbit))).add(0,.25*Math.sin(orbit*1.7),0);
-        Vec3 red=c.add(right.scale((1.05+0.42*Math.sin(orbit+1))*approach)).add(f.scale(.25*Math.cos(orbit+1))).add(0,.25*Math.sin(orbit*1.7+1),0);
-        sphere(b,m,blue,0.42+0.14*gather,0.18f,0.60f,1f,.65f+.2f*p,18,24);
-        sphere(b,m,blue,0.24+0.08*gather,.72f,.92f,1f,.72f,16,20);
-        sphere(b,m,red,0.42+0.14*gather,1f,.16f,.30f,.62f+.2f*p,18,24);
-        sphere(b,m,red,0.24+0.08*gather,1f,.70f,.76f,.75f,16,20);
-        torus(b,m,c,1.55f+gather*.45f,.045f,new Vec3(0,1,0),.25f,.50f,1f,.54f);
-        torus(b,m,c,1.55f+gather*.45f,.045f,new Vec3(0,1,0),1f,.12f,.28f,.54f);
-        for(int i=0;i<3;i++){
-            double q=orbit*(i%2==0?1:-1)+i*2.094;
-            Vec3 n=new Vec3(Math.cos(q),.28*Math.sin(q*1.3),Math.sin(q)).normalize();
-            torus(b,m,c,1.9f+i*.25f,.025f,n,i==1?.15f:.35f,i==1?.5f:.2f,1f,.38f);
-        }
-        // Fine converging filaments are sampled as narrow 3D ribbons between the two cores.
-        int filamentCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 5
+    /**
+     * A single condensed violet mass replaces the old red/blue spheres and orbit rings.
+     * The motion is carried by inward-moving filaments and short broken plasma arcs,
+     * keeping the silhouette compact and readable in Minecraft's blocky world.
+     */
+    private static void convergence(BufferBuilder b, Matrix4f m, float t, Vec3 right, Vec3 f) {
+        float pulse = 1.0F + 0.045F * (float)Math.sin(t * 0.095F);
+        float gather = smooth(t / 280.0F);
+        Vec3 c = new Vec3(0, 1.55, 0).add(f.scale(.12));
+        double aura = 0.72 + 0.38 * gather;
+
+        // Deep-violet shell, lavender inner mass and a restrained white-hot centre.
+        sphere(b, m, c, aura * pulse, .22F, .035F, .56F, .25F + .08F * gather, 20, 28);
+        sphere(b, m, c, aura * .70 * pulse, .40F, .10F, .82F, .32F, 18, 24);
+        sphere(b, m, c, .30 + .12 * gather, .72F, .62F, .96F, .78F, 18, 22);
+        sphere(b, m, c, .15 + .055 * gather, .97F, .93F, 1.0F, .94F, 16, 20);
+
+        // Short radial streaks are pulled inward; they never form a rotating closed ring.
+        int streakCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 5
                 : MiniChaosClientConfig.VFX_QUALITY.get() == 1 ? 7 : 9;
-        for(int i=0;i<filamentCount;i++){
-            double u=i/(double)(filamentCount-1);Vec3 point=blue.scale(1-u).add(red.scale(u)).add(0,.34*Math.sin(u*Math.PI*2+orbit),0);
-            sphere(b,m,point,.035,.55f,.72f,1f,.55f,8,10);
+        for (int i = 0; i < streakCount; i++) {
+            double q = i * Math.PI * 2.0 / streakCount + Math.sin(t * .018 + i) * .16;
+            Vec3 radial = right.scale(Math.cos(q)).add(0, .28 * Math.sin(q * 1.7 + t * .012), 0)
+                    .add(f.scale(Math.sin(q))).normalize();
+            double outer = 1.65 + .22 * Math.sin(t * .035 + i * 1.9);
+            double inner = .42 + .08 * gather;
+            Vec3 from = c.add(radial.scale(outer));
+            Vec3 to = c.add(radial.scale(inner));
+            segment(b, m, from, from.lerp(to, .48), .025, .48F, .22F, .88F, .34F);
+            segment(b, m, from.lerp(to, .48), to, .018, .78F, .62F, 1.0F, .60F);
         }
-        // Rotating magnetic field arcs and a thin outer containment halo.
-        for(int i=0;i<6;i++){
-            double q=orbit*.72+i*Math.PI/3;
-            Vec3 a=c.add(right.scale(Math.cos(q)*2.15)).add(f.scale(Math.sin(q)*1.05)).add(0,Math.sin(q*2)*.55,0);
-            Vec3 d=c.add(right.scale(Math.cos(q+1.15)*1.35)).add(f.scale(Math.sin(q+1.15)*.72)).add(0,Math.cos(q*1.4)*.42,0);
-            arc(b,m,a,d,.025,.42f,.68f,1f,.52f);
+
+        // Uneven lightning forks keep the energy alive without a mechanical orbit motif.
+        int arcCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 3 : 5;
+        for (int i = 0; i < arcCount; i++) {
+            double q = t * .012 + i * (Math.PI * 2.0 / arcCount);
+            Vec3 a = c.add(right.scale(Math.cos(q) * .62)).add(f.scale(Math.sin(q) * .62)).add(0, .38 * Math.sin(q * 1.9), 0);
+            Vec3 d = c.add(right.scale(Math.cos(q + .72) * 1.20)).add(f.scale(Math.sin(q + .72) * 1.20)).add(0, .42 * Math.cos(q * 1.4), 0);
+            arc(b, m, a, d, .018, .62F, .39F, .96F, .52F);
         }
-        torus(b,m,c,2.35f,.018f,new Vec3(.18,1,.12),.30f,.58f,1f,.22f);
-        sphere(b,m,c,.22+gather*.2,.58f,.28f,1f,.18f,14,18);
     }
-    private static void singularity(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
-        float pulse=1f+.08f*(float)Math.sin(t*.18f);Vec3 c=new Vec3(0,1.58,0).add(f.scale(.15));
-        sphere(b,m,c,.82*pulse,.34f,.05f,.72f,.30f,22,30);
-        sphere(b,m,c,.59*pulse,.55f,.20f,.95f,.48f,22,30);
-        sphere(b,m,c,.30*pulse,.92f,.82f,1f,.92f,20,28);
-        for(int i=0;i<5;i++){
-            double q=t*.018+i*Math.PI/5;Vec3 n=new Vec3(Math.cos(q),.22*Math.sin(q*2),Math.sin(q)).normalize();
-            torus(b,m,c,1.18f+i*.16f,.035f,n,i%2==0?.55f:.25f,.18f,1f,.70f);
+
+    /** The finished convergence becomes one dense violet-white singularity, not orbiting rings. */
+    private static void singularity(BufferBuilder b, Matrix4f m, float t, Vec3 right, Vec3 f) {
+        float pulse = 1.0F + .035F * (float)Math.sin(t * .16F);
+        Vec3 c = new Vec3(0, 1.58, 0).add(f.scale(.18));
+        sphere(b, m, c, .88 * pulse, .20F, .025F, .52F, .36F, 22, 30);
+        sphere(b, m, c, .63 * pulse, .42F, .12F, .82F, .58F, 22, 28);
+        sphere(b, m, c, .34 * pulse, .78F, .68F, 1.0F, .94F, 20, 26);
+        sphere(b, m, c, .17 * pulse, 1.0F, .98F, 1.0F, 1.0F, 16, 22);
+
+        int tendrils = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 4 : 7;
+        for (int i = 0; i < tendrils; i++) {
+            double q = i * Math.PI * 2.0 / tendrils + t * .009;
+            Vec3 p0 = c.add(right.scale(Math.cos(q) * 1.62)).add(f.scale(Math.sin(q) * 1.62))
+                    .add(0, .24 * Math.sin(q * 2.0 + t * .025), 0);
+            Vec3 p1 = c.add(right.scale(Math.cos(q + .36) * .90)).add(f.scale(Math.sin(q + .36) * .90))
+                    .add(0, .34 * Math.cos(q * 1.6 + t * .021), 0);
+            Vec3 p2 = c.add(right.scale(Math.cos(q + .58) * .48)).add(f.scale(Math.sin(q + .58) * .48))
+                    .add(0, .12 * Math.sin(q + t * .03), 0);
+            segment(b, m, p0, p1, .022, .48F, .20F, .88F, .62F);
+            segment(b, m, p1, p2, .014, .84F, .74F, 1.0F, .82F);
         }
-        int beadCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 7 : 14;
-        for(int i=0;i<beadCount;i++){
-            double q=i*Math.PI*2/beadCount+t*.035;Vec3 pos=c.add(Math.cos(q)*1.45,Math.sin(q*2+t*.02)*.48,Math.sin(q)*1.45);
-            sphere(b,m,pos,.055,.45f,.25f,1f,.70f,8,10);
-        }
-        // Interlaced orbit bands and short electrical bridges add depth to the core.
-        for(int i=0;i<3;i++){
-            Vec3 n=new Vec3(Math.sin(t*.012+i*2.1),1,Math.cos(t*.012+i*2.1)).normalize();
-            torus(b,m,c,1.72f+i*.16f,.022f,n,.48f,.20f,1f,.34f);
-        }
-        int arcCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 4 : 8;
-        for(int i=0;i<arcCount;i++){
-            double q=t*.027+i*Math.PI*2/arcCount;Vec3 a=c.add(Math.cos(q)*.72,Math.sin(q*1.7)*.5,Math.sin(q)*.72);
-            Vec3 d=c.add(Math.cos(q+1.2)*1.35,Math.sin(q*1.7+1.2)*.72,Math.sin(q+1.2)*1.35);
-            arc(b,m,a,d,.018,.68f,.36f,1f,.58f);
+        // A few bright fragments drift inward rather than circling the core.
+        int fragments = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 4 : 7;
+        for (int i = 0; i < fragments; i++) {
+            double q = i * Math.PI * 2.0 / fragments + t * .006;
+            double r = 1.15 + .16 * Math.sin(t * .04 + i * 1.3);
+            Vec3 from = c.add(right.scale(Math.cos(q) * r)).add(f.scale(Math.sin(q) * r));
+            Vec3 to = c.add(right.scale(Math.cos(q + .20) * .72)).add(f.scale(Math.sin(q + .20) * .72));
+            segment(b, m, from, to, .025, .72F, .58F, 1.0F, .70F);
         }
     }
     private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
@@ -154,11 +166,11 @@ public final class HollowPurpleRenderer {
         taperedTube(b,m,start,f,length*.985,.045,.62*beamPulse,.82f,.88f,1f,.90f);
         taperedTube(b,m,start,f,length*.98,.40,2.85*beamPulse,.42f,.18f,1f,.13f);
 
-        // A fast compression ring races down the beam, selling forward travel rather than a static tube.
+        // A compact bright front moves down the beam; no circular compression bands.
         double travel=Math.min(length,2.0+((t*1.10)%Math.max(3.0,length)));
         Vec3 travellingFront=start.add(f.scale(travel));
-        torus(b,m,travellingFront,1.18f,.055f,f,.78f,.46f,1f,.76f*grow);
-        torus(b,m,travellingFront,.72f,.028f,f,.95f,.92f,1f,.78f*grow);
+        sphere(b,m,travellingFront,.28 + .12 * grow,.78F,.63F,1.0F,.48F * grow,12,16);
+        sphere(b,m,travellingFront,.12 + .05 * grow,.98F,.94F,1.0F,.70F * grow,10,14);
 
         // Curved plasma streamers twist around the beam's length on both sides.
         int quality = MiniChaosClientConfig.VFX_QUALITY.get();
@@ -208,18 +220,14 @@ public final class HollowPurpleRenderer {
         sphere(b,m,end,.30*impactPulse,.92f,.90f,1f,.88f*impactIn,18,22);
         if(impactAge>=0){
             double radius=.65+Math.max(0,impactAge)*.24;
-            torus(b,m,end,(float)radius,.050f,f,.70f,.36f,1f,.80f*impactFade);
-            torus(b,m,end,(float)(radius*.72),.032f,f,.95f,.82f,1f,.72f*impactFade);
-            torus(b,m,end,(float)(radius*.88),.027f,new Vec3(0,1,0),.44f,.18f,1f,.45f*impactFade);
-            torus(b,m,end,(float)(radius*1.12),.022f,new Vec3(.18,1,.12),.62f,.34f,1f,.36f*impactFade);
-            // Eight outward energy spokes briefly form a readable radial shock-bloom.
+            // A broken, expanding shock front uses separated energy streaks instead of orbit rings.
             if(impactAge<30){
-                for(int spoke=0;spoke<8;spoke++){
-                    double q=spoke*Math.PI/4+impactAge*.018;
+                for(int spoke=0;spoke<10;spoke++){
+                    double q=spoke*Math.PI/5+Math.sin(impactAge*.08+spoke)*.05;
                     Vec3 radial=right.scale(Math.cos(q)).add(0,Math.sin(q),0).normalize();
                     Vec3 a=end.add(radial.scale(.35));
                     Vec3 d=end.add(radial.scale(1.2+impactAge*.13)).add(f.scale(.10*Math.sin(q*3+t*.07)));
-                    segment(b,m,a,d,.052,.82f,.60f,1f,.72f*impactFade);
+                    segment(b,m,a,d,.045,.78f,.56f,1f,.70f*impactFade);
                 }
             }
         }
@@ -229,9 +237,10 @@ public final class HollowPurpleRenderer {
         float fade=1f-smooth(t/140f);
         Vec3 impact=new Vec3(0,1.58,0).add(f.scale(60));
         for(int i=0;i<6;i++){
-            double q=t*.008+i*Math.PI/6;
-            Vec3 normal=new Vec3(Math.cos(q),.15*Math.sin(q*2),Math.sin(q)).normalize();
-            torus(b,m,impact,2.6f+i*.92f,.035f,normal,.42f,.18f,1f,.48f*fade);
+            double q=t*.008+i*Math.PI/3;
+            Vec3 a=impact.add(right.scale(Math.cos(q)*.55)).add(0,Math.sin(q)*.45,0);
+            Vec3 d=impact.add(right.scale(Math.cos(q+.32)*(1.1+i*.12))).add(0,Math.sin(q+.32)*(1.0+i*.10),0);
+            segment(b,m,a,d,.026,.56F,.30F,.92F,.36F*fade);
         }
         sphere(b,m,impact,.52,.55f,.20f,.95f,.24f*fade,18,22);
         // Residual energy beads drift backward along the beam path and dissolve in sequence.
@@ -245,8 +254,7 @@ public final class HollowPurpleRenderer {
         }
         // A faint remnant at the caster's hands closes the sequence visually.
         Vec3 origin=new Vec3(0,1.55,0).add(f.scale(1.3));
-        torus(b,m,origin,1.15f,.025f,new Vec3(.15,1,.1),.42f,.25f,1f,.25f*fade);
-        sphere(b,m,origin,.28,.52f,.30f,1f,.16f*fade,12,16);
+        sphere(b,m,origin,.24,.46f,.22f,.90f,.14f*fade,12,16);
     }
     private static void sphere(BufferBuilder b,Matrix4f m,Vec3 c,double r,float cr,float cg,float cb,float alpha,int rings,int sides){
         for(int y=0;y<rings;y++){double p0=-Math.PI/2+Math.PI*y/rings,p1=-Math.PI/2+Math.PI*(y+1)/rings;
