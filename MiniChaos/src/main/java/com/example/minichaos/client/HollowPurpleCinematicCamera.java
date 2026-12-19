@@ -50,14 +50,13 @@ public final class HollowPurpleCinematicCamera {
             look=origin.add(f.scale(.35)).add(0,1.72,0);
         }
         else if(fx.stage==2){
-            // The camera tracks beside the expanding beam, never sitting directly inside its core.
-            // The beam reaches its 60-block endpoint before the server resolves impact at tick 52.
-            // The camera rail tracks the wider endpoint instead of framing halfway down the beam.
-            float travel=smooth(t/52f);
+            // Track the sphere's server-reported position (including an early wall stop),
+            // not a separate 52-tick camera animation that could drift ahead of the projectile.
+            double travelled = fx.currentProjectileDistance();
             double lateral=7.4+Math.sin(t*.022)*.55;
-            desired=origin.add(f.scale(7.5+40.0*travel)).add(r.scale(lateral))
-                    .add(0,5.2+2.8*travel+Math.sin(t*.018)*.35,0);
-            look=origin.add(f.scale(13.0+48.0*travel)).add(0,1.58,0);
+            desired=origin.add(f.scale(7.5+travelled*.58)).add(r.scale(lateral))
+                    .add(0,5.2+2.8*smooth((float)(travelled/66.0D))+Math.sin(t*.018)*.35,0);
+            look=origin.add(f.scale(1.82+travelled)).add(0,1.48,0);
         }
         else{
             // Begin on the distant impact wide shot, then dolly back toward the caster for the finish.
@@ -82,12 +81,13 @@ public final class HollowPurpleCinematicCamera {
         float t=fx.ageTicks();float strength;
         if(fx.stage==0)strength=.018f+.018f*smooth(t/280f);
         else if(fx.stage==1)strength=.055f;
-        else if(fx.stage==2){float charge=.05f*(1-smooth(t/48f));float impact=.22f*(1-smooth((t-52f)/28f));strength=charge+impact;}
+        else if(fx.stage==2){float impactAge=fx.currentImpactAge();float charge=.05f*(1-smooth(t/34f));float impact=impactAge<0.0F?0.0F:.22f*(1-smooth(impactAge/28f));strength=charge+impact;}
         else strength=.04f*(1-smooth(t/110f));
         float pulse=(float)Math.sin(t*.8f)*strength;
         e.setRoll(e.getRoll()+pulse);
         if(fx.stage==2){
-            float hit=.42f*(1-smooth((t-52f)/25f));
+            float impactAge=fx.currentImpactAge();
+            float hit=impactAge<0.0F?0.0F:.42f*(1-smooth(impactAge/25f));
             e.setYaw(e.getYaw()+(float)Math.sin(t*1.7f)*hit);
             e.setPitch(e.getPitch()+(float)Math.cos(t*1.35f)*hit*.72f);
         }

@@ -31,15 +31,18 @@ public final class UnlimitedBladeWorksVfx {
         public final int ownerEntityId;
         public final int projectileId;
         public final int modelStyle;
+        public final int sourceMonumentIndex;
         public final Vec3 position;
         public final Vec3 velocity;
         private long receivedAt = System.nanoTime();
         private boolean removing;
 
-        private SwordView(int ownerEntityId, int projectileId, Vec3 position, Vec3 velocity) {
+        private SwordView(int ownerEntityId, int projectileId, Vec3 position, Vec3 velocity,
+                          int modelStyle, int sourceMonumentIndex) {
             this.ownerEntityId = ownerEntityId;
             this.projectileId = projectileId;
-            this.modelStyle = Math.floorMod(projectileId, 7);
+            this.modelStyle = Math.floorMod(modelStyle, 7);
+            this.sourceMonumentIndex = sourceMonumentIndex;
             this.position = position;
             this.velocity = velocity;
         }
@@ -79,7 +82,8 @@ public final class UnlimitedBladeWorksVfx {
     private static final Map<Integer, SwordView> SWORDS = new ConcurrentHashMap<>();
 
     public static void updateSword(int ownerId, int projectileId, boolean remove,
-                                   double x, double y, double z, double vx, double vy, double vz) {
+                                   double x, double y, double z, double vx, double vy, double vz,
+                                   int modelStyle, int sourceMonumentIndex) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
                 || !Double.isFinite(vx) || !Double.isFinite(vy) || !Double.isFinite(vz)) return;
         Vec3 position = new Vec3(x, y, z);
@@ -87,13 +91,14 @@ public final class UnlimitedBladeWorksVfx {
         if (velocity.lengthSqr() > 100.0D) return;
         if (remove) {
             SwordView view = SWORDS.get(projectileId);
-            if (view == null) view = new SwordView(ownerId, projectileId, position, velocity);
+            if (view == null) view = new SwordView(ownerId, projectileId, position, velocity, modelStyle, sourceMonumentIndex);
             view.beginRemoval(position, velocity);
             SWORDS.put(projectileId, view);
             return;
         }
         if (velocity.lengthSqr() < 1.0E-6D) return;
-        SWORDS.put(projectileId, new SwordView(ownerId, projectileId, position, velocity));
+        SWORDS.put(projectileId, new SwordView(ownerId, projectileId, position, velocity,
+                modelStyle, sourceMonumentIndex));
     }
 
     public static Map<Integer, SwordView> swords() {

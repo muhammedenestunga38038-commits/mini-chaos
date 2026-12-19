@@ -97,8 +97,9 @@ public final class HollowPurpleRenderer {
         Matrix4f m=pose.last().pose();
         if(fx.stage==0)convergence(b,m,t,right,up,forward);
         else if(fx.stage==1)singularity(b,m,t,right,up,forward);
-        else if(fx.stage==2)projection(b,m,t,right,up,forward);
-        else afterimage(b,m,t,right,up,forward);
+        else if(fx.stage==2)projection(b,m,t,right,up,forward,fx.currentProjectileDistance(),
+                fx.projectileStopped,fx.currentImpactAge());
+        else afterimage(b,m,t,right,up,forward,fx.projectileDistance);
         pose.popPose();
     }
     private static void convergence(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
@@ -201,197 +202,117 @@ public final class HollowPurpleRenderer {
             segment(b,m,from,to,.026,.76f,.62f,1f,.62f);
         }
     }
-    private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
+    /**
+     * A compact moving Hollow Purple sphere. Only a short energy wake follows it; the
+     * projectile silhouette never becomes a 66-block-long beam or a screen-filling shell.
+     */
+    private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f,
+                                   double travelDistance,boolean stopped,float impactAge){
         Vec3 start=new Vec3(0,1.48,0).add(f.scale(1.82));
-        float grow=smooth(t/34f);
-        double length=3+63*grow;
-        float beamPulse=1.0f+.045f*(float)Math.sin(t*.22f);
-        // A compact, tapered 3D body: the bright core stays readable and the violet sheath
-        // never balloons into a screen-filling wake behind the projectile.
-        taperedTube(b,m,start,f,length,.14,2.25*beamPulse,.32f,.045f,.82f,.25f);
-        taperedTube(b,m,start,f,length*.997,.18,1.78*beamPulse,.18f,.025f,.68f,.19f);
-        taperedTube(b,m,start,f,length*.989,.035,.54*beamPulse,.86f,.91f,1f,.88f);
-        taperedTube(b,m,start,f,length*.98,.30,2.05*beamPulse,.42f,.14f,1f,.14f);
+        Vec3 center=start.add(f.scale(Math.max(3.0D,Math.min(66.0D,travelDistance))));
+        float pulse=1.0F+0.035F*(float)Math.sin(t*.29F);
+        float reveal=smooth(t/2.5F);
 
-        // Two restrained displaced skins preserve a volumetric edge without overwhelming
-        // the core or making the trail several times wider than the projectile itself.
-        drawWarpedBeamSkin(b,m,start,f,right,up,length,.92D,2.08D,t,.58F,.24F,1.0F,.14F*grow);
-        drawWarpedBeamSkin(b,m,start,f,right,up,length,.62D,1.54D,-t*1.13F,.80F,.56F,1.0F,.16F*grow);
+        // Dense layered volume: a dark violet boundary, a luminous lavender shell,
+        // and a concentrated near-white core keep the orb readable at range.
+        sphere(b,m,center,2.42D*pulse,.20F,.035F,.60F,.22F*reveal,30,40);
+        sphere(b,m,center,2.03D*pulse,.39F,.12F,.82F,.35F*reveal,28,38);
+        sphere(b,m,center,1.56D*pulse,.60F,.40F,.96F,.48F*reveal,26,36);
+        sphere(b,m,center,1.02D*pulse,.78F,.72F,1.0F,.66F*reveal,24,32);
+        sphere(b,m,center,.53D*pulse,.94F,.91F,1.0F,.88F*reveal,20,28);
+        sphere(b,m,center,.22D*pulse,1.0F,.99F,1.0F,.98F*reveal,16,22);
 
-        // A dense 3D destructive core rides the exact same advancing front as the
-        // server collision sweep. It stops at the terminal point instead of looping.
-        double travel=Math.min(length,3.0D+63.0D*grow);
-        Vec3 travellingFront=start.add(f.scale(travel));
-        float frontPulse=1.0F+.045F*(float)Math.sin(t*.24F);
-        sphere(b,m,travellingFront,2.42D*frontPulse,.24f,.035f,.66f,.18f*grow,28,36);
-        sphere(b,m,travellingFront,1.96D*frontPulse,.48f,.15f,.88f,.28f*grow,26,34);
-        sphere(b,m,travellingFront,1.42D*frontPulse,.72f,.54f,1f,.43f*grow,24,32);
-        sphere(b,m,travellingFront,.82D*frontPulse,.91f,.88f,1f,.72f*grow,22,30);
-        sphere(b,m,travellingFront,.38D*frontPulse,1f,.99f,1f,.92f*grow,18,26);
-        torus(b,m,travellingFront,2.48F,.060F,f,.52F,.23F,1F,.48F*grow);
-        torus(b,m,travellingFront,1.88F,.045F,right,.76F,.52F,1F,.42F*grow);
-        torus(b,m,travellingFront,1.34F,.035F,up,.94F,.80F,1F,.50F*grow);
-        int frontArcs=detail(5,8,11);
-        for(int arcIndex=0;arcIndex<frontArcs;arcIndex++){
-            double a0=arcIndex*Math.PI*2.0D/frontArcs+t*.055D;
-            double a1=a0+.68D;
-            Vec3 a=travellingFront.add(right.scale(Math.cos(a0)*2.10D)).add(up.scale(Math.sin(a0)*2.10D));
-            Vec3 d=travellingFront.add(right.scale(Math.cos(a1)*2.72D)).add(up.scale(Math.sin(a1)*2.72D));
-            segment(b,m,a,d,.034D,.78F,.56F,1F,.58F*grow);
+        // Intersecting, independently rotating 3D toroids form the recognizable energy shell.
+        Vec3 ringA=right.scale(Math.cos(t*.055D)).add(up.scale(Math.sin(t*.055D))).normalize();
+        Vec3 ringB=right.scale(Math.cos(-t*.043D+.9D)).add(up.scale(Math.sin(-t*.043D+.9D))).normalize();
+        torus(b,m,center,1.98F,.060F,f,.65F,.35F,1.0F,.74F*reveal);
+        torus(b,m,center,1.55F,.047F,ringA,.42F,.66F,1.0F,.66F*reveal);
+        torus(b,m,center,1.15F,.038F,ringB,.92F,.77F,1.0F,.72F*reveal);
+        torus(b,m,center,.78F,.028F,right,.78F,.48F,1.0F,.60F*reveal);
+
+        // Fine curved arcs sit close to the surface instead of streaming across the world.
+        int arcs=detail(6,9,12);
+        for(int i=0;i<arcs;i++){
+            double a=t*.035D+i*Math.PI*2.0D/arcs;
+            Vec3 radial=right.scale(Math.cos(a)).add(up.scale(Math.sin(a))).normalize();
+            Vec3 p0=center.add(radial.scale(1.45D)).add(f.scale(.30D*Math.sin(a*2.0D)));
+            Vec3 p1=center.add(radial.scale(2.26D)).add(f.scale(.22D*Math.cos(a*1.7D)));
+            arc(b,m,p0,p1,f,.018D,.76F,.59F,1.0F,.62F*reveal);
+        }
+        int innerFilaments=detail(4,6,8);
+        for(int i=0;i<innerFilaments;i++){
+            double a=t*.07D+i*Math.PI*2.0D/innerFilaments;
+            Vec3 a0=center.add(right.scale(Math.cos(a)*1.52D)).add(up.scale(Math.sin(a)*1.52D));
+            Vec3 a1=center.add(right.scale(Math.cos(a+1.0D)*.48D))
+                    .add(up.scale(Math.sin(a+1.0D)*.48D)).add(f.scale(.25D));
+            segment(b,m,a0,a1,.024D,.92F,.78F,1.0F,.68F*reveal);
         }
 
-        // Curved plasma streamers twist around the beam's length on both sides.
-        int streamerSegments = detail(40,64,88);
-        for(int side=-1;side<=1;side+=2){
-            Vec3 prev=start.add(right.scale(side*.35));
-            for(int i=1;i<=streamerSegments;i++){
-                double u=i/(double)streamerSegments;
-                double wave=Math.sin(u*18+t*.11+side)*(.10+u*.20);
-                Vec3 next=start.add(f.scale(length*u))
-                        .add(right.scale(side*(.18+wave)))
-                        .add(up.scale(Math.cos(u*16+t*.09+side)*(.10+u*.15)));
-                segment(b,m,prev,next,.032,.58f,.24f,1f,.48f);prev=next;
-            }
-        }
-        // Four counter-rotating filaments add a layered, braided 3D silhouette.
-        int strandCount = detail(3,5,7);
-        int strandSegments = detail(40,64,88);
-        for(int strand=0;strand<strandCount;strand++){
-            Vec3 prev=start.add(right.scale(.24));
-            for(int i=1;i<=strandSegments;i++){
-                double u=i/(double)strandSegments,q=u*Math.PI*15+t*.082+strand*Math.PI*2/strandCount;
-                double radius=.18+.08*Math.sin(u*8+t*.05);
-                Vec3 next=start.add(f.scale(length*u))
-                        .add(right.scale(Math.cos(q)*radius))
-                        .add(up.scale(Math.sin(q)*radius));
-                segment(b,m,prev,next,.026,.74f,.46f,1f,.48f);prev=next;
-            }
-        }
-        // A translucent, twisted outer sheath adds volume around the bright core instead of leaving a bare tube.
-        for (int shell=0; shell<detail(1,2,3); shell++) {
-            double shellRadius = 1.18D + shell*.26D;
-            double phase = t*.028D + shell*Math.PI*.66D;
-            Vec3 previous = start.add(right.scale(shellRadius));
-            int shellSteps=detail(50,80,105);
-            for (int step=1; step<=shellSteps; step++) {
-                double u=step/(double)shellSteps;
-                double angle=phase + u*Math.PI*18.0D;
-                double wobble=.18D*Math.sin(u*31.0D-t*.11D+shell);
-                Vec3 next=start.add(f.scale(length*u))
-                        .add(right.scale(Math.cos(angle)*(shellRadius+wobble)))
-                        .add(up.scale(Math.sin(angle)*(shellRadius+wobble)));
-                segment(b,m,previous,next,.022D,.35F+.12F*shell,.16F,.98F,.16F*grow);
+        // The wake is deliberately short (3.8 blocks), tapered and attached to the orb.
+        Vec3 wakeStart=center.subtract(f.scale(3.8D));
+        taperedTube(b,m,wakeStart,f,3.55D,.72D,.07D,.43F,.16F,.91F,.30F*reveal);
+        taperedTube(b,m,wakeStart.add(f.scale(.12D)),f,3.30D,.35D,.025D,.84F,.77F,1.0F,.56F*reveal);
+        for(int strand=0;strand<3;strand++){
+            Vec3 previous=wakeStart.add(right.scale((strand-1)*.22D));
+            for(int step=1;step<=14;step++){
+                double u=step/14.0D;
+                double phase=t*.09D+u*Math.PI*3.5D+strand*Math.PI*2.0D/3.0D;
+                Vec3 next=wakeStart.add(f.scale(3.55D*u))
+                        .add(right.scale(Math.cos(phase)*(.10D+.16D*u)))
+                        .add(up.scale(Math.sin(phase)*(.08D+.11D*u)));
+                segment(b,m,previous,next,.020D,.75F,.58F,1.0F,.55F*reveal);
                 previous=next;
             }
         }
 
-        // Paired white-violet compression filaments pulse along the beam axis.
-        for (int filament=0;filament<detail(3,5,7);filament++) {
-            double a=filament*Math.PI*2.0D/detail(3,5,7)+t*.019D;
-            Vec3 previous=start.add(right.scale(Math.cos(a)*.12D)).add(up.scale(Math.sin(a)*.12D));
-            int filamentSteps=detail(28,40,52);
-            for (int step=1;step<=filamentSteps;step++) {
-                double u=step/(double)filamentSteps;
-                double twist=a+u*Math.PI*4.0D;
-                double r=.11D+.045D*Math.sin(u*9.0D+t*.06D);
-                Vec3 next=start.add(f.scale(length*u))
-                        .add(right.scale(Math.cos(twist)*r)).add(up.scale(Math.sin(twist)*r));
-                segment(b,m,previous,next,.018D,.86F,.76F,1.0F,.62F*grow);
-                previous=next;
-            }
-        }
-
-        // Broken spatial-shear crescents bend around the beam at staggered depths.
-        int shearBands = detail(5,8,12);
-        for (int band=0; band<shearBands; band++) {
-            double u=(band+1.0)/(shearBands+1.0);
-            Vec3 center=start.add(f.scale(length*u));
-            double phase=t*.035+band*1.71;
-            for (int arcPart=0; arcPart<3; arcPart++) {
-                double a0=phase+arcPart*2.094;
-                double a1=a0+.72;
-                Vec3 a=center.add(right.scale(Math.cos(a0)*(.78+u*.55)))
-                        .add(up.scale(Math.sin(a0)*(.78+u*.55)));
-                Vec3 d=center.add(right.scale(Math.cos(a1)*(.78+u*.55)))
-                        .add(up.scale(Math.sin(a1)*(.78+u*.55)));
-                    segment(b,m,a,d,.020,.62f,.34f,1f,.30f);
-            }
-        }
-        // Small side arcs flicker out from the outer shell without using vanilla particles.
-        for(int bolt=0;bolt<detail(6,9,12);bolt++){
-            double u=.055+bolt*.067;
-            double q=t*.075+bolt*2.31;
-            Vec3 base=start.add(f.scale(length*u)).add(right.scale(Math.cos(q)*.96)).add(up.scale(Math.sin(q)*.96));
-            Vec3 tip=base.add(right.scale(Math.cos(q+1.1)*(.28+.12*Math.sin(t*.12+bolt))))
-                    .add(up.scale(.22*Math.sin(t*.16+bolt*1.7))).add(f.scale(.10*Math.cos(q)));
-            segment(b,m,base,tip,.022,.66f,.42f,1f,.46f);
-        }
-
-        Vec3 end=start.add(f.scale(length));
-        float impactAge=t-34.0f;
-        float impactIn=smooth(impactAge/7.0f);
-        float impactFade=1.0f-smooth((impactAge-10.0f)/44.0f);
-        float impactPulse=1.0f+.16f*(float)Math.sin(t*.20f);
-        // The terminal corona blooms when the visible beam front reaches its full 66-block range.
-        sphere(b,m,end,.68*impactPulse,.62f,.32f,1f,.58f*impactIn,20,26);
-        sphere(b,m,end,.30*impactPulse,.92f,.90f,1f,.88f*impactIn,18,22);
-        if(impactAge>=0){
-            double radius=.78+Math.max(0,impactAge)*.27;
-            // The impact bloom has three intersecting volumetric shock shells, not one flat ring.
-            sphere(b,m,end,Math.min(8.5,radius*.56),.30f,.075f,.82f,.17f*impactFade,28,36);
-            sphere(b,m,end,Math.min(5.5,radius*.37),.70f,.48f,1f,.22f*impactFade,24,32);
-            torus(b,m,end,(float)Math.min(8.0,radius),.070F,f,.68F,.35F,1.0F,.56F*impactFade);
-            torus(b,m,end,(float)Math.min(6.0,radius*.82),.052F,right,.42F,.62F,1.0F,.42F*impactFade);
-            torus(b,m,end,(float)Math.min(5.4,radius*.74),.045F,up,.91F,.55F,1.0F,.38F*impactFade);
-            // Twenty asymmetrical fracture lances make the impact read as a spatial rupture.
-            if(impactAge<42){
-                for(int spoke=0;spoke<detail(8,12,16);spoke++){
-                    double q=spoke*Math.PI*2.0/detail(8,12,16)+impactAge*.014;
-                    Vec3 radial=right.scale(Math.cos(q)).add(up.scale(Math.sin(q))).normalize();
-                    double reach=1.6+impactAge*.17+Math.sin(spoke*1.9)*.38;
-                    Vec3 a=end.add(radial.scale(.22));
-                    Vec3 elbow=end.add(radial.scale(reach*.58)).add(f.scale(.18*Math.sin(q*3+t*.07)));
-                    Vec3 d=end.add(radial.scale(reach)).add(f.scale(.32*Math.cos(q*2.0+t*.05)));
-                    segment(b,m,a,elbow,.060,.92f,.72f,1f,.80f*impactFade);
-                    segment(b,m,elbow,d,.038,.62f,.35f,1f,.64f*impactFade);
-                }
-            }
-            // A final pale inner shell contracts into the hit point while the violet perimeter fades.
-            float collapse=smooth((impactAge-22.0F)/18.0F);
-            if(collapse>0.0F){
-                sphere(b,m,end,.42*(1.0-collapse*.45),.84f,.72f,1f,.34f*impactFade,18,24);
-                torus(b,m,end,(float)(4.0+collapse*5.5),.040F,f,.88F,.73F,1.0F,.38F*impactFade);
+        // When the sphere reaches its range or meets a wall, its expanding impact halo
+        // blooms at the exact server-reported stop point.
+        if(impactAge>=0.0F){
+            float fade=1.0F-smooth(impactAge/58.0F);
+            float expansion=1.1F+Math.min(7.0F,impactAge*.24F);
+            sphere(b,m,center,Math.min(8.6D,expansion*1.12D),.34F,.12F,.86F,.20F*fade,24,32);
+            sphere(b,m,center,Math.min(5.2D,expansion*.68D),.68F,.48F,1.0F,.25F*fade,22,30);
+            sphere(b,m,center,Math.max(.28D,1.15D-impactAge*.012D),.92F,.86F,1.0F,.54F*fade,18,24);
+            torus(b,m,center,(float)Math.min(8.0D,expansion),.075F,f,.77F,.50F,1.0F,.56F*fade);
+            torus(b,m,center,(float)Math.min(6.0D,expansion*.76D),.048F,ringA,.48F,.68F,1.0F,.46F*fade);
+            int spokes=detail(8,12,16);
+            for(int i=0;i<spokes;i++){
+                double a=i*Math.PI*2.0D/spokes+impactAge*.013D;
+                Vec3 radial=right.scale(Math.cos(a)).add(up.scale(Math.sin(a))).normalize();
+                Vec3 from=center.add(radial.scale(.7D));
+                Vec3 to=center.add(radial.scale(expansion*(.84D+.12D*Math.sin(i*1.7D))));
+                segment(b,m,from,to,.042D,.88F,.70F,1.0F,.48F*fade);
             }
         }
     }
 
-    private static void afterimage(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f){
+    private static void afterimage(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 up,Vec3 f,
+                                   double travelledDistance){
         float fade=1f-smooth(t/140f);
-        Vec3 impact=new Vec3(0,1.48,0).add(f.scale(67.82));
-        sphere(b,m,impact,.58,.38f,.16f,.92f,.22f*fade,24,32);
-        sphere(b,m,impact,.26,.90f,.82f,1f,.34f*fade,20,28);
-        int rays=detail(8,12,18);
+        Vec3 impact=new Vec3(0,1.48,0).add(f.scale(1.82D+Math.max(3.0D,Math.min(66.0D,travelledDistance))));
+        float collapse=smooth(t/74.0F);
+        sphere(b,m,impact,.72*(1.0D-.40D*collapse),.43f,.24f,.96f,.28f*fade,24,32);
+        sphere(b,m,impact,.32*(1.0D-.36D*collapse),.91f,.86f,1f,.48f*fade,20,28);
+        torus(b,m,impact,(float)(3.1D+1.2D*collapse),.050F,up,.68F,.43F,1F,.34F*fade);
+        torus(b,m,impact,(float)(2.35D+.7D*collapse),.038F,f,.88F,.68F,1F,.28F*fade);
+        torus(b,m,impact,(float)(1.52D+.3D*collapse),.030F,right,.52F,.40F,1F,.22F*fade);
+        int rays=detail(7,10,14);
         for(int i=0;i<rays;i++){
-            double q=i*Math.PI*2.0/rays+t*.004;
-            Vec3 radial=right.scale(Math.cos(q)).add(up.scale(.35*Math.sin(q*1.4))).add(f.scale(Math.sin(q))).normalize();
-            Vec3 a=impact.add(radial.scale(.30));
-            Vec3 d=impact.add(radial.scale(1.4+Math.min(3.2,t*.035)));
-            segment(b,m,a,d,.025,.72f,.54f,1f,.42f*fade);
+            double q=i*Math.PI*2.0/rays+t*.006;
+            Vec3 radial=right.scale(Math.cos(q)).add(up.scale(Math.sin(q))).normalize();
+            double reach=1.5D+Math.min(2.6D,t*.025D);
+            segment(b,m,impact.add(radial.scale(.25D)),impact.add(radial.scale(reach)),
+                    .024D,.72f,.54f,1f,.36f*fade);
         }
-        torus(b,m,impact,2.35F,.046F,up,.62F,.38F,1F,.34F*fade);
-        torus(b,m,impact,1.62F,.038F,f,.88F,.62F,1F,.28F*fade);
-        torus(b,m,impact,1.10F,.032F,right,.52F,.32F,1F,.24F*fade);
-        int beadCount=detail(8,14,20);
-        for(int i=0;i<beadCount;i++){
-            double u=i/(double)Math.max(1,beadCount-1);
-            double drift=(t*.045+i*.73)%2.8;
-            Vec3 bead=new Vec3(0,1.48,0).add(f.scale(49*(1-u)+1.82-drift))
-                    .add(right.scale(Math.sin(t*.035+i*1.7)*(.25+u*.45)))
-                    .add(up.scale(Math.cos(t*.04+i*2.1)*(.18+u*.32)));
-            sphere(b,m,bead,.045+.035*(1-u),.48f,.35f,1f,.42f*fade,7,9);
+        // A few detached motes stay near the impact point; no long residual line remains.
+        int motes=detail(6,10,14);
+        for(int i=0;i<motes;i++){
+            double a=i*Math.PI*2.0D/motes+t*.012D;
+            double radius=1.1D+Math.min(2.1D,t*.018D);
+            Vec3 mote=impact.add(right.scale(Math.cos(a)*radius))
+                    .add(up.scale(Math.sin(a)*radius*.72D)).add(f.scale(.18D*Math.sin(a*2.0D+t*.04D)));
+            sphere(b,m,mote,.055D,.72f,.56f,1f,.36f*fade,7,9);
         }
-        Vec3 handPoint=new Vec3(0,1.48,0).add(f.scale(1.82));
-        sphere(b,m,handPoint,.22,.52f,.30f,1f,.16f*fade,12,16);
     }
     /** Dense, animated 3D ribbon shell with a distorted cross-section around the beam axis. */
     private static void drawWarpedBeamSkin(BufferBuilder b, Matrix4f m, Vec3 start, Vec3 forward,

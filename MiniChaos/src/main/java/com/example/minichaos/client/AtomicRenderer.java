@@ -190,14 +190,17 @@ public final class AtomicRenderer {
     /** Expanding white-violet plasma body, turbulent filaments and a distorted pressure front. */
     private static void drawAtomicRelease(BufferBuilder b, Matrix4f m, float t) {
         float p = smooth(Math.min(1.0F, t / 200.0F));
+        float activation = smooth(t / 11.0F);
         float flash = 1.0F - smooth(t / 36.0F);
-        float radius = 4.0F + 96.0F * p;
+        // Begin from the charge core's compact silhouette, flare for the release, then
+        // let the pressure front expand across the full 100-block gameplay field.
+        float radius = 1.8F + 98.2F * p;
         float fade = 1.0F - 0.72F * p;
 
         // A concentrated violet containment shell surrounds a smaller white-lilac nucleus.
         // The core fades as the pressure front expands, so the camera is not buried in a
         // uniformly opaque purple sphere during the whole release.
-        float core = 1.45F + 2.25F * flash;
+        float core = 0.90F + 2.30F * flash * activation;
         drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
                 core * 1.38F, core * 1.48F, core * 1.38F,
                 t + 11.0F, 0.105F, 0.15F + 0.20F * flash);
@@ -230,7 +233,7 @@ public final class AtomicRenderer {
 
         // Keep the signature vertical release column, but give the fireball and its core more room.
         float columnFade = 1.0F - smooth(t / 145.0F);
-        float columnHeight = 92.0F - 16.0F * smooth(t / 145.0F);
+        float columnHeight = 6.6F + 85.4F * smooth(t / 28.0F) - 16.0F * smooth(t / 145.0F);
         drawEnergyColumn(b, m, 0.72F + 0.38F * flash, columnHeight, t, 0.72F * columnFade);
 
         // Ground fissures and two main pressure rings remain visible but are no longer over-bright.
@@ -345,6 +348,9 @@ public final class AtomicRenderer {
     /** Uneven expanding shock ring with a rippled upper edge and a tapered luminous rim. */
     private static void drawWarpedWave(BufferBuilder b, Matrix4f m, float radius, float baseY,
                                        float time, float thickness, float alpha) {
+        // The physical Atomic field has a 100-block radius. Reserve room for the wave's
+        // maximum 6.7% wobble so its outer edge never escapes the intended boundary.
+        radius = Math.min(radius, 100.0F / 1.067F);
         final int segments = detail(64, 96, 128);
         for (int i = 0; i < segments; i++) {
             double a0 = Math.PI * 2.0D * i / segments + time * 0.0018D;
@@ -357,8 +363,8 @@ public final class AtomicRenderer {
             float r1 = radius * wobble1;
             float y0 = baseY + 0.16F * (float)Math.sin(a0 * 7.0D + time * 0.16D);
             float y1 = baseY + 0.16F * (float)Math.sin(a1 * 7.0D + time * 0.16D);
-            float outer0 = r0 + thickness * (0.72F + 0.28F * (float)Math.sin(a0 * 5.0D + time * 0.13D));
-            float outer1 = r1 + thickness * (0.72F + 0.28F * (float)Math.sin(a1 * 5.0D + time * 0.13D));
+            float outer0 = Math.min(100.0F, r0 + thickness * (0.72F + 0.28F * (float)Math.sin(a0 * 5.0D + time * 0.13D)));
+            float outer1 = Math.min(100.0F, r1 + thickness * (0.72F + 0.28F * (float)Math.sin(a1 * 5.0D + time * 0.13D)));
             float x00 = (float)Math.cos(a0) * r0, z00 = (float)Math.sin(a0) * r0;
             float x01 = (float)Math.cos(a0) * outer0, z01 = (float)Math.sin(a0) * outer0;
             float x10 = (float)Math.cos(a1) * r1, z10 = (float)Math.sin(a1) * r1;
@@ -375,15 +381,36 @@ public final class AtomicRenderer {
 
     /** The finale retains broken orbit arcs and a few sparks instead of cutting to nothing. */
     private static void drawAfterglow(BufferBuilder b, Matrix4f m, float t) {
+        float settle = smooth(Math.min(1.0F, t / 38.0F));
         float fade = 1.0F - smooth(Math.min(1.0F, t / 100.0F));
-        float radius = 100.0F + 12.0F * smooth(t / 100.0F);
+        float firstAftershock = 1.0F - smooth(t / 26.0F);
+        // Start exactly on the 100-block field boundary, then contract gently inward.
+        // All ring radii remain inside the same boundary as terrain and the ground wave.
+        float radius = 99.88F - 2.8F * settle;
         drawTorus(b, m, new Vec3(0, 0.11D, 0), radius, 0.10F,
                 new Vec3(0, 1, 0), 0.47F, 0.18F, 0.92F, 0.62F * fade);
+        drawTorus(b, m, new Vec3(0, 0.16D, 0), radius * (0.78F + 0.06F * firstAftershock), 0.055F,
+                new Vec3(0, 1, 0), 0.86F, 0.58F, 1.0F, 0.34F * fade);
         drawTorus(b, m, new Vec3(0, 2.1D, 0), radius * 0.63F, 0.07F,
                 new Vec3(0.35D, 0.92D, 0.18D), 0.75F, 0.40F, 1.0F, 0.42F * fade);
+        drawTorus(b, m, new Vec3(0, 0.24D, 0), 18.0F + 10.0F * settle, 0.045F,
+                new Vec3(0, 1, 0), 0.58F, 0.28F, 1.0F, 0.24F * fade);
+        // Residual shell, tendrils and fissures inherit the final release silhouette for
+        // their first 26 ticks, then dissolve; the transition no longer cuts the fireball off.
+        if (firstAftershock > 0.0F) {
+            drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F, 75.8F, 67.4F, 75.8F,
+                    t * 0.76F + 200.0F, 0.025F, 0.036F * firstAftershock);
+            drawPlasmaTendrils(b, m, 0.0F, 1.35F, 0.0F, 94.0F,
+                    16, t + 200.0F, 0.129F * firstAftershock);
+            drawGroundFractures(b, m, 94.0F, t + 200.0F, 0.174F * firstAftershock);
+            drawBurstRays(b, m, 98.0F, t + 200.0F, 0.073F * firstAftershock);
+        }
         drawFloatingShards(b, m, t + 200.0F, 0.28F * fade);
-        drawEllipsoid(b, m, 0, 1.0F, 0, 5.0F * fade, 3.0F * fade, 5.0F * fade,
-                0.38F, 0.11F, 0.85F, 0.05F * fade);
+        float remnantScale = 1.0F - settle;
+        if (remnantScale > 0.012F) {
+            drawEllipsoid(b, m, 0, 1.0F, 0, 5.0F * remnantScale,
+                    3.0F * remnantScale, 5.0F * remnantScale, 0.38F, 0.11F, 0.85F, 0.05F * fade);
+        }
     }
 
     private static void drawGroundTicks(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {

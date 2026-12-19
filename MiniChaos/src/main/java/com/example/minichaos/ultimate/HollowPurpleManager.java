@@ -15,6 +15,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -42,9 +45,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class HollowPurpleManager {
     private static final int TOTAL=700; // 35 seconds
     private static final int[] STAGE_END={280,420,560,700};
-    // A forward cylindrical corridor, intentionally smaller than Cosmic Atomic's crater.
-    private static final double BEAM_LENGTH = 66.0D;
-    private static final double BEAM_MAX_RADIUS = 2.5D;
+    // Hollow Purple is simulated as a moving 3D sphere, not a corridor-shaped laser.
+    private static final double PROJECTILE_RANGE = 66.0D;
+    private static final double PROJECTILE_RADIUS = 2.42D;
     private static final int BEAM_GROW_TICKS = 34;
     private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
@@ -77,8 +80,12 @@ public final class HollowPurpleManager {
         final Vec3 origin; final float yaw,pitch; final ResourceKey<Level> dimension;
         final Vec3 forward, right, up;
         int elapsed; int stage;
+        double projectileDistance = 3.0D;
+        boolean projectileStopped;
+        int impactAge = -1;
         boolean terrainJobStarted;
         boolean finalImpactSoundPlayed;
+        boolean impactDamageApplied;
         UUID terrainJobId;
         final Set<UUID> hitTargets = new HashSet<>();
         State(ServerPlayer p){
@@ -114,59 +121,157 @@ public final class HollowPurpleManager {
         if (s.stage == 0 && s.elapsed == 244) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_MERGE.get(), 1.18F, 0.88F);
         if(s.stage==0&&(s.elapsed==72||s.elapsed==154||s.elapsed==236))
             play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PULSE.get(),0.82F,0.92F+(s.elapsed/236.0F)*0.12F);
-        // The visible beam grows outward over the same 34-tick interval. Collision and
-        // optional terrain removal advance with that front instead of resolving a distant
-        // full-length corridor hit in one unrelated instant.
+        // The sphere moves through the same 66-block range shown by the renderer. The
+        // server checks only the newly travelled segment each tick, so targets cannot be
+        // hit merely because they happen to lie somewhere along a future path.
         int projectionAge = s.elapsed - STAGE_END[1];
         if (s.stage == 2) {
-            double frontDistance = 3.0D + (BEAM_LENGTH - 3.0D) * smooth(projectionAge / (double) BEAM_GROW_TICKS);
-            applyHollowPurpleSweep((ServerLevel) p.level(), p, s, frontDistance);
-            updateHollowTerrainFront((ServerLevel) p.level(), s, frontDistance);
-            if (!s.finalImpactSoundPlayed && projectionAge >= BEAM_GROW_TICKS) {
-                Vec3 beamStart = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D));
-                Vec3 finalPoint = beamStart.add(s.forward.scale(BEAM_LENGTH));
-                play((ServerLevel) p.level(), finalPoint, ModSounds.HOLLOW_IMPACT.get(), 1.38F, 0.84F);
-                play((ServerLevel) p.level(), s.origin, ModSounds.HOLLOW_SHOCKWAVE.get(), 0.92F, 0.96F);
+            if (!s.projectileStopped) {
+                double desiredDistance = 3.0D + (PROJECTILE_RANGE - 3.0D)
+                        * smooth(projectionAge / (double) BEAM_GROW_TICKS);
+                boolean hitWall = advanceProjectile((ServerLevel) p.level(), p, s,
+                        s.projectileDistance, Math.max(s.projectileDistance, desiredDistance));
+                if (hitWall) {
+                    s.projectileStopped = true;
+                    s.impactAge = 0;
+                } else if (projectionAge >= BEAM_GROW_TICKS) {
+                    s.projectileDistance = PROJECTILE_RANGE;
+                    s.projectileStopped = true;
+                    s.impactAge = 0;
+                }
+            } else if (s.impactAge >= 0) {
+                s.impactAge++;
+            }
+            updateHollowTerrainFront((ServerLevel) p.level(), s, s.projectileDistance);
+            if (s.projectileStopped && !s.impactDamageApplied) {
+                applyImpactBurstDamage((ServerLevel) p.level(), p, s);
+            }
+            if (s.projectileStopped && !s.finalImpactSoundPlayed) {
+                Vec3 projectileStart = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D));
+                Vec3 impactPoint = projectileStart.add(s.forward.scale(s.projectileDistance));
+                play((ServerLevel) p.level(), impactPoint, ModSounds.HOLLOW_IMPACT.get(), 1.38F, 0.84F);
+                play((ServerLevel) p.level(), impactPoint, ModSounds.HOLLOW_SHOCKWAVE.get(), 0.92F, 0.96F);
                 s.finalImpactSoundPlayed = true;
             }
         }
         if(s.elapsed>=TOTAL){finish(p,s);return;}
-        if(s.elapsed%5==0)sync(p,s);
+        // Stage 2 is a fast moving projectile; syncing each tick avoids a visible position
+        // correction when it collides with a wall or entity between ordinary timeline packets.
+        if (s.stage == 2 || s.elapsed % 5 == 0) sync(p,s);
     }
-    /**
-     * Resolves the currently visible portion of the beam against real entity hitboxes.
-     * Each valid entity can be hit once per cast; the visual front and damage front share
-     * the same activation origin, direction, travel length and widening profile.
-     */
-    private static void applyHollowPurpleSweep(ServerLevel level, ServerPlayer owner, State state,
-                                                double frontDistance) {
-        Vec3 beamStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
-        Vec3 beamEnd = beamStart.add(state.forward.scale(frontDistance));
-        AABB bounds = new AABB(beamStart, beamEnd).inflate(BEAM_MAX_RADIUS + 2.0D);
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
-                entity -> !state.hitTargets.contains(entity.getUUID()) && AbilityTargeting.canDamage(owner, entity))) {
-            Vec3 relative = target.getBoundingBox().getCenter().subtract(beamStart);
-            double along = relative.dot(state.forward);
-            if (along < 0.0D || along > frontDistance) continue;
-            double side = relative.dot(state.right);
-            double vertical = relative.dot(state.up);
-            double distanceFromAxis = Math.sqrt(side * side + vertical * vertical);
-            double u = smooth(along / Math.max(1.0D, frontDistance));
-            // The renderer has both a widening inner beam and two outer plasma skins.
-            // Use their maximum radius so visible energy cannot pass through a target
-            // without the corresponding server-side hitbox reaching it.
-            double coreRadius = 0.14D + (2.42D - 0.14D) * u;
-            double outerSkinRadius = 0.92D + (2.08D - 0.92D) * u;
-            double innerSkinRadius = 0.62D + (1.54D - 0.62D) * u;
-            double localRadius = Math.max(coreRadius, Math.max(outerSkinRadius, innerSkinRadius));
-            double targetPadding = Math.max(target.getBbWidth() * 0.52D, target.getBbHeight() * 0.28D);
-            if (distanceFromAxis > localRadius + targetPadding) continue;
 
+    /**
+     * Sweep the actual spherical projectile centre from its previous to its new position.
+     * Block collision is resolved separately from entity AABBs, and the closest visible
+     * contact point must also have a clear line to the target's real bounding box.
+     */
+    private static boolean advanceProjectile(ServerLevel level, ServerPlayer owner, State state,
+                                             double previousDistance, double nextDistance) {
+        Vec3 projectileStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
+        Vec3 previous = projectileStart.add(state.forward.scale(previousDistance));
+        Vec3 next = projectileStart.add(state.forward.scale(nextDistance));
+        // Treat the projectile as a swept sphere, not a point ray. The centre ray alone
+        // allowed the outer 2.42-block shell to overlap a wall before the manager stopped it.
+        // Radial samples approximate the sphere cross-section and move its centre back by
+        // the remaining sphere chord, keeping the rendered orb just outside the obstacle.
+        double wallDistance = Double.MAX_VALUE;
+        BlockHitResult centreWall = level.clip(new ClipContext(previous, next,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        if (centreWall.getType() != HitResult.Type.MISS) {
+            wallDistance = Math.max(0.0D, previous.distanceTo(centreWall.getLocation()) - PROJECTILE_RADIUS);
+        }
+        double sampleRadius = PROJECTILE_RADIUS * 0.84D;
+        double remainingChord = Math.sqrt(Math.max(0.0D,
+                PROJECTILE_RADIUS * PROJECTILE_RADIUS - sampleRadius * sampleRadius));
+        for (int sample = 0; sample < 12; sample++) {
+            double angle = Math.PI * 2.0D * sample / 12.0D;
+            Vec3 offset = state.right.scale(Math.cos(angle) * sampleRadius)
+                    .add(state.up.scale(Math.sin(angle) * sampleRadius));
+            BlockHitResult radialWall = level.clip(new ClipContext(previous.add(offset), next.add(offset),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            if (radialWall.getType() == HitResult.Type.MISS) continue;
+            double sampledTravel = previous.add(offset).distanceTo(radialWall.getLocation());
+            double candidateCentreTravel = Math.max(0.0D, sampledTravel - remainingChord);
+            wallDistance = Math.min(wallDistance, candidateCentreTravel);
+        }
+        double segmentLength = previous.distanceTo(next);
+        boolean wallBlocksPath = wallDistance <= segmentLength + 1.0E-4D;
+
+        AABB sweptBounds = new AABB(previous, next).inflate(PROJECTILE_RADIUS + 1.0D);
+        List<ProjectileContact> contacts = new ArrayList<>();
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, sweptBounds,
+                entity -> !state.hitTargets.contains(entity.getUUID()) && AbilityTargeting.canDamage(owner, entity))) {
+            AABB targetBox = target.getBoundingBox();
+            Vec3 contact = targetBox.inflate(PROJECTILE_RADIUS).clip(previous, next).orElse(null);
+            if (contact == null) continue;
+            double along = previous.distanceTo(contact);
+            if (along > wallDistance + 1.0E-4D) continue;
+
+            Vec3 nearest = new Vec3(
+                    net.minecraft.util.Mth.clamp(contact.x, targetBox.minX, targetBox.maxX),
+                    net.minecraft.util.Mth.clamp(contact.y, targetBox.minY, targetBox.maxY),
+                    net.minecraft.util.Mth.clamp(contact.z, targetBox.minZ, targetBox.maxZ));
+            if (contact.distanceToSqr(nearest) > PROJECTILE_RADIUS * PROJECTILE_RADIUS + 0.01D) continue;
+            BlockHitResult sight = level.clip(new ClipContext(contact, nearest,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            if (sight.getType() != HitResult.Type.MISS
+                    && contact.distanceToSqr(sight.getLocation()) + 1.0E-4D < contact.distanceToSqr(nearest)) continue;
+            contacts.add(new ProjectileContact(target, contact, along));
+        }
+        contacts.sort(Comparator.comparingDouble(contact -> contact.along));
+        for (ProjectileContact contact : contacts) {
+            LivingEntity target = contact.target;
             if (!AbilityDamage.hurt(level, owner, target, MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue())) continue;
             state.hitTargets.add(target.getUUID());
             target.setDeltaMovement(target.getDeltaMovement().add(state.forward.scale(1.05D)).add(0.0D, 0.24D, 0.0D));
             target.hurtMarked = true;
-            play(level, target.position(), ModSounds.HOLLOW_PULSE.get(), 0.45F, 1.28F);
+            play(level, contact.point, ModSounds.HOLLOW_PULSE.get(), 0.45F, 1.28F);
+        }
+
+        if (wallBlocksPath) {
+            state.projectileDistance = previousDistance + wallDistance;
+            return true;
+        }
+        state.projectileDistance = nextDistance;
+        return false;
+    }
+
+    private static final class ProjectileContact {
+        final LivingEntity target;
+        final Vec3 point;
+        final double along;
+        ProjectileContact(LivingEntity target, Vec3 point, double along) {
+            this.target = target; this.point = point; this.along = along;
+        }
+    }
+
+    /** One terminal burst matching the expanding impact halo; a target can only be hit once per cast. */
+    private static void applyImpactBurstDamage(ServerLevel level, ServerPlayer owner, State state) {
+        state.impactDamageApplied = true;
+        Vec3 launch = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
+        Vec3 centre = launch.add(state.forward.scale(state.projectileDistance));
+        double radius = 8.6D;
+        AABB bounds = new AABB(centre, centre).inflate(radius);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
+                entity -> !state.hitTargets.contains(entity.getUUID())
+                        && AbilityTargeting.canDamage(owner, entity))) {
+            AABB box = target.getBoundingBox();
+            Vec3 nearest = new Vec3(
+                    net.minecraft.util.Mth.clamp(centre.x, box.minX, box.maxX),
+                    net.minecraft.util.Mth.clamp(centre.y, box.minY, box.maxY),
+                    net.minecraft.util.Mth.clamp(centre.z, box.minZ, box.maxZ));
+            if (nearest.distanceToSqr(centre) > radius * radius) continue;
+            BlockHitResult sight = level.clip(new ClipContext(centre, nearest,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            if (sight.getType() != HitResult.Type.MISS
+                    && sight.getLocation().distanceToSqr(centre) + 1.0E-4D < centre.distanceToSqr(nearest)) continue;
+            if (!AbilityDamage.hurt(level, owner, target, MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue())) continue;
+            state.hitTargets.add(target.getUUID());
+            Vec3 away = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D).subtract(centre);
+            if (away.lengthSqr() < 1.0E-5D) away = state.forward;
+            target.setDeltaMovement(target.getDeltaMovement().add(away.normalize().scale(0.72D))
+                    .add(0.0D, 0.18D, 0.0D));
+            target.hurtMarked = true;
         }
     }
 
@@ -182,8 +287,8 @@ public final class HollowPurpleManager {
         }
         TerrainJob job = state.terrainJobId == null ? null : TERRAIN_JOBS.get(state.terrainJobId);
         if (job != null) {
-            double terminalCap = frontDistance >= BEAM_LENGTH - 0.001D ? 10.0D : 0.0D;
-            job.frontLimit = Math.min(BEAM_LENGTH + terminalCap, Math.max(job.frontLimit, frontDistance + terminalCap));
+            double terminalCap = frontDistance >= PROJECTILE_RANGE - 0.001D ? 10.0D : 0.0D;
+            job.frontLimit = Math.min(PROJECTILE_RANGE + terminalCap, Math.max(job.frontLimit, frontDistance + terminalCap));
         }
     }
 
@@ -191,14 +296,14 @@ public final class HollowPurpleManager {
     private static List<BlockPos> buildBeamOffsets() {
         // A compact rounded corridor matching the visible beam envelope plus a modest terminal cap.
         java.util.Set<BlockPos> unique = new HashSet<>();
-        int length=(int)BEAM_LENGTH;
-        int width=(int)Math.ceil(BEAM_MAX_RADIUS);
-        int height=(int)Math.ceil(BEAM_MAX_RADIUS);
+        int length=(int)PROJECTILE_RANGE;
+        int width=(int)Math.ceil(PROJECTILE_RADIUS);
+        int height=(int)Math.ceil(PROJECTILE_RADIUS);
         for(int z=0;z<=length;z++) {
             double endBulge = z > length - 9 ? 1.0D + .10D * (z - (length - 9)) / 9.0D : 1.0D;
             for(int y=-height;y<=height;y++) for(int x=-width;x<=width;x++) {
-                double ellipse=(x*x)/(BEAM_MAX_RADIUS*BEAM_MAX_RADIUS*endBulge*endBulge)
-                        +(y*y)/(BEAM_MAX_RADIUS*BEAM_MAX_RADIUS*endBulge*endBulge);
+                double ellipse=(x*x)/(PROJECTILE_RADIUS*PROJECTILE_RADIUS*endBulge*endBulge)
+                        +(y*y)/(PROJECTILE_RADIUS*PROJECTILE_RADIUS*endBulge*endBulge);
                 if(ellipse<=1.0D) unique.add(new BlockPos(x,y,z));
             }
         }
@@ -316,10 +421,12 @@ public final class HollowPurpleManager {
 
     private static void sync(ServerPlayer p,State s){
         int stageStart = s.stage == 0 ? 0 : s.stage == 1 ? STAGE_END[0] : s.stage == 2 ? STAGE_END[1] : STAGE_END[2];
-        HollowPurpleFxPacket packet=new HollowPurpleFxPacket(p.getId(),s.stage,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.pitch,s.elapsed-stageStart);
+        HollowPurpleFxPacket packet=new HollowPurpleFxPacket(p.getId(),s.stage,s.origin.x,s.origin.y,s.origin.z,
+                s.yaw,s.pitch,s.elapsed-stageStart,s.projectileDistance,s.projectileStopped,s.impactAge);
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),packet);
     }
-    private static void finish(ServerPlayer p,State s){if(ACTIVE.remove(p.getUUID(),s)){ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new HollowPurpleFxPacket(p.getId(),-1,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.pitch,s.elapsed));}}
+    private static void finish(ServerPlayer p,State s){if(ACTIVE.remove(p.getUUID(),s)){ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new HollowPurpleFxPacket(p.getId(),-1,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.pitch,s.elapsed,
+                    s.projectileDistance,s.projectileStopped,s.impactAge));}}
     private static void play(ServerLevel l,Vec3 p,net.minecraft.sounds.SoundEvent sound,float volume,float pitch){l.playSound(null,p.x,p.y,p.z,sound,net.minecraft.sounds.SoundSource.PLAYERS,volume,pitch);}
     @SubscribeEvent public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer player) {

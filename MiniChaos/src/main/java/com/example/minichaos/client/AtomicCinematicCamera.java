@@ -44,6 +44,10 @@ public final class AtomicCinematicCamera {
     private static Vec3 smoothPos;
     private static boolean active;
     private static long lastNanos;
+    private static int restoreTicks = -1;
+    private static Vec3 restoreStart;
+    private static Vec3 restoreTarget;
+    private static float fovMultiplier = 1.0F;
     private static final Map<PlayerModel<?>, ModelPose> MODEL_POSES = new IdentityHashMap<>();
 
     @SubscribeEvent
@@ -52,7 +56,14 @@ public final class AtomicCinematicCamera {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) { restore(mc); return; }
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
-        if (fx == null) { restore(mc); return; }
+        if (fx == null) {
+            if (active) tickReturn(mc);
+            else restore(mc);
+            return;
+        }
+        restoreTicks = -1;
+        restoreStart = null;
+        restoreTarget = null;
 
         Vec3 origin = new Vec3(fx.x, fx.y, fx.z);
         double yaw = Math.toRadians(fx.yaw);
@@ -114,6 +125,39 @@ public final class AtomicCinematicCamera {
         anchor.setPos(smoothPos.x, smoothPos.y, smoothPos.z);
         anchor.setYRot(camYaw);
         anchor.setXRot(camPitch);
+    }
+
+    /** Eased 12-tick camera rail back to the player's original view after the last frame. */
+    private static void tickReturn(Minecraft mc) {
+        if (mc.player == null || mc.level == null || anchor == null) { restore(mc); return; }
+        if (restoreTicks < 0) {
+            restoreTicks = 0;
+            restoreStart = smoothPos == null ? mc.gameRenderer.getMainCamera().getPosition() : smoothPos;
+            Vec3 forward = mc.player.getLookAngle().normalize();
+            Vec3 eye = mc.player.getEyePosition();
+            CameraType wanted = previousType == null ? CameraType.FIRST_PERSON : previousType;
+            restoreTarget = switch (wanted) {
+                case THIRD_PERSON_BACK -> eye.subtract(forward.scale(4.0D)).add(0.0D, 0.15D, 0.0D);
+                case THIRD_PERSON_FRONT -> eye.add(forward.scale(4.0D)).add(0.0D, 0.15D, 0.0D);
+                default -> eye.add(0.0D, -0.05D, 0.0D);
+            };
+        }
+        restoreTicks++;
+        float amount = smooth(restoreTicks / 12.0F);
+        smoothPos = restoreStart.lerp(restoreTarget, amount);
+        Vec3 look = mc.player.getEyePosition();
+        Vec3 delta = look.subtract(smoothPos);
+        float camYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float camPitch = (float) -Math.toDegrees(Math.atan2(delta.y,
+                Math.max(0.001D, Math.sqrt(delta.x * delta.x + delta.z * delta.z))));
+        anchor.setOldPosAndRot();
+        anchor.setPos(smoothPos.x, smoothPos.y, smoothPos.z);
+        anchor.setYRot(camYaw);
+        anchor.setXRot(camPitch);
+        fovMultiplier = lerp(fovMultiplier, 1.0F, 0.24F);
+        if (restoreTicks >= 12) {
+            restore(mc);
+        }
     }
 
     /** Pose both arms, shoulders, head and legs; restore the renderer's original angles in Post. */
@@ -211,12 +255,19 @@ public final class AtomicCinematicCamera {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
-        if (fx == null) return;
+        if (fx == null) {
+            if (active || Math.abs(fovMultiplier - 1.0F) > 0.0005F) {
+                fovMultiplier = lerp(fovMultiplier, 1.0F, 0.24F);
+                event.setFOV(event.getFOV() * fovMultiplier);
+            }
+            return;
+        }
         float t = fx.ageTicks();
-        float multiplier = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 200.0F))
+        float target = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 200.0F))
                 : fx.stage == 1 ? lerp(1.28F, 1.02F, smooth(t / 200.0F))
                 : lerp(1.05F, 1.0F, smooth(t / 100.0F));
-        event.setFOV(event.getFOV() * multiplier);
+        fovMultiplier = lerp(fovMultiplier, target, 0.34F);
+        event.setFOV(event.getFOV() * fovMultiplier);
     }
 
     private static void restore(Minecraft mc) {
@@ -232,6 +283,7 @@ public final class AtomicCinematicCamera {
         MODEL_POSES.clear();
         previousCamera = null; previousType = null; anchor = null; smoothPos = null;
         active = false; lastNanos = 0L;
+        restoreTicks = -1; restoreStart = null; restoreTarget = null; fovMultiplier = 1.0F;
     }
 
     private static float smooth(float x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }

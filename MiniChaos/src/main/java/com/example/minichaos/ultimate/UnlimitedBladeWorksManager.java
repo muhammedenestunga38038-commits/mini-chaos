@@ -51,10 +51,15 @@ public final class UnlimitedBladeWorksManager {
     private static final int TOTAL_VOLLEYS = 5;
     private static final int SWORDS_PER_VOLLEY = 3;
     private static final double SWORD_SPEED = 2.55D;
+    private static final double SWORD_MODEL_LENGTH = 5.35D;
+    // The visible blade occupies the tapered 0.035..0.70 stations of a 0.70-length blade.
+    // The leading point is the projectile position; the blade body trails behind it.
+    private static final double SWORD_COLLISION_LENGTH = SWORD_MODEL_LENGTH * 0.70D * 0.72D;
+    private static final int SWORD_COLLISION_SAMPLES = 7;
     private static final int[] SWORD_DAMAGE_MILLI = {123333, 123333, 123333, 123333, 123333,
             123333, 123333, 123333, 123333, 123333, 123333, 123333, 123333, 123333, 123338};
-    private static final double MAX_SWORD_RANGE = 132.0D;
-    private static final int MAX_SWORD_AGE = 58;
+    private static final double MAX_SWORD_RANGE = 145.0D;
+    private static final int MAX_SWORD_AGE = 64;
     private static final double[][] VOLLEY_VERTICAL_BIAS = {
             {-0.34D, 0.02D, -0.22D},
             {-0.18D, -0.31D, 0.12D},
@@ -78,20 +83,30 @@ public final class UnlimitedBladeWorksManager {
         Vec3 position;
         Vec3 velocity;
         final int damageMilli;
+        final double speed;
+        final int modelStyle;
+        final int sourceMonumentIndex;
         int age;
         int launchDelay;
         int emergenceTicks;
         boolean spawned;
 
-        SwordFlight(int id, int targetEntityId, Vec3 position, Vec3 velocity, int damageMilli, int launchDelay) {
+        SwordFlight(int id, int targetEntityId, Vec3 position, Vec3 velocity, int damageMilli,
+                    double speed, int modelStyle, int sourceMonumentIndex, int launchDelay) {
             this.id = id;
             this.targetEntityId = targetEntityId;
             this.position = position;
             this.velocity = velocity;
             this.damageMilli = damageMilli;
+            this.speed = speed;
+            this.modelStyle = modelStyle;
+            this.sourceMonumentIndex = sourceMonumentIndex;
             this.launchDelay = launchDelay;
         }
     }
+
+    private record SwordOrigin(Vec3 position, int modelStyle, int monumentIndex) {}
+    private record SwordContact(Vec3 point, double tickFraction) {}
 
     private static final class State {
         final Vec3 origin;
@@ -157,8 +172,8 @@ public final class UnlimitedBladeWorksManager {
             play(level, state.origin, ModSounds.UBW_REALITY_CLOSE.get(), 0.92F, 0.88F);
         }
 
-        if (state.volleyIndex < TOTAL_VOLLEYS && state.elapsed >= VOLLEY_START
-                && (state.elapsed - VOLLEY_START) % VOLLEY_INTERVAL == 0) {
+        if (state.volleyIndex < TOTAL_VOLLEYS
+                && state.elapsed >= VOLLEY_START + state.volleyIndex * VOLLEY_INTERVAL) {
             launchVolley(level, player, state);
         }
         tickSwordProjectiles(level, player, state);
@@ -194,22 +209,26 @@ public final class UnlimitedBladeWorksManager {
         List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, targetArea,
                 target -> AbilityTargeting.canDamage(owner, target));
         targets.sort(Comparator.comparingDouble(target -> target.distanceToSqr(owner)));
-        List<Vec3> monumentSources = findNearbySwordMonuments(level, owner, state);
+        List<SwordOrigin> monumentSources = findNearbySwordMonuments(level, owner, state);
         int salvo = state.volleyIndex;
+        int sourceGap = Math.max(1, monumentSources.size() / 3);
+        int salvoShift = Math.max(1, monumentSources.size() / 5);
 
         for (int slot = 0; slot < SWORDS_PER_VOLLEY; slot++) {
             LivingEntity target = targets.isEmpty() ? null
                     : targets.get((salvo * SWORDS_PER_VOLLEY + slot) % targets.size());
             // The three blades emerge from separated field positions and heights.
             Vec3 launch;
-            if (monumentSources.size() >= SWORDS_PER_VOLLEY) {
-                launch = monumentSources.get((salvo * SWORDS_PER_VOLLEY + slot) % monumentSources.size())
-                        .add(0.0D, 0.35D + slot * 1.15D, 0.0D);
-            } else {
-                double side = (slot - 1) * 3.4D;
-                launch = owner.getEyePosition().add(right.scale(side)).subtract(forward.scale(2.0D))
-                        .add(0.0D, 1.2D + slot * 1.25D, 0.0D);
+            if (monumentSources.size() < SWORDS_PER_VOLLEY) {
+                // Do not create invisible/airborne origins when the matching ground monuments
+                // are not loaded. The ability waits for a real decorative source instead.
+                return;
             }
+            // Spread the three origins around the full field; each following salvo shifts
+            // to a different sector instead of exhausting only the first few sword indices.
+            int sourceIndex = Math.floorMod(salvo * salvoShift + slot * sourceGap, monumentSources.size());
+            SwordOrigin source = monumentSources.get(sourceIndex);
+            launch = source.position();
 
             Vec3 aimPoint = target == null
                     ? owner.position().add(forward.scale(34.0D)).add(right.scale((slot - 1) * 4.0D))
@@ -231,7 +250,7 @@ public final class UnlimitedBladeWorksManager {
             int staggerTicks = 3 + Math.floorMod(salvo, 3);
             SwordFlight sword = new SwordFlight(NEXT_PROJECTILE_ID.getAndIncrement(),
                     target == null ? -1 : target.getId(), launch, varied.scale(speed), damageMilli,
-                    slot * staggerTicks);
+                    speed, source.modelStyle(), source.monumentIndex(), slot * staggerTicks);
             state.swords.add(sword);
         }
         state.volleyIndex++;
@@ -240,37 +259,33 @@ public final class UnlimitedBladeWorksManager {
     }
 
     /**
-     * Picks the nearest already-loaded environmental sword monuments as launch points. The
-     * floor swords remain visible scenery; the attack swords now visibly rise from those same
-     * locations instead of appearing as unrelated particles at the caster's hands.
+     * Picks already-loaded environmental sword monuments as launch points. The floor swords
+     * remain visible scenery; attack swords rise from those same positions rather than appearing
+     * as unrelated objects at the caster's hands.
      */
-    private static List<Vec3> findNearbySwordMonuments(ServerLevel level, ServerPlayer owner, State state) {
-        List<Vec3> candidates = new ArrayList<>();
-        List<Double> distances = new ArrayList<>();
-        // Indices 0..17 are present at every client VFX quality setting, so each
-        // launch point always corresponds to a sword monument the player can see.
-        for (int i = 0; i < 18; i++) {
+    private static List<SwordOrigin> findNearbySwordMonuments(ServerLevel level, ServerPlayer owner, State state) {
+        List<SwordOrigin> sources = new ArrayList<>();
+        // Match the renderer's exact golden-angle layout and local y offset. The source list
+        // remains in monument index order; sorting it by distance previously made the
+        // server select a different decorative sword than the player saw. All 42 sources
+        // now remain eligible when their chunks are already loaded.
+        for (int i = 0; i < 42; i++) {
             double angle = i * 2.399963229728653D;
             double radius = 13.0D + (i % 9) * 7.15D + (i % 4) * 1.2D;
-            int blockX = net.minecraft.util.Mth.floor(state.origin.x + Math.cos(angle) * radius);
-            int blockZ = net.minecraft.util.Mth.floor(state.origin.z + Math.sin(angle) * radius);
+            double localX = Math.cos(angle) * radius;
+            double localZ = Math.sin(angle) * radius;
+            int blockX = net.minecraft.util.Mth.floor(state.origin.x + localX);
+            int blockZ = net.minecraft.util.Mth.floor(state.origin.z + localZ);
             BlockPos sample = new BlockPos(blockX, owner.blockPosition().getY(), blockZ);
-            if (!level.hasChunkAt(sample)) continue;
+            if (!level.hasChunkAt(sample)) continue; // never force-load a chunk for a sword origin
             int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
-            Vec3 point = new Vec3(blockX + 0.5D, surfaceY + 0.05D, blockZ + 0.5D);
-            double distance = point.distanceToSqr(owner.position());
-            if (distance > 48.0D * 48.0D) continue;
-            candidates.add(point);
-            distances.add(distance);
+            Vec3 point = new Vec3(state.origin.x + localX, surfaceY - 0.10D,
+                    state.origin.z + localZ);
+            // The actual monument may sit beyond 48 blocks; it is still part of the visible
+            // Reality Marble and the 145-block projectile range is sized for these sources.
+            sources.add(new SwordOrigin(point, i % 7, i));
         }
-        // Keep all usable monument positions. The five salvos cycle through this full
-        // list, so attacks emerge from changing places across the 42-sword landscape.
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < candidates.size(); i++) order.add(i);
-        order.sort(Comparator.comparingDouble(distances::get));
-        List<Vec3> ordered = new ArrayList<>(candidates.size());
-        for (int index : order) ordered.add(candidates.get(index));
-        return ordered;
+        return sources;
     }
 
     /** Advances every sword and resolves its swept path against real entity bounding boxes. */
@@ -301,42 +316,63 @@ public final class UnlimitedBladeWorksManager {
             }
             Vec3 previous = sword.position;
 
+            Vec3 previousVelocity = sword.velocity;
             Entity targetEntity = sword.targetEntityId < 0 ? null : level.getEntity(sword.targetEntityId);
             if (targetEntity instanceof LivingEntity target && AbilityTargeting.canDamage(owner, target)) {
                 Vec3 toTarget = target.getBoundingBox().getCenter().subtract(previous);
                 if (toTarget.lengthSqr() > 0.01D) {
-                    Vec3 guided = sword.velocity.normalize().scale(0.78D)
+                    Vec3 guided = previousVelocity.normalize().scale(0.78D)
                             .add(toTarget.normalize().scale(0.22D)).normalize();
-                    sword.velocity = guided.scale(SWORD_SPEED);
+                    // Retain the individual speed selected when this sword was launched.
+                    sword.velocity = guided.scale(sword.speed);
                 }
             }
 
             Vec3 next = previous.add(sword.velocity);
-            BlockHitResult blockHit = level.clip(new ClipContext(previous, next,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
-            double blockHitDistance = blockHit.getType() == HitResult.Type.MISS
-                    ? Double.MAX_VALUE : previous.distanceToSqr(blockHit.getLocation());
-            AABB swept = new AABB(previous, next).inflate(0.48D);
-            LivingEntity firstHit = null;
-            Vec3 firstHitPoint = null;
-            double closestHit = Double.MAX_VALUE;
-            for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, swept,
-                    entity -> AbilityTargeting.canDamage(owner, entity))) {
-                java.util.Optional<Vec3> intersection = candidate.getBoundingBox().inflate(0.34D).clip(previous, next);
-                if (intersection.isEmpty()) continue;
-                double along = previous.distanceToSqr(intersection.get());
-                if (along < closestHit) {
-                    closestHit = along;
-                    firstHit = candidate;
-                    firstHitPoint = intersection.get();
+            Vec3 previousBladeBase = previous.subtract(previousVelocity.normalize().scale(SWORD_COLLISION_LENGTH));
+            Vec3 nextBladeBase = next.subtract(sword.velocity.normalize().scale(SWORD_COLLISION_LENGTH));
+            // Sweep several longitudinal stations along the rendered blade. Checking only
+            // the tip and pommel lets a middle section visually cross a wall or target in a
+            // single fast tick without a matching gameplay collision.
+            double blockFraction = Double.MAX_VALUE;
+            Vec3 previousDirection = previousVelocity.normalize();
+            Vec3 nextDirection = sword.velocity.normalize();
+            for (int sample = 0; sample < SWORD_COLLISION_SAMPLES; sample++) {
+                double alongBlade = sample / (double) (SWORD_COLLISION_SAMPLES - 1);
+                Vec3 stationStart = previous.subtract(previousDirection.scale(SWORD_COLLISION_LENGTH * alongBlade));
+                Vec3 stationEnd = next.subtract(nextDirection.scale(SWORD_COLLISION_LENGTH * alongBlade));
+                BlockHitResult stationBlock = level.clip(new ClipContext(stationStart, stationEnd,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+                if (stationBlock.getType() != HitResult.Type.MISS) {
+                    blockFraction = Math.min(blockFraction,
+                            fractionOnSegment(stationStart, stationEnd, stationBlock.getLocation()));
                 }
             }
+            AABB swept = boundsOf(previous, next, previousBladeBase, nextBladeBase).inflate(0.58D);
+            LivingEntity firstHit = null;
+            SwordContact firstContact = null;
+            for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, swept,
+                    entity -> AbilityTargeting.canDamage(owner, entity))) {
+                AABB targetBox = candidate.getBoundingBox().inflate(0.36D);
+                SwordContact contact = firstSwordContact(targetBox, previous, next,
+                        previousVelocity, sword.velocity);
+                if (contact == null || (firstContact != null
+                        && contact.tickFraction() >= firstContact.tickFraction())) continue;
+                // A separate segment ray prevents a sword blade or tip from registering through
+                // a wall even when its centre/root trajectory is still in open space.
+                BlockHitResult sight = level.clip(new ClipContext(previous, contact.point(),
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+                if (sight.getType() != HitResult.Type.MISS
+                        && sight.getLocation().distanceToSqr(previous) + 1.0E-4D
+                        < contact.point().distanceToSqr(previous)) continue;
+                if (contact.tickFraction() > blockFraction + 1.0E-4D) continue;
+                firstHit = candidate;
+                firstContact = contact;
+            }
 
-            double entityHitDistance = firstHitPoint == null ? Double.MAX_VALUE
-                    : previous.distanceToSqr(firstHitPoint);
-            if (firstHit != null && entityHitDistance <= blockHitDistance) {
-                // Fixed-point thousandths distribute the 1850-point budget exactly across 15 swords:
-                // fourteen blades deal 123.333 and the final blade carries the 0.005 remainder.
+            if (firstHit != null && firstContact != null) {
+                // Fourteen 123.333 hits plus the 123.338 remainder sum to exactly 1850.000
+                // in Minecraft's float damage representation. Damage is only applied on collision.
                 float damage = sword.damageMilli / 1000.0F;
                 boolean applied = damage > 0.0F && AbilityDamage.hurt(level, owner, firstHit, damage);
                 if (applied) {
@@ -345,30 +381,18 @@ public final class UnlimitedBladeWorksManager {
                     firstHit.setDeltaMovement(firstHit.getDeltaMovement().add(away.normalize().scale(0.34D))
                             .add(0.0D, 0.10D, 0.0D));
                     firstHit.hurtMarked = true;
-                    play(level, firstHit.position(), ModSounds.UBW_GEAR_RESONANCE.get(), 0.40F, 1.52F);
-                    // Freeze at the exact swept contact point. Only a confirmed damage event
-                    // consumes the blade and creates the matching impact/fade presentation.
-                    sword.position = firstHitPoint;
+                    play(level, firstContact.point(), ModSounds.UBW_GEAR_RESONANCE.get(), 0.40F, 1.52F);
+                    sword.position = firstContact.point();
                     syncSword(owner, sword, true);
                     iterator.remove();
                     continue;
                 }
-                // Some entities can reject damage through immunity or another event handler.
-                // Do not consume a sword on a rejected hit: advance a short distance beyond
-                // this entity so it can still strike the next valid target on its path.
-                sword.position = next;
-                sword.age++;
-                if (sword.age >= MAX_SWORD_AGE
-                        || sword.position.distanceToSqr(state.origin) > MAX_SWORD_RANGE * MAX_SWORD_RANGE) {
-                    syncSword(owner, sword, true);
-                    iterator.remove();
-                } else if (sword.age % 3 == 0) {
-                    syncSword(owner, sword, false);
-                }
-                continue;
+                // If a target rejects this hit, do not consume the sword; continue its flight.
             }
-            if (blockHit.getType() != HitResult.Type.MISS) {
-                sword.position = blockHit.getLocation();
+            if (blockFraction != Double.MAX_VALUE) {
+                // Stop at the earliest contact across the sampled blade stations. This prevents
+                // the visible blade body from crossing a wall even if its tip remains clear.
+                sword.position = previous.add(next.subtract(previous).scale(blockFraction));
                 syncSword(owner, sword, true);
                 iterator.remove();
                 continue;
@@ -379,18 +403,68 @@ public final class UnlimitedBladeWorksManager {
             if (sword.age >= MAX_SWORD_AGE || sword.position.distanceToSqr(state.origin) > MAX_SWORD_RANGE * MAX_SWORD_RANGE) {
                 syncSword(owner, sword, true);
                 iterator.remove();
-            } else if (sword.age % 3 == 0) {
-                // Small corrections keep client extrapolation aligned with homing server trajectories.
+            } else if (sword.age % 2 == 0) {
+                // Frequent correction keeps visible blade length and its swept collision position aligned.
                 syncSword(owner, sword, false);
             }
         }
+    }
+
+    private static AABB boundsOf(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+        return new AABB(Math.min(Math.min(a.x, b.x), Math.min(c.x, d.x)),
+                Math.min(Math.min(a.y, b.y), Math.min(c.y, d.y)),
+                Math.min(Math.min(a.z, b.z), Math.min(c.z, d.z)),
+                Math.max(Math.max(a.x, b.x), Math.max(c.x, d.x)),
+                Math.max(Math.max(a.y, b.y), Math.max(c.y, d.y)),
+                Math.max(Math.max(a.z, b.z), Math.max(c.z, d.z)));
+    }
+
+    private static double fractionOnSegment(Vec3 start, Vec3 end, Vec3 point) {
+        Vec3 delta = end.subtract(start);
+        double lengthSqr = delta.lengthSqr();
+        if (lengthSqr < 1.0E-9D) return 0.0D;
+        return Math.max(0.0D, Math.min(1.0D, point.subtract(start).dot(delta) / lengthSqr));
+    }
+
+    /**
+     * The leading blade point is the projectile position and its visible blade trails behind it.
+     * Test the point path, blade-base path and both blade segments so the hitbox follows the
+     * same orientation as the rendered sword instead of sweeping through the hilt.
+     */
+    private static SwordContact firstSwordContact(AABB box, Vec3 previous, Vec3 next,
+                                                   Vec3 previousVelocity, Vec3 nextVelocity) {
+        SwordContact best = null;
+        Vec3 previousDirection = previousVelocity.normalize();
+        Vec3 nextDirection = nextVelocity.normalize();
+        // Approximate the swept blade surface with seven corresponding points from tip
+        // through the visible blade body. Every point follows its own tick-to-tick segment.
+        for (int sample = 0; sample < SWORD_COLLISION_SAMPLES; sample++) {
+            double alongBlade = sample / (double) (SWORD_COLLISION_SAMPLES - 1);
+            Vec3 stationStart = previous.subtract(previousDirection.scale(SWORD_COLLISION_LENGTH * alongBlade));
+            Vec3 stationEnd = next.subtract(nextDirection.scale(SWORD_COLLISION_LENGTH * alongBlade));
+            best = chooseContact(best, box, stationStart, stationEnd, 0.0D, 1.0D);
+        }
+        return best;
+    }
+
+    private static SwordContact chooseContact(SwordContact current, AABB box,
+                                               Vec3 start, Vec3 end,
+                                               double tickStart, double tickEnd) {
+        java.util.Optional<Vec3> hit = box.clip(start, end);
+        if (hit.isEmpty()) return current;
+        double local = fractionOnSegment(start, end, hit.get());
+        double tickFraction = tickStart + (tickEnd - tickStart) * local;
+        if (current == null || tickFraction < current.tickFraction())
+            return new SwordContact(hit.get(), tickFraction);
+        return current;
     }
 
     private static void syncSword(ServerPlayer owner, SwordFlight sword, boolean remove) {
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> owner),
                 new UnlimitedBladeWorksSwordPacket(owner.getId(), sword.id, remove,
                         sword.position.x, sword.position.y, sword.position.z,
-                        sword.velocity.x, sword.velocity.y, sword.velocity.z));
+                        sword.velocity.x, sword.velocity.y, sword.velocity.z, sword.modelStyle,
+                        sword.sourceMonumentIndex));
     }
 
     private static void sync(ServerPlayer player, State state, boolean stop) {

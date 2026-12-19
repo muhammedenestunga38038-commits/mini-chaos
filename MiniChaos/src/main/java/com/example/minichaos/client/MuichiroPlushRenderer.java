@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -71,7 +72,11 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
     private final MuichiroPlushModel rig;
 
     public MuichiroPlushRenderer(BlockEntityRendererProvider.Context context) {
-        rig = new MuichiroPlushModel(context.bakeLayer(MuichiroPlushModel.LAYER));
+        this(new MuichiroPlushModel(context.bakeLayer(MuichiroPlushModel.LAYER)));
+    }
+
+    public MuichiroPlushRenderer(MuichiroPlushModel rig) {
+        this.rig = rig;
     }
 
     @Override
@@ -123,95 +128,187 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         pose.popPose();
     }
 
+    /** Separate hand/GUI rendering; the block's world transform is never reused for items. */
+    public void renderItem(PoseStack pose, MultiBufferSource buffers, int light,
+                           int overlay, ItemDisplayContext context) {
+        meshScale = 0.92F;
+        patchColumns = 30;
+        patchRows = 22;
+        long tick = Minecraft.getInstance().level == null ? System.currentTimeMillis() / 50L
+                : Minecraft.getInstance().level.getGameTime();
+        int cycle = Math.floorMod((int) tick, 240);
+        boolean blink = (cycle >= 92 && cycle < 97) || (cycle >= 211 && cycle < 215);
+        boolean smile = (cycle >= 108 && cycle < 116) || (cycle >= 224 && cycle < 231);
+        float age = tick;
+        rig.animate(age, blink, smile);
+
+        float scale;
+        pose.pushPose();
+        // Each display context gets its own transform. In particular, hand-held views do
+        // not inherit the GUI/world pose: the face is tilted slightly toward the camera,
+        // while the left/right variants counter-rotate to compensate for mirrored hands.
+        switch (context) {
+            case GUI -> {
+                scale = 0.040F;
+                pose.translate(0.0D, -0.44D, 0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(-5.0F));
+            }
+            case FIXED -> {
+                scale = 0.036F;
+                pose.translate(0.0D, -0.42D, 0.0D);
+            }
+            case GROUND -> {
+                scale = 0.025F;
+                pose.translate(0.0D, -0.34D, 0.0D);
+                pose.mulPose(Axis.XP.rotationDegrees(-3.0F));
+            }
+            case FIRST_PERSON_RIGHT_HAND -> {
+                scale = 0.030F;
+                pose.translate(-0.015D, -0.40D, 0.025D);
+                pose.mulPose(Axis.XP.rotationDegrees(-6.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(-9.0F));
+            }
+            case FIRST_PERSON_LEFT_HAND -> {
+                scale = 0.030F;
+                pose.translate(0.015D, -0.40D, 0.025D);
+                pose.mulPose(Axis.XP.rotationDegrees(-6.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(9.0F));
+            }
+            case THIRD_PERSON_RIGHT_HAND -> {
+                scale = 0.028F;
+                pose.translate(-0.01D, -0.42D, 0.02D);
+                pose.mulPose(Axis.YP.rotationDegrees(-7.0F));
+            }
+            case THIRD_PERSON_LEFT_HAND -> {
+                scale = 0.028F;
+                pose.translate(0.01D, -0.42D, 0.02D);
+                pose.mulPose(Axis.YP.rotationDegrees(7.0F));
+            }
+            case HEAD -> {
+                scale = 0.030F;
+                pose.translate(0.0D, -0.40D, 0.0D);
+            }
+            default -> {
+                scale = 0.036F;
+                pose.translate(0.0D, -0.42D, 0.0D);
+            }
+        }
+        // Pixel-space mesh receives a context-specific scale; face/head proportions are
+        // not flattened or stretched to fit the GUI or held-item frame.
+        pose.scale(scale, scale, scale);
+        rig.root.translateAndRotate(pose);
+        float breathe = (float) Math.sin(age * 0.075F);
+        renderLowerBody(pose, buffers, light, breathe);
+        renderTorso(pose, buffers, light, breathe);
+        renderArms(pose, buffers, light);
+        renderHead(pose, buffers, light, age);
+        renderSideHair(pose, buffers, light);
+        renderHangingHair(pose, buffers, light, age);
+        pose.popPose();
+    }
+
     private void renderLowerBody(PoseStack pose, MultiBufferSource buffers, int light, float breathe) {
         // Rounded seated lap with two separately shaped bent legs and padded feet.
-        ellipsoid(pose, buffers, light, 0.0F, 2.55F, 0.15F, 4.45F, 1.95F, 3.15F,
-                0.055F, 0.065F, 0.13F, 24, 32);
-        ellipsoid(pose, buffers, light, -2.55F, 1.75F, -1.95F, 2.20F, 1.36F, 2.22F,
-                0.055F, 0.065F, 0.13F, 20, 28);
-        ellipsoid(pose, buffers, light, 2.55F, 1.75F, -1.95F, 2.20F, 1.36F, 2.22F,
-                0.055F, 0.065F, 0.13F, 20, 28);
-        ellipsoid(pose, buffers, light, -2.60F, 0.82F, -3.20F, 1.80F, 0.74F, 1.28F,
+        // New compact seated silhouette: rounded lap, two clearly separated bent knees,
+        // and small padded feet. The limbs no longer merge into one broad toy-like base.
+        ellipsoid(pose, buffers, light, 0.0F, 2.62F, 0.18F, 4.28F, 1.86F, 3.18F,
+                0.055F, 0.065F, 0.13F, 26, 34);
+        orientedEllipsoid(pose, buffers, light, -2.48F, 1.82F, -2.08F,
+                2.08F, 1.34F, 2.05F, -0.12F, 0.055F, 0.065F, 0.13F, 22, 30);
+        orientedEllipsoid(pose, buffers, light, 2.48F, 1.82F, -2.08F,
+                2.08F, 1.34F, 2.05F, 0.12F, 0.055F, 0.065F, 0.13F, 22, 30);
+        ellipsoid(pose, buffers, light, -2.52F, 0.78F, -3.45F, 1.66F, 0.70F, 1.18F,
                 0.035F, 0.045F, 0.095F, 18, 24);
-        ellipsoid(pose, buffers, light, 2.60F, 0.82F, -3.20F, 1.80F, 0.74F, 1.28F,
+        ellipsoid(pose, buffers, light, 2.52F, 0.78F, -3.45F, 1.66F, 0.70F, 1.18F,
                 0.035F, 0.045F, 0.095F, 18, 24);
-        ellipsoid(pose, buffers, light, 0.0F, 3.25F, 0.20F, 4.70F, 1.55F, 3.32F,
+        ellipsoid(pose, buffers, light, 0.0F, 3.12F, 0.18F, 4.48F, 1.48F, 3.12F,
                 0.055F, 0.065F, 0.12F, 24, 32);
     }
 
     private void renderTorso(PoseStack pose, MultiBufferSource buffers, int light, float breathe) {
+        // Soft, compact uniform torso with a slightly tapered shoulder line. The new
+        // silhouette is built from rounded cloth volumes rather than a rigid cube body.
         float bodyBreath = breathe * 0.045F;
-        ellipsoid(pose, buffers, light, 0.0F, 7.45F, 0.10F, 4.10F, 4.08F + bodyBreath, 3.08F,
-                0.025F, 0.032F, 0.075F, 28, 36);
+        ellipsoid(pose, buffers, light, 0.0F, 7.28F, 0.10F, 3.82F, 3.78F + bodyBreath, 2.92F,
+                0.025F, 0.032F, 0.075F, 30, 38);
         curvedTexture(pose, buffers, UNIFORM_FRONT, light,
-                -3.48F, 10.55F, 3.48F, 4.55F, 0.0F, 7.45F, 4.10F, 4.08F, 3.08F);
+                -3.22F, 10.40F, 3.22F, 4.42F, 0.0F, 7.28F, 3.82F, 3.78F, 2.92F);
 
-        // Side/back textile coverage prevents the uniform from reading as a front-only skin.
+        // Side and rear cloth panels wrap around the padded torso, avoiding a front-only decal.
         pose.pushPose();
-        pose.translate(0.0D, 7.45D, 0.10D);
+        pose.translate(0.0D, 7.28D, 0.10D);
         pose.mulPose(Axis.YP.rotationDegrees(90.0F));
         curvedTexture(pose, buffers, UNIFORM_SIDE, light,
-                -2.75F, 3.05F, 2.75F, -3.05F, 0.0F, 0.0F, 3.08F, 4.08F, 4.10F);
+                -2.62F, 3.08F, 2.62F, -3.08F, 0.0F, 0.0F, 2.92F, 3.78F, 3.82F);
         pose.popPose();
         pose.pushPose();
-        pose.translate(0.0D, 7.45D, 0.10D);
+        pose.translate(0.0D, 7.28D, 0.10D);
         pose.mulPose(Axis.YP.rotationDegrees(-90.0F));
         curvedTexture(pose, buffers, UNIFORM_SIDE, light,
-                -2.75F, 3.05F, 2.75F, -3.05F, 0.0F, 0.0F, 3.08F, 4.08F, 4.10F);
+                -2.62F, 3.08F, 2.62F, -3.08F, 0.0F, 0.0F, 2.92F, 3.78F, 3.82F);
         pose.popPose();
         pose.pushPose();
-        pose.translate(0.0D, 7.45D, 0.10D);
+        pose.translate(0.0D, 7.28D, 0.10D);
         pose.mulPose(Axis.YP.rotationDegrees(180.0F));
         curvedTexture(pose, buffers, UNIFORM_SIDE, light,
-                -3.48F, 4.55F, 3.48F, -4.55F, 0.0F, 0.0F, 4.10F, 4.08F, 3.08F);
+                -3.22F, 4.42F, 3.22F, -4.42F, 0.0F, 0.0F, 3.82F, 3.78F, 2.92F);
         pose.popPose();
 
-        // Raised black collar, soft shoulder pads, pale waist sash and brass closure.
-        ellipsoid(pose, buffers, light, 0.0F, 10.45F, -1.55F, 2.75F, 1.05F, 1.62F,
-                0.012F, 0.018F, 0.045F, 20, 28);
-        ellipsoid(pose, buffers, light, 0.0F, 4.78F, -2.76F, 3.92F, 0.47F, 0.38F,
-                0.74F, 0.75F, 0.72F, 20, 32);
-        ellipsoid(pose, buffers, light, 0.0F, 4.78F, -3.10F, 0.53F, 0.36F, 0.16F,
+        // Muichiro's high dark collar, pale waist wrap and three separate brass buttons.
+        ellipsoid(pose, buffers, light, 0.0F, 10.05F, -1.42F, 2.46F, 0.82F, 1.42F,
+                0.012F, 0.018F, 0.045F, 22, 30);
+        ellipsoid(pose, buffers, light, 0.0F, 4.72F, -2.58F, 3.54F, 0.43F, 0.34F,
+                0.74F, 0.75F, 0.72F, 22, 34);
+        ellipsoid(pose, buffers, light, 0.0F, 4.72F, -2.88F, 0.48F, 0.31F, 0.13F,
                 0.50F, 0.52F, 0.55F, 14, 18);
         for (int i = 0; i < 3; i++) {
-            float y = 9.20F - i * 1.55F;
-            ellipsoid(pose, buffers, light, 0.0F, y, -3.055F, 0.25F, 0.25F, 0.13F,
+            float y = 8.98F - i * 1.42F;
+            ellipsoid(pose, buffers, light, 0.0F, y, -2.84F, 0.24F, 0.24F, 0.12F,
                     0.37F, 0.25F, 0.09F, 14, 18);
-            ellipsoid(pose, buffers, light, 0.0F, y + 0.015F, -3.17F, 0.17F, 0.17F, 0.075F,
+            ellipsoid(pose, buffers, light, 0.0F, y + 0.015F, -2.95F, 0.16F, 0.16F, 0.07F,
                     0.90F, 0.70F, 0.30F, 14, 18);
-            ellipsoid(pose, buffers, light, -0.045F, y + 0.06F, -3.235F, 0.045F, 0.045F, 0.025F,
+            ellipsoid(pose, buffers, light, -0.04F, y + 0.06F, -3.01F, 0.042F, 0.042F, 0.022F,
                     1.0F, 0.90F, 0.60F, 10, 12);
         }
-        // Small turquoise embroidered marks, intentionally restrained so the dark uniform remains clear.
-        segment(pose, buffers, light, new Vec3(-2.85D, 8.9D, -2.90D), new Vec3(-2.0D, 8.45D, -3.02D),
-                0.035F, 0.055F, 0.45F, 0.55F);
-        segment(pose, buffers, light, new Vec3(2.85D, 8.9D, -2.90D), new Vec3(2.0D, 8.45D, -3.02D),
-                0.035F, 0.055F, 0.45F, 0.55F);
+
+        // Fine paired embroidery stitches read as thread on cloth rather than a shiny toy seam.
+        for (int stitch = 0; stitch < 5; stitch++) {
+            double y = 9.28D - stitch * 0.20D;
+            double x = 3.12D - stitch * 0.12D;
+            double nx = x / 3.82D;
+            double ny = (y - 7.28D) / 3.78D;
+            double surfaceZ = 0.10D - 2.92D * Math.sqrt(Math.max(0.08D, 1.0D - nx * nx - ny * ny)) - 0.035D;
+            segment(pose, buffers, light, new Vec3(-x, y, surfaceZ),
+                    new Vec3(-x + 0.075D, y - 0.045D, surfaceZ - 0.015D), 0.018F, 0.36F, 0.48F, 0.52F);
+            segment(pose, buffers, light, new Vec3(x, y, surfaceZ),
+                    new Vec3(x - 0.075D, y - 0.045D, surfaceZ - 0.015D), 0.018F, 0.36F, 0.48F, 0.52F);
+        }
     }
 
     private void renderArms(PoseStack pose, MultiBufferSource buffers, int light) {
+        // Short, softly padded sleeves are independently posed from the shoulder pivots.
         pose.pushPose();
         rig.leftArm.translateAndRotate(pose);
-        ellipsoid(pose, buffers, light, 1.15F, -1.00F, -0.45F, 1.38F, 2.55F, 1.48F,
-                0.025F, 0.032F, 0.075F, 20, 28);
-        ellipsoid(pose, buffers, light, 1.58F, -2.58F, -0.72F, 1.18F, 0.48F, 1.26F,
+        ellipsoid(pose, buffers, light, 1.08F, -0.92F, -0.34F, 1.30F, 2.34F, 1.35F,
+                0.025F, 0.032F, 0.075F, 22, 30);
+        ellipsoid(pose, buffers, light, 1.43F, -2.34F, -0.60F, 1.08F, 0.52F, 1.12F,
                 0.10F, 0.14F, 0.21F, 18, 24);
         pose.popPose();
 
         pose.pushPose();
         rig.rightArm.translateAndRotate(pose);
-        ellipsoid(pose, buffers, light, -1.15F, -1.00F, -0.45F, 1.38F, 2.55F, 1.48F,
-                0.025F, 0.032F, 0.075F, 20, 28);
-        ellipsoid(pose, buffers, light, -1.58F, -2.58F, -0.72F, 1.18F, 0.48F, 1.26F,
+        ellipsoid(pose, buffers, light, -1.08F, -0.92F, -0.34F, 1.30F, 2.34F, 1.35F,
+                0.025F, 0.032F, 0.075F, 22, 30);
+        ellipsoid(pose, buffers, light, -1.43F, -2.34F, -0.60F, 1.08F, 0.52F, 1.12F,
                 0.10F, 0.14F, 0.21F, 18, 24);
         pose.popPose();
 
-        // Two padded hands rest together at chest height, making the seated pose read naturally.
-        ellipsoid(pose, buffers, light, -0.47F, 7.45F, -3.38F, 0.82F, 0.70F, 0.72F,
+        // Small hands meet gently at the chest; their palms remain below the face and eyes.
+        ellipsoid(pose, buffers, light, -0.43F, 7.34F, -3.20F, 0.72F, 0.62F, 0.63F,
                 0.92F, 0.80F, 0.77F, 18, 24);
-        ellipsoid(pose, buffers, light, 0.47F, 7.45F, -3.38F, 0.82F, 0.70F, 0.72F,
+        ellipsoid(pose, buffers, light, 0.43F, 7.34F, -3.20F, 0.72F, 0.62F, 0.63F,
                 0.96F, 0.85F, 0.81F, 18, 24);
-        ellipsoid(pose, buffers, light, 0.0F, 7.12F, -3.78F, 0.36F, 0.38F, 0.23F,
+        ellipsoid(pose, buffers, light, 0.0F, 7.08F, -3.55F, 0.31F, 0.31F, 0.20F,
                 0.95F, 0.84F, 0.80F, 14, 18);
     }
 
@@ -221,28 +318,34 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         // Rounded fleece head and a rear-weighted hair mass. The old crown was a very
         // wide, front-projecting ellipsoid; from the front it read as a black top hat and
         // covered the forehead. Keep the hair behind the face and build a softer crown.
-        ellipsoid(pose, buffers, light, 0.0F, 0.0F, 0.0F, 6.20F, 5.68F, 4.82F,
-                0.96F, 0.87F, 0.82F, 38, 50);
-        ellipsoid(pose, buffers, light, 0.0F, -0.10F, 1.52F, 6.05F, 5.52F, 3.24F,
-                0.026F, 0.040F, 0.105F, 34, 46);
-        // Compact crown sits toward the back of the skull; its front edge stops above
-        // the forehead instead of forming a brim across the face.
-        ellipsoid(pose, buffers, light, 0.0F, 4.78F, 0.92F, 5.42F, 1.48F, 3.52F,
-                0.030F, 0.047F, 0.125F, 30, 42);
-        // Soft swept locks give the crown a layered long-hair silhouette rather than a cap.
-        orientedEllipsoid(pose, buffers, light, -3.05F, 5.03F, 0.10F,
-                1.42F, 1.22F, 1.55F, -0.28F, 0.035F, 0.052F, 0.145F, 18, 24);
-        orientedEllipsoid(pose, buffers, light, -0.82F, 5.42F, -0.02F,
-                1.48F, 1.30F, 1.58F, -0.08F, 0.040F, 0.060F, 0.16F, 18, 24);
-        orientedEllipsoid(pose, buffers, light, 1.62F, 5.17F, 0.05F,
-                1.52F, 1.20F, 1.55F, 0.14F, 0.035F, 0.054F, 0.145F, 18, 24);
-        orientedEllipsoid(pose, buffers, light, 3.55F, 4.82F, 0.38F,
-                1.16F, 1.42F, 1.38F, 0.25F, 0.030F, 0.047F, 0.125F, 18, 24);
+        ellipsoid(pose, buffers, light, 0.0F, 0.0F, 0.0F, 6.35F, 5.85F, 4.72F,
+                0.96F, 0.87F, 0.82F, 40, 52);
+        ellipsoid(pose, buffers, light, 0.0F, -0.12F, 1.54F, 6.12F, 5.52F, 3.10F,
+                0.026F, 0.040F, 0.105F, 36, 48);
+        // Replace the old flat crown/cap silhouette with a rounded, overlapping hair mass.
+        // The crown sits inside the head contour; individual locks build the upper outline
+        // so the plush cannot read as a cylindrical hat from the front or side.
+        ellipsoid(pose, buffers, light, 0.0F, 4.12F, 0.78F, 5.38F, 1.68F, 3.18F,
+                0.030F, 0.047F, 0.125F, 34, 46);
+        orientedEllipsoid(pose, buffers, light, -3.42F, 4.48F, 0.18F,
+                1.76F, 1.54F, 2.04F, -0.24F, 0.035F, 0.052F, 0.145F, 20, 26);
+        orientedEllipsoid(pose, buffers, light, -1.38F, 5.03F, -0.02F,
+                1.62F, 1.36F, 1.92F, -0.10F, 0.040F, 0.060F, 0.16F, 20, 26);
+        orientedEllipsoid(pose, buffers, light, 1.24F, 5.02F, -0.02F,
+                1.62F, 1.34F, 1.92F, 0.10F, 0.035F, 0.054F, 0.145F, 20, 26);
+        orientedEllipsoid(pose, buffers, light, 3.48F, 4.44F, 0.18F,
+                1.74F, 1.56F, 2.02F, 0.24F, 0.030F, 0.047F, 0.125F, 20, 26);
+        // Two rear swept tufts create a softer crown-to-back transition and break the
+        // continuous outline when viewed from above or three-quarter angles.
+        orientedEllipsoid(pose, buffers, light, -2.08F, 3.70F, 2.52F,
+                1.68F, 1.28F, 1.52F, -0.16F, 0.025F, 0.040F, 0.105F, 18, 24);
+        orientedEllipsoid(pose, buffers, light, 2.02F, 3.72F, 2.50F,
+                1.66F, 1.28F, 1.52F, 0.16F, 0.025F, 0.040F, 0.105F, 18, 24);
 
-        ResourceLocation face = rig.blink() ? (rig.smile() ? FACE_BLINK_SMILE : FACE_BLINK)
-                : (rig.smile() ? FACE_SMILE : FACE_OPEN);
-        curvedTexture(pose, buffers, face, light,
-                -5.38F, 2.92F, 5.38F, -2.92F, 0.0F, 0.0F, 6.20F, 5.68F, 4.82F);
+        // Sculpted facial features replace the old flat decal. Each eye is layered in
+        // depth (socket, soft sclera, turquoise iris, pupil and catchlights), so the face
+        // remains readable at oblique angles in both world and hand-held views.
+        renderFace(pose, buffers, light, age);
 
         // Layered bangs frame, but do not cover, the expressive turquoise eyes.
         orientedEllipsoid(pose, buffers, light, -3.62F, 3.48F, -3.72F, 1.78F, 1.02F, 0.92F, -0.20F,
@@ -269,25 +372,80 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         pose.popPose();
     }
 
+    private void renderFace(PoseStack pose, MultiBufferSource buffers, int light, float age) {
+        for (int side : new int[]{-1, 1}) {
+            float eyeX = side * 2.05F;
+            float eyeY = -0.48F;
+            float eyeZ = faceSurfaceZ(eyeX, eyeY) - 0.045F;
+            ellipsoid(pose, buffers, light, eyeX, eyeY, eyeZ,
+                    1.18F, 0.93F, 0.30F, 0.12F, 0.075F, 0.105F, 22, 28);
+            if (rig.blink()) {
+                // A soft curved closed-eye line gives a clean, symmetrical blink frame.
+                segment(pose, buffers, light, new Vec3(eyeX - 0.82D, eyeY - 0.02D, eyeZ - 0.24D),
+                        new Vec3(eyeX + 0.82D, eyeY - 0.02D, eyeZ - 0.24D),
+                        0.095F, 0.10F, 0.085F, 0.13F);
+            } else {
+                ellipsoid(pose, buffers, light, eyeX, eyeY, eyeZ - 0.22F,
+                        0.99F, 0.75F, 0.18F, 0.95F, 0.94F, 0.88F, 22, 28);
+                ellipsoid(pose, buffers, light, eyeX + side * 0.04F, eyeY - 0.025F, eyeZ - 0.365F,
+                        0.56F, 0.62F, 0.16F, 0.12F, 0.72F, 0.77F, 22, 28);
+                ellipsoid(pose, buffers, light, eyeX + side * 0.05F, eyeY - 0.075F, eyeZ - 0.49F,
+                        0.285F, 0.43F, 0.105F, 0.018F, 0.075F, 0.115F, 18, 22);
+                ellipsoid(pose, buffers, light, eyeX - side * 0.18F, eyeY + 0.24F, eyeZ - 0.56F,
+                        0.19F, 0.22F, 0.075F, 1.0F, 1.0F, 0.98F, 14, 18);
+                ellipsoid(pose, buffers, light, eyeX + side * 0.18F, eyeY - 0.26F, eyeZ - 0.555F,
+                        0.085F, 0.10F, 0.05F, 0.72F, 0.95F, 1.0F, 12, 16);
+            }
+            // Gentle dark brows sit under the bangs without obscuring the sleepy eyes.
+            orientedEllipsoid(pose, buffers, light, eyeX, 0.76F, eyeZ + 0.05F,
+                    0.66F, 0.105F, 0.13F, side * -0.045F,
+                    0.035F, 0.052F, 0.095F, 14, 18);
+            float cheekX = side * 3.72F;
+            float cheekY = -2.00F;
+            ellipsoid(pose, buffers, light, cheekX, cheekY, faceSurfaceZ(cheekX, cheekY) - 0.045F,
+                    0.56F, 0.24F, 0.12F, 0.92F, 0.44F, 0.50F, 16, 22);
+        }
+        float noseZ = faceSurfaceZ(0.0F, -1.58F) - 0.055F;
+        ellipsoid(pose, buffers, light, 0.0F, -1.58F, noseZ,
+                0.16F, 0.12F, 0.085F, 0.89F, 0.69F, 0.63F, 12, 16);
+        float mouthZ = faceSurfaceZ(0.0F, -2.34F) - 0.04F;
+        if (rig.smile()) {
+            segment(pose, buffers, light, new Vec3(-0.34D, -2.36D, mouthZ),
+                    new Vec3(0.34D, -2.36D, mouthZ), 0.060F, 0.42F, 0.16F, 0.22F);
+        } else {
+            ellipsoid(pose, buffers, light, 0.0F, -2.36F, mouthZ,
+                    0.22F, 0.105F, 0.075F, 0.40F, 0.15F, 0.20F, 12, 16);
+        }
+    }
+
+    private static float faceSurfaceZ(float x, float y) {
+        double inside = Math.max(0.08D, 1.0D - (x * x) / (6.35D * 6.35D) - (y * y) / (5.85D * 5.85D));
+        return (float) (-4.72D * Math.sqrt(inside));
+    }
+
     private void renderSideHair(PoseStack pose, MultiBufferSource buffers, int light) {
         pose.pushPose();
         rig.leftHair.translateAndRotate(pose);
         ellipsoid(pose, buffers, light, -0.95F, -5.55F, 0.28F, 1.38F, 6.78F, 1.82F,
                 0.025F, 0.035F, 0.09F, 24, 30);
-        ellipsoid(pose, buffers, light, -0.95F, -9.45F, -0.10F, 1.32F, 2.30F, 1.62F,
-                0.035F, 0.17F, 0.25F, 20, 26);
-        ellipsoid(pose, buffers, light, -0.95F, -11.05F, -0.12F, 1.18F, 1.28F, 1.38F,
-                0.07F, 0.48F, 0.58F, 18, 24);
+        ellipsoid(pose, buffers, light, -0.95F, -8.75F, -0.10F, 1.32F, 2.48F, 1.62F,
+                0.035F, 0.12F, 0.20F, 20, 26);
+        ellipsoid(pose, buffers, light, -0.95F, -10.70F, -0.12F, 1.20F, 1.48F, 1.42F,
+                0.055F, 0.34F, 0.43F, 18, 24);
+        ellipsoid(pose, buffers, light, -0.95F, -11.65F, -0.12F, 1.08F, 0.72F, 1.26F,
+                0.08F, 0.53F, 0.61F, 16, 22);
         pose.popPose();
 
         pose.pushPose();
         rig.rightHair.translateAndRotate(pose);
         ellipsoid(pose, buffers, light, 0.95F, -5.55F, 0.28F, 1.38F, 6.78F, 1.82F,
                 0.025F, 0.035F, 0.09F, 24, 30);
-        ellipsoid(pose, buffers, light, 0.95F, -9.45F, -0.10F, 1.32F, 2.30F, 1.62F,
-                0.035F, 0.17F, 0.25F, 20, 26);
-        ellipsoid(pose, buffers, light, 0.95F, -11.05F, -0.12F, 1.18F, 1.28F, 1.38F,
-                0.07F, 0.48F, 0.58F, 18, 24);
+        ellipsoid(pose, buffers, light, 0.95F, -8.75F, -0.10F, 1.32F, 2.48F, 1.62F,
+                0.035F, 0.12F, 0.20F, 20, 26);
+        ellipsoid(pose, buffers, light, 0.95F, -10.70F, -0.12F, 1.20F, 1.48F, 1.42F,
+                0.055F, 0.34F, 0.43F, 18, 24);
+        ellipsoid(pose, buffers, light, 0.95F, -11.65F, -0.12F, 1.08F, 0.72F, 1.26F,
+                0.08F, 0.53F, 0.61F, 16, 22);
         pose.popPose();
     }
 

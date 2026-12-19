@@ -427,7 +427,8 @@ public final class UnlimitedBladeWorksRenderer {
                                        float age, float alpha, TerrainCache cache) {
         // A broad, irregular field of individually shaped 3D sword monuments. Each one
         // has a blade cross-section, fuller, guard, wrapped grip and pommel; styles vary.
-        int swordCount = detail(18, 30, SWORD_COUNT);
+        int swordCount = SWORD_COUNT;
+        Map<Integer, UnlimitedBladeWorksVfx.SwordView> activeSwords = UnlimitedBladeWorksVfx.swords();
         for (int i = 0; i < swordCount; i++) {
             double angle = i * 2.399963229728653D;
             double radius = 13.0D + (i % 9) * 7.15D + (i % 4) * 1.2D;
@@ -436,9 +437,21 @@ public final class UnlimitedBladeWorksRenderer {
             double y = cache != null && cache.swordHeightValid[i] ? cache.swordHeights[i] : -0.15D;
             double yaw = angle * 0.47D + (i % 7) * 0.23D;
             double lean = ((i % 9) - 4) * 0.052D;
+            Vec3 sourceWorld = new Vec3(fx.x + x, fx.y + y, fx.z + z);
+            float sourceAlpha = 1.0F;
+            // Fade the exact decorative source as its matched attack sword lifts away.
+            // This makes the launched model read as leaving a field sword, not duplicating
+            // itself beside an unchanged monument.
+            for (UnlimitedBladeWorksVfx.SwordView launched : activeSwords.values()) {
+                if (launched.ownerEntityId != fx.entityId || launched.sourceMonumentIndex != i
+                        || launched.removing()) continue;
+                double separation = launched.currentPosition().distanceTo(sourceWorld);
+                sourceAlpha = Math.min(sourceAlpha, smooth((float)(separation / 4.2D)));
+            }
+            if (sourceAlpha <= 0.015F) continue;
             drawDecorativeSword(b, m, new Vec3(x, y, z), yaw, lean,
                     5.4D + (i % 6) * 0.82D, i % 7, age,
-                    alpha * (0.74F + (i % 5) * 0.045F));
+                    alpha * (0.74F + (i % 5) * 0.045F) * sourceAlpha);
         }
     }
 
@@ -493,7 +506,9 @@ public final class UnlimitedBladeWorksRenderer {
 
     private static void drawFlyingSword(BufferBuilder b, Matrix4f m, Vec3 root, Vec3 direction,
                                         double length, int style, float age, float alpha) {
-        Vec3 up = direction.normalize();
+        // Projectile position is the leading blade tip. The hilt and pommel trail behind it;
+        // the previous orientation pointed the handle into the flight direction (handle-first).
+        Vec3 up = direction.normalize().scale(-1.0D);
         Vec3 reference = Math.abs(up.y) < 0.92D ? new Vec3(0.0D, 1.0D, 0.0D)
                 : new Vec3(1.0D, 0.0D, 0.0D);
         Vec3 baseRight = up.cross(reference).normalize();
