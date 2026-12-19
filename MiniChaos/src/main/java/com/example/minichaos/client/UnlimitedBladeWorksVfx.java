@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.world.phys.Vec3;
 
 /** Client-only clock for the locally rendered Reality Marble environment. */
 public final class UnlimitedBladeWorksVfx {
@@ -26,12 +27,84 @@ public final class UnlimitedBladeWorksVfx {
         }
     }
 
+    public static final class SwordView {
+        public final int ownerEntityId;
+        public final int projectileId;
+        public final Vec3 position;
+        public final Vec3 velocity;
+        private long receivedAt = System.nanoTime();
+        private boolean removing;
+
+        private SwordView(int ownerEntityId, int projectileId, Vec3 position, Vec3 velocity) {
+            this.ownerEntityId = ownerEntityId;
+            this.projectileId = projectileId;
+            this.position = position;
+            this.velocity = velocity;
+        }
+
+        private void beginRemoval(Vec3 impactPosition, Vec3 impactVelocity) {
+            // Freeze at the server-confirmed collision point and keep a short fade/impact cue.
+            // The entry remains renderable for eight ticks after the authoritative remove packet.
+            this.positionMutable = impactPosition;
+            this.velocityMutable = impactVelocity;
+            this.receivedAt = System.nanoTime();
+            this.removing = true;
+        }
+
+        private Vec3 positionMutable;
+        private Vec3 velocityMutable;
+
+        public Vec3 currentPosition() {
+            Vec3 p = positionMutable == null ? position : positionMutable;
+            Vec3 v = velocityMutable == null ? velocity : velocityMutable;
+            if (removing) return p;
+            double ticks = Math.min(60.0D, (System.nanoTime() - receivedAt) / 50_000_000.0D);
+            return p.add(v.scale(ticks));
+        }
+
+        public float ageTicks() {
+            return (System.nanoTime() - receivedAt) / 50_000_000.0F;
+        }
+
+        public Vec3 currentVelocity() {
+            return velocityMutable == null ? velocity : velocityMutable;
+        }
+
+        public boolean removing() { return removing; }
+    }
+
     private static final Map<Integer, Effect> ACTIVE = new ConcurrentHashMap<>();
+    private static final Map<Integer, SwordView> SWORDS = new ConcurrentHashMap<>();
+
+    public static void updateSword(int ownerId, int projectileId, boolean remove,
+                                   double x, double y, double z, double vx, double vy, double vz) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Double.isFinite(vx) || !Double.isFinite(vy) || !Double.isFinite(vz)) return;
+        Vec3 position = new Vec3(x, y, z);
+        Vec3 velocity = new Vec3(vx, vy, vz);
+        if (velocity.lengthSqr() > 100.0D) return;
+        if (remove) {
+            SwordView view = SWORDS.get(projectileId);
+            if (view == null) view = new SwordView(ownerId, projectileId, position, velocity);
+            view.beginRemoval(position, velocity);
+            SWORDS.put(projectileId, view);
+            return;
+        }
+        if (velocity.lengthSqr() < 1.0E-6D) return;
+        SWORDS.put(projectileId, new SwordView(ownerId, projectileId, position, velocity));
+    }
+
+    public static Map<Integer, SwordView> swords() {
+        SWORDS.entrySet().removeIf(entry -> entry.getValue().removing()
+                ? entry.getValue().ageTicks() > 8.0F : entry.getValue().ageTicks() > 64.0F);
+        return SWORDS;
+    }
 
     public static void update(int id, double x, double y, double z, float yaw, float pitch,
                               int elapsed, boolean stop) {
         if (stop) {
             ACTIVE.remove(id);
+            SWORDS.entrySet().removeIf(entry -> entry.getValue().ownerEntityId == id);
             UnlimitedBladeWorksRenderer.removeTerrainCache(id);
             if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.getId() == id) {
                 UnlimitedBladeWorksCinematicCamera.restoreNow();
@@ -58,6 +131,7 @@ public final class UnlimitedBladeWorksVfx {
 
     public static void clearAll() {
         ACTIVE.clear();
+        SWORDS.clear();
         UnlimitedBladeWorksRenderer.clearTerrainCache();
         UnlimitedBladeWorksCinematicCamera.restoreNow();
     }

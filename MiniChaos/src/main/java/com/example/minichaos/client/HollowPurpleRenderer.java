@@ -217,11 +217,27 @@ public final class HollowPurpleRenderer {
         drawWarpedBeamSkin(b,m,start,f,right,up,length,10.15D,4.05D,t,.58F,.24F,1.0F,.22F*grow);
         drawWarpedBeamSkin(b,m,start,f,right,up,length,7.15D,2.55D,-t*1.13F,.80F,.56F,1.0F,.25F*grow);
 
-        // A compact luminous compression front travels down the beam; no closed rings.
-        double travel=Math.min(length,2.0+((t*1.32)%Math.max(3.0,length)));
+        // A dense 3D destructive core rides the exact same advancing front as the
+        // server collision sweep. It stops at the terminal point instead of looping.
+        double travel=Math.min(length,3.0D+63.0D*grow);
         Vec3 travellingFront=start.add(f.scale(travel));
-        sphere(b,m,travellingFront,.34,.68f,.48f,1f,.66f*grow,12,16);
-        sphere(b,m,travellingFront,.17,.96f,.92f,1f,.92f*grow,10,14);
+        float frontPulse=1.0F+.045F*(float)Math.sin(t*.24F);
+        sphere(b,m,travellingFront,6.15D*frontPulse,.34f,.09f,.78f,.20f*grow,28,36);
+        sphere(b,m,travellingFront,5.20D*frontPulse,.58f,.22f,.96f,.31f*grow,26,34);
+        sphere(b,m,travellingFront,3.82D*frontPulse,.76f,.58f,1f,.48f*grow,24,32);
+        sphere(b,m,travellingFront,2.05D*frontPulse,.92f,.88f,1f,.78f*grow,22,30);
+        sphere(b,m,travellingFront,.92D*frontPulse,1f,.99f,1f,.98f*grow,18,26);
+        torus(b,m,travellingFront,6.28F,.085F,f,.52F,.23F,1F,.58F*grow);
+        torus(b,m,travellingFront,4.55F,.060F,right,.76F,.52F,1F,.54F*grow);
+        torus(b,m,travellingFront,3.08F,.045F,up,.94F,.80F,1F,.62F*grow);
+        int frontArcs=detail(5,8,11);
+        for(int arcIndex=0;arcIndex<frontArcs;arcIndex++){
+            double a0=arcIndex*Math.PI*2.0D/frontArcs+t*.055D;
+            double a1=a0+.68D;
+            Vec3 a=travellingFront.add(right.scale(Math.cos(a0)*5.65D)).add(up.scale(Math.sin(a0)*5.65D));
+            Vec3 d=travellingFront.add(right.scale(Math.cos(a1)*6.55D)).add(up.scale(Math.sin(a1)*6.55D));
+            segment(b,m,a,d,.048D,.78F,.56F,1F,.72F*grow);
+        }
 
         // Curved plasma streamers twist around the beam's length on both sides.
         int streamerSegments = detail(40,64,88);
@@ -311,11 +327,11 @@ public final class HollowPurpleRenderer {
         }
 
         Vec3 end=start.add(f.scale(length));
-        float impactAge=t-52.0f;
+        float impactAge=t-34.0f;
         float impactIn=smooth(impactAge/7.0f);
         float impactFade=1.0f-smooth((impactAge-10.0f)/44.0f);
         float impactPulse=1.0f+.16f*(float)Math.sin(t*.20f);
-        // The terminal corona only blooms after the delayed server-side impact moment.
+        // The terminal corona blooms when the visible beam front reaches its full 66-block range.
         sphere(b,m,end,.68*impactPulse,.62f,.32f,1f,.58f*impactIn,20,26);
         sphere(b,m,end,.30*impactPulse,.92f,.90f,1f,.88f*impactIn,18,22);
         if(impactAge>=0){

@@ -46,6 +46,10 @@ public final class AtomicManager {
     // 10 s charge + 10 s expanding release + 5 s afterglow = a 25 s cinematic.
     private static final int CHARGE_TICKS = 200;
     private static final int DETONATION_TICKS = 200;
+    // During the 10-second release, deal the configured 6,500 total damage as 20
+    // server-authoritative pulses (one every 10 ticks), rather than one instant hit.
+    private static final int ATOMIC_DAMAGE_INTERVAL = 10;
+    private static final int ATOMIC_DAMAGE_PULSES = DETONATION_TICKS / ATOMIC_DAMAGE_INTERVAL;
     private static final int FADE_TICKS = 100;
 
     // Keep the original entity-effect radius and every visual/cinematic value unchanged.
@@ -143,7 +147,13 @@ public final class AtomicManager {
             if (s.ticks == 12) player.swing(InteractionHand.OFF_HAND);
             if (s.ticks == 2) {
                 play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_RELEASE.get(), 2.8F, 0.62F);
-                applyBlast((ServerLevel) player.level(), player, s);
+                startAtomicTerrain((ServerLevel) player.level(), s);
+            }
+            // A sustained damage field follows the visible 10-second release. Each pulse
+            // applies one twentieth of the configured total damage to targets currently
+            // inside the actual effect radius. This is real server-side damage, not VFX.
+            if (s.ticks >= 2 && (s.ticks - 2) % ATOMIC_DAMAGE_INTERVAL == 0) {
+                applyAtomicDamagePulse((ServerLevel) player.level(), player, s);
             }
             if (s.ticks == 18) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_SHOCKWAVE.get(), 2.5F, 0.78F);
             if (s.ticks >= DETONATION_TICKS) {
@@ -165,28 +175,37 @@ public final class AtomicManager {
         tick(player);
     }
 
-    private static void applyBlast(ServerLevel level, ServerPlayer owner, State s) {
+    /** Schedule the crater once; terrain work is deliberately independent of damage pulses. */
+    private static void startAtomicTerrain(ServerLevel level, State s) {
         Vec3 center = s.origin.add(s.forward.scale(8.0D)).add(0, 1.0D, 0);
-        AABB bounds = new AABB(center, center).inflate(ENTITY_EFFECT_RADIUS);
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
-                e -> AbilityTargeting.canDamage(owner, e))) {
-            double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
-            if (distance > ENTITY_EFFECT_RADIUS) continue;
-            // The configured value is the actual hit amount, not a centre-point multiplier.
-            AbilityDamage.hurt(level, owner, target, MiniChaosConfig.ATOMIC_DAMAGE.get().floatValue());
-            Vec3 away = target.position().subtract(center);
-            if (away.lengthSqr() < 1.0E-6D) away = s.forward;
-            Vec3 push = away.normalize().scale(1.85D).add(0, 0.72D, 0);
-            target.setDeltaMovement(target.getDeltaMovement().add(push));
-            target.hurtMarked = true;
-        }
-        // Preserve the cinematic crater by default, but let server owners disable terrain edits.
         if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) {
             preloadTerrainOffsets();
-            // The terrain job outlives the cinematic state, so the crater can finish
-            // after the camera and player controls have already been restored.
             BlockPos terrainCenter = BlockPos.containing(center.x, s.origin.y, center.z);
             TERRAIN_JOBS.put(UUID.randomUUID(), new TerrainJob(level, terrainCenter));
+        }
+    }
+
+    /**
+     * One sustained Cosmic Atomic damage pulse. The configured damage remains the total
+     * damage budget over the complete release, divided evenly across 20 half-second pulses.
+     */
+    private static void applyAtomicDamagePulse(ServerLevel level, ServerPlayer owner, State s) {
+        Vec3 center = s.origin.add(s.forward.scale(8.0D)).add(0, 1.0D, 0);
+        AABB bounds = new AABB(center, center).inflate(ENTITY_EFFECT_RADIUS);
+        float pulseDamage = (float)(MiniChaosConfig.ATOMIC_DAMAGE.get() / ATOMIC_DAMAGE_PULSES);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
+                e -> AbilityTargeting.canDamage(owner, e))) {
+            double distance = target.position().add(0, target.getBbHeight() * 0.5D, 0).distanceTo(center);
+            if (distance > ENTITY_EFFECT_RADIUS) continue;
+            AbilityDamage.hurt(level, owner, target, pulseDamage);
+            // A restrained initial lift sells the impact without repeatedly launching targets.
+            if (s.ticks == 2) {
+                Vec3 away = target.position().subtract(center);
+                if (away.lengthSqr() < 1.0E-6D) away = s.forward;
+                target.setDeltaMovement(target.getDeltaMovement().add(away.normalize().scale(1.1D))
+                        .add(0, 0.38D, 0));
+                target.hurtMarked = true;
+            }
         }
     }
 

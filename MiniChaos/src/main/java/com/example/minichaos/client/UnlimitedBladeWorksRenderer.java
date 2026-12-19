@@ -28,8 +28,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Procedural 3D Reality Marble environment. Decorative metalwork is client-rendered;
- * server-side field pulses own all gameplay damage and knockback.
+ * Procedural 3D Reality Marble environment. Decorative swords are client-rendered;
+ * every launched sword is separately simulated and resolved by the server.
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class UnlimitedBladeWorksRenderer {
@@ -416,6 +416,7 @@ public final class UnlimitedBladeWorksRenderer {
 
         TerrainCache terrainCache = TERRAIN_CACHE.get(fx.entityId);
         drawSwordField(b, matrix, fx, age, alpha, terrainCache);
+        drawLaunchedSwords(b, matrix, fx, age, camera);
         drawFloatingRelics(b, matrix, age, alpha);
         drawCentralResonance(b, matrix, age, alpha);
 
@@ -454,11 +455,69 @@ public final class UnlimitedBladeWorksRenderer {
     }
 
     /** A complete non-interactive sword monument, assembled from shaded 3D facets. */
+    private static void drawLaunchedSwords(BufferBuilder b, Matrix4f m,
+                                            UnlimitedBladeWorksVfx.Effect fx, float age, Vec3 camera) {
+        int style = 0;
+        for (UnlimitedBladeWorksVfx.SwordView sword : UnlimitedBladeWorksVfx.swords().values()) {
+            if (sword.ownerEntityId != fx.entityId) continue;
+            Vec3 world = sword.currentPosition();
+            if (world.distanceToSqr(camera) > visibleRangeSq()) continue;
+            Vec3 local = world.subtract(fx.x, fx.y, fx.z);
+            float swordAge = sword.ageTicks();
+            float alpha = sword.removing()
+                    ? 0.98F * (1.0F - smooth(swordAge / 8.0F))
+                    : 0.98F * (1.0F - smooth((swordAge - 38.0F) / 10.0F));
+            if (alpha <= 0.015F) continue;
+            Vec3 direction = sword.currentVelocity().normalize();
+            drawFlyingSword(b, m, local, direction, 5.35D, style++ % 7, age + swordAge, alpha);
+            if (sword.removing()) {
+                Vec3 impactRight = direction.cross(Math.abs(direction.y) < 0.92D
+                        ? new Vec3(0.0D, 1.0D, 0.0D) : new Vec3(1.0D, 0.0D, 0.0D)).normalize();
+                Vec3 impactUp = direction.cross(impactRight).normalize();
+                double pulse = 0.38D + swordAge * 0.15D;
+                ring(b, m, local, impactRight, impactUp, pulse, 0.055D,
+                        0.92F, 0.53F, 0.25F, alpha * 0.88F, swordAge * 0.10D);
+                ring(b, m, local, impactRight, impactUp, pulse * 0.62D, 0.035D,
+                        1.0F, 0.88F, 0.66F, alpha * 0.78F, -swordAge * 0.13D);
+                for (int spark = 0; spark < 5; spark++) {
+                    double angle = spark * Math.PI * 2.0D / 5.0D + swordAge * 0.19D;
+                    Vec3 radial = impactRight.scale(Math.cos(angle)).add(impactUp.scale(Math.sin(angle)));
+                    segment(b, m, local.add(radial.scale(0.16D)),
+                            local.add(radial.scale(0.72D + swordAge * 0.055D)), 0.035D,
+                            1.0F, 0.66F, 0.30F, alpha * 0.72F);
+                }
+            } else {
+                Vec3 trailStart = local.subtract(direction.scale(1.35D));
+                Vec3 trailEnd = local.subtract(direction.scale(3.8D));
+                segment(b, m, trailStart, trailEnd, 0.075D, 1.0F, 0.55F, 0.20F, alpha * 0.42F);
+                segment(b, m, trailStart.add(0.035D, 0.025D, 0.0D), trailEnd,
+                        0.025D, 1.0F, 0.86F, 0.68F, alpha * 0.58F);
+            }
+        }
+    }
+
     private static void drawDecorativeSword(BufferBuilder b, Matrix4f m, Vec3 root, double yaw,
                                             double lean, double length, int style, float age, float alpha) {
         Vec3 right = new Vec3(Math.cos(yaw), 0.0D, Math.sin(yaw)).normalize();
         Vec3 up = new Vec3(lean, 1.0D, -lean * 0.62D).normalize();
         Vec3 front = up.cross(right).normalize();
+        drawSwordGeometry(b, m, root, right, up, front, length, style, age, alpha);
+    }
+
+    private static void drawFlyingSword(BufferBuilder b, Matrix4f m, Vec3 root, Vec3 direction,
+                                        double length, int style, float age, float alpha) {
+        Vec3 up = direction.normalize();
+        Vec3 reference = Math.abs(up.y) < 0.92D ? new Vec3(0.0D, 1.0D, 0.0D)
+                : new Vec3(1.0D, 0.0D, 0.0D);
+        Vec3 right = up.cross(reference).normalize();
+        Vec3 front = up.cross(right).normalize();
+        drawSwordGeometry(b, m, root, right, up, front, length, style, age, alpha);
+    }
+
+    /** Detailed reusable 3D blade, fuller, guard, ferrules, wrapped grip and pommel. */
+    private static void drawSwordGeometry(BufferBuilder b, Matrix4f m, Vec3 root,
+                                          Vec3 right, Vec3 up, Vec3 front,
+                                          double length, int style, float age, float alpha) {
         double scale = 0.82D + (style % 4) * 0.10D;
         double bladeLen = length * 0.70D;
         double thickness = 0.055D + (style % 3) * 0.012D;
@@ -543,7 +602,7 @@ public final class UnlimitedBladeWorksRenderer {
         drawOrientedBox(b, m, pommel, right, front, up,
                 0.15D, 0.15D, 0.16D, 0.53F, 0.34F, 0.26F, alpha * 0.98F);
         ring(b, m, pommel.add(up.scale(0.12D)), right, front,
-                0.12D, 0.035D, 1.0F, 0.56F, 0.30F, alpha * 0.88F, yaw);
+                0.12D, 0.035D, 1.0F, 0.56F, 0.30F, alpha * 0.88F, age * 0.002D);
     }
 
     private static Vec3[] squareCorners(Vec3 root, Vec3 right, Vec3 front, Vec3 up,

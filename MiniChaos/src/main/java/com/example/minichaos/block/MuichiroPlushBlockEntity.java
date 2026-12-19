@@ -14,6 +14,7 @@ public final class MuichiroPlushBlockEntity extends BlockEntity {
 
     @Override
     public AABB getRenderBoundingBox() {
-        return new AABB(worldPosition).inflate(1.25D, 2.30D, 1.25D);
+        return new AABB(worldPosition.getX() - 0.55D, worldPosition.getY(), worldPosition.getZ() - 0.55D,
+                worldPosition.getX() + 1.55D, worldPosition.getY() + 1.45D, worldPosition.getZ() + 1.55D);
     }
 }

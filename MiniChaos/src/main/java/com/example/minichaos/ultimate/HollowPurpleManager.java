@@ -44,9 +44,8 @@ public final class HollowPurpleManager {
     private static final int[] STAGE_END={280,420,560,700};
     // A forward cylindrical corridor, intentionally smaller than Cosmic Atomic's crater.
     private static final double BEAM_LENGTH = 66.0D;
-    private static final double BEAM_HALF_WIDTH = 13.0D;
-    private static final double BEAM_HALF_HEIGHT = 9.5D;
-    private static final int IMPACT_DELAY_TICKS = 52; // Let the beam visibly reach full range before impact.
+    private static final double BEAM_MAX_RADIUS = 10.6D;
+    private static final int BEAM_GROW_TICKS = 34;
     private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
@@ -64,6 +63,7 @@ public final class HollowPurpleManager {
         boolean finished;
         long nextRetryTick;
         final long createdAtTick;
+        volatile double frontLimit = 3.0D;
         TerrainJob(ServerLevel level, BlockPos origin, State state) {
             this.level = level;
             this.origin = origin.immutable();
@@ -77,7 +77,9 @@ public final class HollowPurpleManager {
         final Vec3 origin; final float yaw,pitch; final ResourceKey<Level> dimension;
         final Vec3 forward, right, up;
         int elapsed; int stage;
-        boolean impactApplied;
+        boolean terrainJobStarted;
+        boolean finalImpactSoundPlayed;
+        UUID terrainJobId;
         final Set<UUID> hitTargets = new HashSet<>();
         State(ServerPlayer p){
             origin=p.position(); yaw=p.getYRot(); pitch=p.getXRot(); dimension=p.level().dimension();
@@ -112,43 +114,77 @@ public final class HollowPurpleManager {
         if (s.stage == 0 && s.elapsed == 244) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_MERGE.get(), 1.18F, 0.88F);
         if(s.stage==0&&(s.elapsed==72||s.elapsed==154||s.elapsed==236))
             play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PULSE.get(),0.82F,0.92F+(s.elapsed/236.0F)*0.12F);
-        // The beam has time to extend across the arena before the actual impact is resolved.
-        int projectionAge=s.elapsed-STAGE_END[1];
-        if(s.stage==2&&!s.impactApplied&&projectionAge>=IMPACT_DELAY_TICKS){
-            Vec3 impact=applyHollowPurple((ServerLevel)p.level(),p,s);
-            s.impactApplied=true;
-            play((ServerLevel)p.level(),impact,ModSounds.HOLLOW_IMPACT.get(),1.38F,0.84F);
-            // A second, softer low-frequency layer at the caster keeps the shockwave audible at long range.
-            play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_SHOCKWAVE.get(),0.92F,0.96F);
+        // The visible beam grows outward over the same 34-tick interval. Collision and
+        // optional terrain removal advance with that front instead of resolving a distant
+        // full-length corridor hit in one unrelated instant.
+        int projectionAge = s.elapsed - STAGE_END[1];
+        if (s.stage == 2) {
+            double frontDistance = 3.0D + (BEAM_LENGTH - 3.0D) * smooth(projectionAge / (double) BEAM_GROW_TICKS);
+            applyHollowPurpleSweep((ServerLevel) p.level(), p, s, frontDistance);
+            updateHollowTerrainFront((ServerLevel) p.level(), s, frontDistance);
+            if (!s.finalImpactSoundPlayed && projectionAge >= BEAM_GROW_TICKS) {
+                Vec3 beamStart = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D));
+                Vec3 finalPoint = beamStart.add(s.forward.scale(BEAM_LENGTH));
+                play((ServerLevel) p.level(), finalPoint, ModSounds.HOLLOW_IMPACT.get(), 1.38F, 0.84F);
+                play((ServerLevel) p.level(), s.origin, ModSounds.HOLLOW_SHOCKWAVE.get(), 0.92F, 0.96F);
+                s.finalImpactSoundPlayed = true;
+            }
         }
         if(s.elapsed>=TOTAL){finish(p,s);return;}
         if(s.elapsed%5==0)sync(p,s);
     }
-    /** Apply one forward beam hit. Targets outside the beam corridor are unaffected. */
-    private static Vec3 applyHollowPurple(ServerLevel level, ServerPlayer owner, State s) {
-        Vec3 beamStart=s.origin.add(0,1.48D,0).add(s.forward.scale(1.82D));
-        Vec3 beamEnd=beamStart.add(s.forward.scale(BEAM_LENGTH));
-        AABB bounds=new AABB(beamStart,beamEnd).inflate(BEAM_HALF_WIDTH+2.0D,BEAM_HALF_HEIGHT+2.0D,BEAM_HALF_WIDTH+2.0D);
-        for(LivingEntity target:level.getEntitiesOfClass(LivingEntity.class,bounds,
-                e -> AbilityTargeting.canDamage(owner, e))) {
-            if (s.hitTargets.contains(target.getUUID())) continue;
-            Vec3 relative=target.position().add(0,target.getBbHeight()*0.5D,0).subtract(beamStart);
-            double along=relative.dot(s.forward);
-            double side=Math.abs(relative.dot(s.right));
-            double vertical=Math.abs(relative.dot(s.up));
-            if(along<0||along>BEAM_LENGTH||side>BEAM_HALF_WIDTH+target.getBbWidth()*0.5D
-                    ||vertical>BEAM_HALF_HEIGHT+target.getBbHeight()*0.5D) continue;
-            // One instantaneous full-damage hit per eligible living target for this cast; no damage-over-time.
+    /**
+     * Resolves the currently visible portion of the beam against real entity hitboxes.
+     * Each valid entity can be hit once per cast; the visual front and damage front share
+     * the same activation origin, direction, travel length and widening profile.
+     */
+    private static void applyHollowPurpleSweep(ServerLevel level, ServerPlayer owner, State state,
+                                                double frontDistance) {
+        Vec3 beamStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
+        Vec3 beamEnd = beamStart.add(state.forward.scale(frontDistance));
+        AABB bounds = new AABB(beamStart, beamEnd).inflate(BEAM_MAX_RADIUS + 2.0D);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
+                entity -> !state.hitTargets.contains(entity.getUUID()) && AbilityTargeting.canDamage(owner, entity))) {
+            Vec3 relative = target.getBoundingBox().getCenter().subtract(beamStart);
+            double along = relative.dot(state.forward);
+            if (along < 0.0D || along > frontDistance) continue;
+            double side = relative.dot(state.right);
+            double vertical = relative.dot(state.up);
+            double distanceFromAxis = Math.sqrt(side * side + vertical * vertical);
+            double u = smooth(along / Math.max(1.0D, frontDistance));
+            // The renderer has both a widening inner beam and two outer plasma skins.
+            // Use their maximum radius so visible energy cannot pass through a target
+            // without the corresponding server-side hitbox reaching it.
+            double coreRadius = 0.12D + (BEAM_MAX_RADIUS - 0.12D) * u;
+            double outerSkinRadius = 10.15D + (4.05D - 10.15D) * u;
+            double innerSkinRadius = 7.15D + (2.55D - 7.15D) * u;
+            double localRadius = Math.max(coreRadius, Math.max(outerSkinRadius, innerSkinRadius));
+            double targetPadding = Math.max(target.getBbWidth() * 0.52D, target.getBbHeight() * 0.28D);
+            if (distanceFromAxis > localRadius + targetPadding) continue;
+
             if (!AbilityDamage.hurt(level, owner, target, MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue())) continue;
-            s.hitTargets.add(target.getUUID());
-            target.setDeltaMovement(target.getDeltaMovement().add(s.forward.scale(1.05D)).add(0,0.24D,0));
-            target.hurtMarked=true;
+            state.hitTargets.add(target.getUUID());
+            target.setDeltaMovement(target.getDeltaMovement().add(state.forward.scale(1.05D)).add(0.0D, 0.24D, 0.0D));
+            target.hurtMarked = true;
+            play(level, target.position(), ModSounds.HOLLOW_PULSE.get(), 0.45F, 1.28F);
         }
-        // Keep the beam terrain effect configurable for shared worlds and servers.
-        if (MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get()) {
-            TERRAIN_JOBS.put(UUID.randomUUID(), new TerrainJob(level, BlockPos.containing(beamStart), s));
+    }
+
+    /** Starts a single ordered terrain job; its allowed forward depth follows the beam front. */
+    private static void updateHollowTerrainFront(ServerLevel level, State state, double frontDistance) {
+        if (!MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get()) return;
+        if (!state.terrainJobStarted) {
+            state.terrainJobStarted = true;
+            Vec3 beamStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
+            UUID id = UUID.randomUUID();
+            state.terrainJobId = id;
+            TERRAIN_JOBS.put(id, new TerrainJob(level, BlockPos.containing(beamStart), state));
         }
-        return beamEnd;
+        TerrainJob job = state.terrainJobId == null ? null : TERRAIN_JOBS.get(state.terrainJobId);
+        if (job != null) {
+            double terminalCap = frontDistance >= BEAM_LENGTH - 0.001D ? 10.0D : 0.0D;
+            job.frontLimit = Math.min(BEAM_LENGTH + terminalCap, Math.max(job.frontLimit, frontDistance + terminalCap));
+        }
     }
 
     /** Precomputed cylinder along local +Z; rotate it to the caster's facing during processing. */
@@ -156,13 +192,13 @@ public final class HollowPurpleManager {
         // A broad, rounded beam corridor plus a terminal spherical impact cap.
         java.util.Set<BlockPos> unique = new HashSet<>();
         int length=(int)BEAM_LENGTH;
-        int width=(int)Math.ceil(BEAM_HALF_WIDTH);
-        int height=(int)Math.ceil(BEAM_HALF_HEIGHT);
+        int width=(int)Math.ceil(BEAM_MAX_RADIUS);
+        int height=(int)Math.ceil(BEAM_MAX_RADIUS);
         for(int z=0;z<=length;z++) {
             double endBulge = z > length - 9 ? 1.0D + .10D * (z - (length - 9)) / 9.0D : 1.0D;
             for(int y=-height;y<=height;y++) for(int x=-width;x<=width;x++) {
-                double ellipse=(x*x)/(BEAM_HALF_WIDTH*BEAM_HALF_WIDTH*endBulge*endBulge)
-                        +(y*y)/(BEAM_HALF_HEIGHT*BEAM_HALF_HEIGHT*endBulge*endBulge);
+                double ellipse=(x*x)/(BEAM_MAX_RADIUS*BEAM_MAX_RADIUS*endBulge*endBulge)
+                        +(y*y)/(BEAM_MAX_RADIUS*BEAM_MAX_RADIUS*endBulge*endBulge);
                 if(ellipse<=1.0D) unique.add(new BlockPos(x,y,z));
             }
         }
@@ -240,6 +276,10 @@ public final class HollowPurpleManager {
                     continue;
                 }
                 offset = BEAM_OFFSETS.get(job.cursor++);
+                if (offset.getZ() > Math.ceil(job.frontLimit)) {
+                    job.cursor--;
+                    break;
+                }
             }
             processed++;
             Vec3 rotated = job.right.scale(offset.getX())
@@ -254,9 +294,10 @@ public final class HollowPurpleManager {
                 continue;
             }
             BlockState state = job.level.getBlockState(pos);
-            if (!state.isAir()) {
-                // Clear every block in the beam volume, including block entities and hard blocks.
-                // No drops or neighbor-update cascade are generated.
+            if (!state.isAir() && !state.hasBlockEntity()
+                    && state.getDestroySpeed(job.level, pos) >= 0.0F) {
+                // Terrain removal follows the visible beam front, skips block entities and
+                // unbreakable blocks, and creates no drops or neighbor-update cascade.
                 job.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
         }

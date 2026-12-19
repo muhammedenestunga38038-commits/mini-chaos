@@ -15,7 +15,7 @@ public final class MiniChaosConfig {
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("abilities");
-        ATOMIC_DAMAGE = builder.comment("Cosmic Atomic damage per eligible target.")
+        ATOMIC_DAMAGE = builder.comment("Cosmic Atomic total damage per eligible target across the full 10-second sustained release (20 pulses).")
                 .defineInRange("cosmic_atomic.damage", 6500.0D, 0.0D, 10000.0D);
         ATOMIC_TERRAIN_ENABLED = builder.comment("Allow Cosmic Atomic to remove eligible terrain blocks without drops.")
                 .define("i_am_atomic.terrain_destruction", true);
@@ -23,9 +23,9 @@ public final class MiniChaosConfig {
                 .defineInRange("hollow_purple.damage", 2500.0D, 0.0D, 10000.0D);
         HOLLOW_TERRAIN_ENABLED = builder.comment("Allow Hollow Purple to remove terrain blocks without drops.")
                 .define("hollow_purple.terrain_destruction", true);
-        UBW_DAMAGE = builder.comment("Damage dealt by each Unlimited Blade Works reality-field pulse.")
+        UBW_DAMAGE = builder.comment("Direct damage dealt by each launched Unlimited Blade Works sword on its first confirmed collision.")
                 .defineInRange("unlimited_blade_works.pulse_damage", 24.0D, 0.0D, 1000.0D);
-        UBW_PULSE_RADIUS = builder.comment("Radius of each Unlimited Blade Works reality-field pulse.")
+        UBW_PULSE_RADIUS = builder.comment("Legacy setting retained for existing configs; direct sword projectiles use entity hitboxes instead.")
                 .defineInRange("unlimited_blade_works.pulse_radius", 32.0D, 1.0D, 64.0D);
         builder.pop();
         SERVER_SPEC = builder.build();
