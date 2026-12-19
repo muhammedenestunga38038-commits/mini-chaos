@@ -87,15 +87,21 @@ jar {
     finalizedBy 'reobfJar'
 }
 
-// Remove source files left behind by an older Gate of Babylon installation.
-// This protects builds where the new ZIP was extracted over an existing folder
-// instead of replacing the folder completely.
+// Remove source files left behind by older Gate of Babylon installations.
+// This also covers legacy packet classes whose names did not contain Babylon
+// (for example GateImpactFxPacket), which otherwise still compile against the
+// removed GateOfBabylonVfx client class. This protects builds where the new ZIP
+// was extracted over an existing folder instead of replacing it completely.
 tasks.register('removeObsoleteGateOfBabylonSources') {
     group = 'build setup'
-    description = 'Removes obsolete Gate of Babylon Java sources from older project copies.'
+    description = 'Removes obsolete Gate of Babylon Java sources and audio from older project copies.'
     doLast {
         delete fileTree('src/main/java') {
             include '**/*Babylon*.java'
+            include '**/Gate*FxPacket.java'
+            include '**/Gate*Vfx.java'
+            include '**/Gate*Manager.java'
+            include '**/Gate*Renderer.java'
         }
         delete fileTree('src/main/resources/assets/mini_chaos/sounds') {
             include 'babylon_*.ogg'
