@@ -86,3 +86,24 @@ jar {
     }
     finalizedBy 'reobfJar'
 }
+
+// Remove source files left behind by an older Gate of Babylon installation.
+// This protects builds where the new ZIP was extracted over an existing folder
+// instead of replacing the folder completely.
+tasks.register('removeObsoleteGateOfBabylonSources') {
+    group = 'build setup'
+    description = 'Removes obsolete Gate of Babylon Java sources from older project copies.'
+    doLast {
+        delete fileTree('src/main/java') {
+            include '**/*Babylon*.java'
+        }
+        delete fileTree('src/main/resources/assets/mini_chaos/sounds') {
+            include 'babylon_*.ogg'
+            include 'gate_of_babylon_*.ogg'
+        }
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('removeObsoleteGateOfBabylonSources')
+}
