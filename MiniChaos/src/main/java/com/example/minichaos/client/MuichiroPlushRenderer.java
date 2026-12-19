@@ -96,7 +96,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         float age = tick + partialTick + offset;
         int cycle = Math.floorMod((int)(tick + offset), 240);
         boolean blink = (cycle >= 92 && cycle < 96) || (cycle >= 211 && cycle < 214);
-        boolean smile = (cycle >= 100 && cycle < 150) || (cycle >= 216 && cycle < 236);
+        boolean smile = (cycle >= 108 && cycle < 114) || (cycle >= 224 && cycle < 230);
         animation.animate(age, blink, smile);
 
         BlockState state = entity.getBlockState();
@@ -163,24 +163,29 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         ellipsoid(poseStack,buffers,light, .48F,-5.93F,-3.47F,.88F,.88F,.76F,
                 .94F,.84F,.82F,16,20);
 
-        // Turquoise bow, raised buttons and the small chest insignia are separate 3-D pieces.
-        ellipsoid(poseStack,buffers,light,-.88F,-3.34F,-3.18F,1.02F,.48F,.42F,.08F,.66F,.72F,16,20);
-        ellipsoid(poseStack,buffers,light, .88F,-3.34F,-3.18F,1.02F,.48F,.42F,.08F,.66F,.72F,16,20);
-        ellipsoid(poseStack,buffers,light,0,-3.34F,-3.34F,.43F,.54F,.42F,.12F,.80F,.86F,14,18);
+        // Three embroidered-looking brass buttons, matching the dark uniform on the plush references.
         for (int i=0;i<3;i++) {
-            ellipsoid(poseStack,buffers,light,0,-4.65F-i*1.04F,-3.00F,.17F,.17F,.12F,
-                    .72F,.82F,.86F,12,16);
+            float by = -4.30F - i * 1.02F;
+            ellipsoid(poseStack,buffers,light,0,by,-3.08F,.205F,.205F,.105F,
+                    .38F,.27F,.105F,12,16);
+            ellipsoid(poseStack,buffers,light,0,by,-3.16F,.145F,.145F,.065F,
+                    .84F,.64F,.27F,12,16);
+            ellipsoid(poseStack,buffers,light,-.045F,by+.045F,-3.22F,.035F,.035F,.022F,
+                    .98F,.84F,.54F,8,10);
         }
-        ellipsoid(poseStack,buffers,light,1.55F,-5.10F,-3.03F,.38F,.55F,.12F,.06F,.68F,.74F,14,18);
-        ellipsoid(poseStack,buffers,light,1.90F,-4.83F,-3.06F,.22F,.14F,.10F,.06F,.68F,.74F,12,16);
-        ellipsoid(poseStack,buffers,light,1.90F,-5.15F,-3.06F,.22F,.14F,.10F,.06F,.68F,.74F,12,16);
+        // Soft light-grey wrap belt follows the rounded torso, with a small stitched buckle.
+        beltBand(poseStack,buffers,light,-6.98F,-5.42F,.02F,4.30F,3.95F,3.12F);
+        ellipsoid(poseStack,buffers,light,0,-6.98F,-2.96F,.50F,.32F,.115F,
+                .62F,.66F,.70F,16,20);
+        ellipsoid(poseStack,buffers,light,0,-6.98F,-3.075F,.29F,.16F,.045F,
+                .19F,.22F,.26F,14,18);
         // Tailored seams, cuff piping and soft fabric folds make the uniform read as clothing, not a plain blob.
         segment(poseStack,buffers,light,new Vec3(-3.25,-7.50,-2.68),new Vec3(-2.55,-8.32,-2.88),.045F,.12F,.16F,.25F);
         segment(poseStack,buffers,light,new Vec3(3.25,-7.50,-2.68),new Vec3(2.55,-8.32,-2.88),.045F,.12F,.16F,.25F);
         segment(poseStack,buffers,light,new Vec3(-3.05,-3.18,-2.67),new Vec3(-1.45,-2.88,-2.97),.035F,.18F,.23F,.32F);
         segment(poseStack,buffers,light,new Vec3(3.05,-3.18,-2.67),new Vec3(1.45,-2.88,-2.97),.035F,.18F,.23F,.32F);
-        ellipsoid(poseStack,buffers,light,-2.45F,-7.38F,-2.34F,1.22F,.43F,.88F,.075F,.085F,.15F,18,24);
-        ellipsoid(poseStack,buffers,light,2.45F,-7.38F,-2.34F,1.22F,.43F,.88F,.075F,.085F,.15F,18,24);
+        ellipsoid(poseStack,buffers,light,-2.45F,-7.38F,-2.34F,1.22F,.43F,.88F,.42F,.45F,.48F,18,24);
+        ellipsoid(poseStack,buffers,light,2.45F,-7.38F,-2.34F,1.22F,.43F,.88F,.42F,.45F,.48F,18,24);
         ellipsoid(poseStack,buffers,light,-2.32F,-3.70F,-3.06F,.66F,.18F,.18F,.09F,.67F,.73F,14,18);
         ellipsoid(poseStack,buffers,light,2.32F,-3.70F,-3.06F,.66F,.18F,.18F,.09F,.67F,.73F,14,18);
 
@@ -188,7 +193,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         poseStack.pushPose();
         animation.head.translateAndRotate(poseStack);
         ellipsoid(poseStack,buffers,light,0,-3.72F,.03F,6.42F,6.05F,5.02F,
-                .98F,.79F,.78F,48,64);
+                .96F,.86F,.82F,42,56);
         // Soft ear contours sit partly beneath the side curtains, preserving the round anime face silhouette.
         ellipsoid(poseStack,buffers,light,-6.05F,-2.55F,-.70F,.78F,1.18F,.82F,.93F,.70F,.69F,22,30);
         ellipsoid(poseStack,buffers,light,6.05F,-2.55F,-.70F,.78F,1.18F,.82F,.93F,.70F,.69F,22,30);
@@ -251,7 +256,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         // Rear cascade: individually curved locks break up the large back-hair mass from every angle.
         // The locks overlap in depth and finish in the same deep-turquoise gradient as the front fringe.
         for (int side = -1; side <= 1; side += 2) {
-            for (int strand = 0; strand < 6; strand++) {
+            for (int strand = 0; strand < 2; strand++) {
                 float spread = 1.55F + strand * .58F;
                 float x = side * spread;
                 float z = 2.35F + (strand % 3) * .58F;
@@ -297,9 +302,9 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
 
         // Individually sculpted tapered bangs: distinct strands overlap in depth and curve away from the eyes.
         float sway = animation.hairWave;
-        for (int strand = 0; strand < 9; strand++) {
-            float x = -4.65F + strand * 1.16F;
-            float endX = x * .72F + (strand - 4) * .11F;
+        for (int strand = 0; strand < 7; strand++) {
+            float x = -4.35F + strand * 1.45F;
+            float endX = x * .72F + (strand - 3) * .12F;
             float bend = (float)Math.sin(strand * 1.37F) * .24F + sway;
             hairStrand(poseStack,buffers,light,
                     new Vec3(x*.72F,-8.75F,-3.20F),
@@ -310,7 +315,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         }
         // Long rear and side strands are separate tube meshes with teal terminal gradients.
         for (int side = -1; side <= 1; side += 2) {
-            for (int strand = 0; strand < 6; strand++) {
+            for (int strand = 0; strand < 4; strand++) {
                 float x = side * (4.72F + strand*.29F);
                 float z = -1.35F + strand*.78F;
                 float wave = sway * (side < 0 ? 1.0F : -1.0F) + (float)Math.sin(age*.037F+strand)*.055F;
@@ -337,8 +342,8 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
             }
         }
         // Crown ribbons follow the head curvature and catch light as the plush gently breathes.
-        for (int strand = 0; strand < 9; strand++) {
-            float x = -4.95F + strand*1.24F;
+        for (int strand = 0; strand < 5; strand++) {
+            float x = -4.55F + strand*2.275F;
             hairStrand(poseStack,buffers,light,
                     new Vec3(x*.72F,-8.85F,-1.95F),
                     new Vec3(x*.82F,-10.05F,-2.75F),
@@ -364,7 +369,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
         PoseStack.Pose current = pose.last();
         Matrix4f matrix = current.pose();
-        final int segments = 30, sides = 14;
+        final int segments = 18, sides = 10;
         for (int i = 0; i < segments; i++) {
             double u0 = i / (double)segments;
             double u1 = (i + 1) / (double)segments;
@@ -374,19 +379,28 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
             Vec3 axis = Math.abs(tangent.y) < .88 ? new Vec3(0,1,0).cross(tangent) : new Vec3(1,0,0).cross(tangent);
             axis = axis.normalize();
             Vec3 binormal = tangent.cross(axis).normalize();
-            double r0 = radius * (1.0 - .86 * u0) * (.94 + .06*Math.sin(u0*Math.PI));
-            double r1 = radius * (1.0 - .86 * u1) * (.94 + .06*Math.sin(u1*Math.PI));
+            double r0 = radius * (1.0 - .72 * u0) * (.96 + .04*Math.sin(u0*Math.PI));
+            double r1 = radius * (1.0 - .72 * u1) * (.96 + .04*Math.sin(u1*Math.PI));
             float[] color0 = hairColor((float)u0,tealStart);
             float[] color1 = hairColor((float)u1,tealStart);
             for (int side = 0; side < sides; side++) {
                 double a0 = Math.PI * 2.0 * side / sides;
                 double a1 = Math.PI * 2.0 * (side+1) / sides;
-                Vec3 n00 = axis.scale(Math.cos(a0)).add(binormal.scale(Math.sin(a0))).normalize();
-                Vec3 n01 = axis.scale(Math.cos(a1)).add(binormal.scale(Math.sin(a1))).normalize();
-                Vec3 n10 = axis.scale(Math.cos(a0)).add(binormal.scale(Math.sin(a0))).normalize();
-                Vec3 n11 = axis.scale(Math.cos(a1)).add(binormal.scale(Math.sin(a1))).normalize();
-                Vec3 v00 = c0.add(n00.scale(r0)), v01 = c0.add(n01.scale(r0));
-                Vec3 v10 = c1.add(n10.scale(r1)), v11 = c1.add(n11.scale(r1));
+                Vec3 radial00 = axis.scale(Math.cos(a0) * .92D).add(binormal.scale(Math.sin(a0) * .52D));
+                Vec3 radial01 = axis.scale(Math.cos(a1) * .92D).add(binormal.scale(Math.sin(a1) * .52D));
+                Vec3 radial10 = radial00;
+                Vec3 radial11 = radial01;
+                Vec3 tangent1 = bezier(p0,p1,p2,p3,Math.min(1.0,u1+.002))
+                        .subtract(bezier(p0,p1,p2,p3,Math.max(0.0,u1-.002))).normalize();
+                Vec3 axis1 = (Math.abs(tangent1.y) < .88D
+                        ? new Vec3(0,1,0).cross(tangent1) : new Vec3(1,0,0).cross(tangent1)).normalize();
+                Vec3 binormal1 = tangent1.cross(axis1).normalize();
+                radial10 = axis1.scale(Math.cos(a0) * .92D).add(binormal1.scale(Math.sin(a0) * .52D));
+                radial11 = axis1.scale(Math.cos(a1) * .92D).add(binormal1.scale(Math.sin(a1) * .52D));
+                Vec3 n00 = radial00.normalize(), n01 = radial01.normalize();
+                Vec3 n10 = radial10.normalize(), n11 = radial11.normalize();
+                Vec3 v00 = c0.add(radial00.scale(r0)), v01 = c0.add(radial01.scale(r0));
+                Vec3 v10 = c1.add(radial10.scale(r1)), v11 = c1.add(radial11.scale(r1));
                 hairVertex(out,current,matrix,v00,n00,color0,light,(float)u0,(float)(side/(double)sides));
                 hairVertex(out,current,matrix,v10,n10,color1,light,(float)u1,(float)(side/(double)sides));
                 hairVertex(out,current,matrix,v11,n11,color1,light,(float)u1,(float)((side+1)/(double)sides));
@@ -405,8 +419,8 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
     private static float[] hairColor(float t, float tealStart) {
         float blend = clampColor((t - tealStart) / Math.max(.001F, 1.0F - tealStart));
         blend = blend * blend * (3.0F - 2.0F * blend);
-        float shine = .04F + .035F * (float)Math.sin(t * Math.PI);
-        return new float[]{.035F + .015F*blend + shine, .047F + .35F*blend + shine, .115F + .46F*blend + shine};
+        float softShade = .012F + .012F * (float)Math.sin(t * Math.PI);
+        return new float[]{.022F + .055F*blend + softShade, .030F + .49F*blend + softShade, .075F + .58F*blend + softShade};
     }
 
     private static void hairVertex(VertexConsumer out, PoseStack.Pose pose, Matrix4f matrix,
@@ -457,21 +471,68 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
             activeSurfaceRows = tier == 0 ? 45 : tier == 1 ? 33 : 21;
             activeMeshScale = tier == 0 ? 0.96F : tier == 1 ? 0.76F : 0.54F;
         } else {
-            activeSurfaceColumns = tier == 0 ? 42 : tier == 1 ? 30 : 19;
-            activeSurfaceRows = tier == 0 ? 32 : tier == 1 ? 22 : 14;
+            activeSurfaceColumns = tier == 0 ? 36 : tier == 1 ? 24 : 16;
+            activeSurfaceRows = tier == 0 ? 28 : tier == 1 ? 18 : 12;
             activeMeshScale = tier == 0 ? 0.78F : tier == 1 ? 0.61F : 0.43F;
         }
     }
 
+    /** Thin textile band following the torso ellipsoid, rather than a flat floating rectangle. */
+    private static void beltBand(PoseStack pose, MultiBufferSource buffers, int light,
+                                 float centerY, float torsoY, float centerZ,
+                                 float radiusX, float radiusY, float radiusZ) {
+        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
+        PoseStack.Pose current = pose.last();
+        Matrix4f matrix = current.pose();
+        final int steps = 48;
+        final float halfHeight = .235F;
+        for (int i = 0; i < steps; i++) {
+            double a0 = Math.PI * 2.0D * i / steps;
+            double a1 = Math.PI * 2.0D * (i + 1) / steps;
+            Vec3 p0 = beltPoint(a0, centerY - halfHeight, torsoY, centerZ, radiusX, radiusY, radiusZ);
+            Vec3 p1 = beltPoint(a1, centerY - halfHeight, torsoY, centerZ, radiusX, radiusY, radiusZ);
+            Vec3 p2 = beltPoint(a1, centerY + halfHeight, torsoY, centerZ, radiusX, radiusY, radiusZ);
+            Vec3 p3 = beltPoint(a0, centerY + halfHeight, torsoY, centerZ, radiusX, radiusY, radiusZ);
+            beltVertex(out, current, matrix, p0, beltNormal(a0, centerY-halfHeight, torsoY, radiusX, radiusY, radiusZ), 0.0F, light);
+            beltVertex(out, current, matrix, p1, beltNormal(a1, centerY-halfHeight, torsoY, radiusX, radiusY, radiusZ), 1.0F, light);
+            beltVertex(out, current, matrix, p2, beltNormal(a1, centerY+halfHeight, torsoY, radiusX, radiusY, radiusZ), 1.0F, light);
+            beltVertex(out, current, matrix, p0, beltNormal(a0, centerY-halfHeight, torsoY, radiusX, radiusY, radiusZ), 0.0F, light);
+            beltVertex(out, current, matrix, p2, beltNormal(a1, centerY+halfHeight, torsoY, radiusX, radiusY, radiusZ), 1.0F, light);
+            beltVertex(out, current, matrix, p3, beltNormal(a0, centerY+halfHeight, torsoY, radiusX, radiusY, radiusZ), 0.0F, light);
+        }
+    }
+
+    private static Vec3 beltPoint(double angle, float y, float torsoY, float centerZ,
+                                  float radiusX, float radiusY, float radiusZ) {
+        double ny = (y - torsoY) / radiusY;
+        double section = Math.sqrt(Math.max(.08D, 1.0D - ny * ny));
+        return new Vec3(radiusX * section * Math.cos(angle), y,
+                centerZ + radiusZ * section * Math.sin(angle));
+    }
+
+    private static Vec3 beltNormal(double angle, float y, float torsoY,
+                                   float radiusX, float radiusY, float radiusZ) {
+        double ny = (y - torsoY) / radiusY;
+        return new Vec3(Math.cos(angle) / radiusX, ny / radiusY, Math.sin(angle) / radiusZ).normalize();
+    }
+
+    private static void beltVertex(VertexConsumer out, PoseStack.Pose pose, Matrix4f matrix,
+                                   Vec3 point, Vec3 normal, float u, int light) {
+        out.vertex(matrix, (float) point.x, (float) point.y, (float) point.z)
+                .color(.90F, .91F, .88F, 1.0F).uv(u, 0.5F)
+                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                .normal(pose.normal(), (float) normal.x, (float) normal.y, (float) normal.z).endVertex();
+    }
+
     private static void flower(PoseStack pose,MultiBufferSource buffers,int light,
                                float x,float y,float z,float age) {
-        float pulse=1.0F+.025F*(float)Math.sin(age*.06F);
+        float pulse=1.0F+.010F*(float)Math.sin(age*.045F);
         for(int i=0;i<5;i++){
             double a=i*Math.PI*2.0/5.0;
-            ellipsoid(pose,buffers,light,x+(float)Math.cos(a)*.28F* pulse,
-                    y+(float)Math.sin(a)*.28F*pulse,z,.22F,.31F,.16F,.10F,.76F,.82F,12,16);
+            ellipsoid(pose,buffers,light,x+(float)Math.cos(a)*.18F* pulse,
+                    y+(float)Math.sin(a)*.18F*pulse,z,.14F,.19F,.10F,.10F,.57F,.65F,10,12);
         }
-        ellipsoid(pose,buffers,light,x,y,z-.10F,.18F,.18F,.16F,.92F,.94F,.98F,12,16);
+        ellipsoid(pose,buffers,light,x,y,z-.10F,.12F,.12F,.10F,.92F,.94F,.98F,10,12);
     }
 
     private static void animatedArm(PoseStack pose,MultiBufferSource buffers,int light,
