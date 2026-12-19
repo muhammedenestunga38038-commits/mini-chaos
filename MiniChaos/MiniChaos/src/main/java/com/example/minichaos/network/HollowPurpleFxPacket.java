@@ -1,0 +1,24 @@
+package com.example.minichaos.network;
+
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.network.NetworkEvent;
+import java.util.function.Supplier;
+
+/** Replicates the non-interactive Hollow Purple showcase to nearby clients. */
+public record HollowPurpleFxPacket(int entityId, int stage, double x, double y, double z, float yaw, int elapsedTicks) {
+    public static void encode(HollowPurpleFxPacket m, FriendlyByteBuf b) {
+        b.writeVarInt(m.entityId); b.writeVarInt(m.stage); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+        b.writeFloat(m.yaw); b.writeVarInt(m.elapsedTicks);
+    }
+    public static HollowPurpleFxPacket decode(FriendlyByteBuf b) {
+        return new HollowPurpleFxPacket(b.readVarInt(), b.readVarInt(), b.readDouble(), b.readDouble(), b.readDouble(), b.readFloat(), b.readVarInt());
+    }
+    public static void handle(HollowPurpleFxPacket m, Supplier<NetworkEvent.Context> supplier) {
+        NetworkEvent.Context ctx = supplier.get();
+        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                com.example.minichaos.client.HollowPurpleVfx.update(m.entityId(), m.stage(), m.x(), m.y(), m.z(), m.yaw(), m.elapsedTicks())));
+        ctx.setPacketHandled(true);
+    }
+}
