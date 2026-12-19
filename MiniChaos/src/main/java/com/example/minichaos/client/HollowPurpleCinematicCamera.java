@@ -51,21 +51,20 @@ public final class HollowPurpleCinematicCamera {
         }
         else if(fx.stage==2){
             // The camera tracks beside the expanding beam, never sitting directly inside its core.
-            // The beam reaches its 48-block endpoint in 34 ticks and the server resolves
-            // impact at tick 52. Match the camera rail to that actual travel window so
-            // the impact is framed at the endpoint, not halfway down the beam.
+            // The beam reaches its 60-block endpoint before the server resolves impact at tick 52.
+            // The camera rail tracks the wider endpoint instead of framing halfway down the beam.
             float travel=smooth(t/52f);
             double lateral=7.4+Math.sin(t*.022)*.55;
-            desired=origin.add(f.scale(7.5+31.0*travel)).add(r.scale(lateral))
-                    .add(0,5.2+2.4*travel+Math.sin(t*.018)*.35,0);
-            look=origin.add(f.scale(13.0+34.0*travel)).add(0,1.58,0);
+            desired=origin.add(f.scale(7.5+40.0*travel)).add(r.scale(lateral))
+                    .add(0,5.2+2.8*travel+Math.sin(t*.018)*.35,0);
+            look=origin.add(f.scale(13.0+48.0*travel)).add(0,1.58,0);
         }
         else{
             // Begin on the distant impact wide shot, then dolly back toward the caster for the finish.
             float settle=smooth(t/138f);
             desired=origin.add(f.scale(39.0-28.0*settle)).add(r.scale(8.5-4.0*settle))
                     .add(0,10.5-5.2*settle,0);
-            look=origin.add(f.scale(48.0-43.0*settle)).add(0,1.58,0);
+            look=origin.add(f.scale(60.0-55.0*settle)).add(0,1.58,0);
         }
         if(!active){previous=mc.getCameraEntity();previousType=mc.options.getCameraType();anchor=new Marker(EntityType.MARKER,mc.level);smooth=mc.gameRenderer.getMainCamera().getPosition();active=true;last=System.nanoTime();mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);mc.setCameraEntity(anchor);}
         long now=System.nanoTime();float dt=(float)Math.max(.001,Math.min(.1,(now-last)/1e9));last=now;smooth=smooth.lerp(desired,1-(float)Math.exp(-dt*4.8));Vec3 d=look.subtract(smooth);float yaw=(float)Math.toDegrees(Math.atan2(-d.x,d.z));float pitch=(float)-Math.toDegrees(Math.atan2(d.y,Math.max(.001,Math.sqrt(d.x*d.x+d.z*d.z))));anchor.setOldPosAndRot();anchor.setPos(smooth.x,smooth.y,smooth.z);anchor.setYRot(yaw);anchor.setXRot(pitch);

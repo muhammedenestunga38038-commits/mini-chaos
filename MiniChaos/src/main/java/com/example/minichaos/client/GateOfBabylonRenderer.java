@@ -1,6 +1,7 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.example.minichaos.ability.GateProjectileLayout;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -37,12 +38,15 @@ public final class GateOfBabylonRenderer {
         double nearestDistanceSq = Double.POSITIVE_INFINITY;
         double secondDistanceSq = Double.POSITIVE_INFINITY;
         // Select the same two nearest portals as before, but without per-frame lists or sorting.
+        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
+        double renderRange = quality == 0 ? 64.0D : quality == 1 ? 80.0D : 96.0D;
+        double maxRenderDistanceSq = renderRange * renderRange;
         for (GateOfBabylonVfx.Effect fx : all.values()) {
             double dx = fx.x - cameraPos.x;
             double dy = fx.y - cameraPos.y;
             double dz = fx.z - cameraPos.z;
             double distanceSq = dx * dx + dy * dy + dz * dz;
-            if (distanceSq > RANGE_SQ) continue;
+            if (distanceSq > maxRenderDistanceSq) continue;
             if (distanceSq < nearestDistanceSq) {
                 secondNearest = nearest;
                 secondDistanceSq = nearestDistanceSq;
@@ -67,7 +71,7 @@ public final class GateOfBabylonRenderer {
         b.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
             drawEffect(b, pose, cameraPos, nearest);
-            if (secondNearest != null) drawEffect(b, pose, cameraPos, secondNearest);
+            if (secondNearest != null && quality > 0) drawEffect(b, pose, cameraPos, secondNearest);
             BufferUploader.drawWithShader(b.end());
         } finally {
             RenderSystem.depthMask(true);
@@ -131,16 +135,64 @@ public final class GateOfBabylonRenderer {
                 double lane = GateProjectileLayout.laneOffset(i);
                 Vec3 tip = origin.add(forward.scale(GateProjectileLayout.PROJECTILE_START_OFFSET + travel))
                         .add(right.scale(lane));
-                Vec3 tail = tip.subtract(forward.scale(GateProjectileLayout.PROJECTILE_LENGTH));
-                Vec3 side = right.scale(.075D);
-                Vec3 top = tail.add(side), bottom = tail.subtract(side);
-                tri(b, m, top, bottom, tip, 1.0F, .68F, .18F, alpha * fade * .92F);
-                Vec3 coreTail = tip.subtract(forward.scale(.82D));
-                line(b, m, coreTail, tip, .035D, 1.0F, .94F, .66F, alpha * fade);
+                Vec3 tail = tip.subtract(forward.scale(GateProjectileLayout.projectileLength(wave, i)));
+                drawWeapon(b, m, tail, tip, forward, right, GateProjectileLayout.weaponType(wave, i),
+                        alpha * fade);
                 sphereProxy(b, m, tip, .085D, alpha * fade);
             }
         }
     }
+    /** Distinct treasure-arsenal silhouettes: sword, spear, arrow and dimensional lance. */
+    private static void drawWeapon(BufferBuilder b, Matrix4f m, Vec3 tail, Vec3 tip,
+                                   Vec3 forward, Vec3 right, int type, float alpha) {
+        Vec3 bladeBase = tail.lerp(tip, .28D);
+        Vec3 shoulder = tail.lerp(tip, .70D);
+        switch (type) {
+            case 0 -> { // Broad royal sword with crossguard and pommel.
+                Vec3 edgeA = bladeBase.add(right.scale(-.13D));
+                Vec3 edgeB = bladeBase.add(right.scale(.13D));
+                tri(b, m, edgeA, edgeB, tip, 1.0F, .72F, .22F, alpha * .96F);
+                tri(b, m, edgeA, tip, shoulder, .92F, .48F, .10F, alpha * .82F);
+                line(b, m, tail, bladeBase, .075D, .38F, .19F, .10F, alpha * .90F);
+                line(b, m, tail.add(right.scale(-.29D)), tail.add(right.scale(.29D)),
+                        .07D, 1.0F, .86F, .42F, alpha);
+                line(b, m, tip.subtract(forward.scale(.18D)), tip, .025D, 1.0F, .98F, .76F, alpha);
+            }
+            case 1 -> { // Long spear with a faceted head and stabilizing fins.
+                Vec3 shaftStart = tip.subtract(forward.scale(.24D));
+                tri(b, m, shoulder.add(right.scale(-.12D)), shoulder.add(right.scale(.12D)), tip,
+                        1.0F, .83F, .34F, alpha);
+                line(b, m, tail, tip, .055D, .94F, .58F, .12F, alpha * .92F);
+                Vec3 fin = tail.lerp(tip, .22D);
+                tri(b, m, fin.add(right.scale(-.23D)), fin.add(right.scale(.23D)), fin.add(forward.scale(.30D)),
+                        .92F, .50F, .10F, alpha * .78F);
+                line(b, m, shaftStart, tip, .022D, 1.0F, .96F, .66F, alpha);
+            }
+            case 2 -> { // Arrow-like bolt with a visible shaft and split fletching.
+                Vec3 headBase = tip.subtract(forward.scale(.36D));
+                tri(b, m, headBase.add(right.scale(-.24D)), headBase.add(right.scale(.24D)), tip,
+                        1.0F, .88F, .48F, alpha);
+                line(b, m, tail, headBase, .035D, .92F, .56F, .13F, alpha);
+                Vec3 fletch = tail.add(forward.scale(.16D));
+                tri(b, m, fletch.add(right.scale(-.20D)), fletch, fletch.subtract(forward.scale(.30D)),
+                        .78F, .32F, .08F, alpha * .82F);
+                tri(b, m, fletch.add(right.scale(.20D)), fletch, fletch.subtract(forward.scale(.30D)),
+                        .78F, .32F, .08F, alpha * .82F);
+            }
+            default -> { // Space-lance: layered energy blade and a rotating dimensional collar.
+                Vec3 wideA = tail.add(right.scale(-.20D));
+                Vec3 wideB = tail.add(right.scale(.20D));
+                tri(b, m, wideA, wideB, tip, .94F, .58F, .14F, alpha * .78F);
+                tri(b, m, wideA, tip, tail.lerp(tip, .62D), 1.0F, .88F, .42F, alpha);
+                line(b, m, tail, tip, .045D, .96F, .95F, .72F, alpha);
+                Vec3 collar = tail.lerp(tip, .34D);
+                line(b, m, collar.add(right.scale(-.30D)), collar.add(right.scale(.30D)),
+                        .045D, .56F, .78F, 1.0F, alpha * .90F);
+                sphereProxy(b, m, tip.subtract(forward.scale(.28D)), .095D, alpha * .75F);
+            }
+        }
+    }
+
     private static void sphereProxy(BufferBuilder b, Matrix4f m, Vec3 c, double r, float a) {
         Vec3 x = new Vec3(r, 0, 0), y = new Vec3(0, r, 0), z = new Vec3(0, 0, r);
         tri(b, m, c.add(x), c.add(y), c.add(z), 1.0F, .95F, .68F, a);

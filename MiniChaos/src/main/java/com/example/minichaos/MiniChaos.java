@@ -5,6 +5,7 @@ import com.example.minichaos.registry.ModBlocks;
 import com.example.minichaos.registry.ModCreativeTabs;
 import com.example.minichaos.registry.ModSounds;
 import com.example.minichaos.registry.MiniChaosConfig;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.example.minichaos.network.ModNetwork;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -24,5 +25,6 @@ public final class MiniChaos {
         ModSounds.SOUNDS.register(modBus);
         ModNetwork.register();
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, MiniChaosConfig.SERVER_SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, MiniChaosClientConfig.CLIENT_SPEC);
     }
 }

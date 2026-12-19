@@ -5,7 +5,7 @@
 
 Mini Chaos is built around the Chaos Orb and three selectable cinematic abilities:
 
-1. **I AM ATOMIC** — 44-second cinematic sequence, custom camera and player choreography, a large area release, original sound set, and optional no-drop terrain removal.
+1. **COSMIC ATOMIC** — 25-second cinematic sequence, custom camera and player choreography, a large area release, original sound set, and optional no-drop terrain removal.
 2. **Hollow Purple** — 35-second convergence / singularity / projection / afterimage sequence, layered 3D beam, delayed impact, custom camera, original sound set, and optional no-drop terrain removal.
 3. **Gate of Babylon** — eight animated golden portals, four volleys of eight stylized projectile visuals, server-authoritative hit checks, and original sound set.
 
@@ -20,15 +20,15 @@ The mod also includes a placeable **Muichiro Plush** decoration with a custom mu
 
 ## Cooldowns
 
-- I AM ATOMIC: 90 seconds.
+- Cosmic Atomic: 90 seconds.
 - Hollow Purple: 60 seconds.
-- Gate of Babylon: 45 seconds.
+- Gate of Babylon: 120 seconds.
 
 Cooldown timestamps are saved in player persistent data, survive reconnects and death cloning, and use the server overworld clock so dimension changes do not reset them.
 
 ## Server configuration
 
-A server config file exposes damage values and terrain-destruction toggles for I AM ATOMIC and Hollow Purple. Terrain destruction is enabled by default to preserve the intended visual effects; server owners can disable it.
+A server config file exposes damage values and terrain-destruction toggles. A client config file exposes `ultimate_vfx_quality` (0=low, 1=balanced, 2=high); it adjusts render distance and geometry density without changing gameplay damage.
 
 ## Build
 
@@ -36,4 +36,4 @@ Use Java 17 and Gradle 8.8 with ForgeGradle 6. This source archive does not incl
 
 ## Scope
 
-This release intentionally contains only I AM ATOMIC, Hollow Purple, and Gate of Babylon as selectable powers. Other retired powers and their unused code/assets are not part of the project.
+This release intentionally contains only Cosmic Atomic, Hollow Purple, and Gate of Babylon as selectable powers. Other retired powers and their unused code/assets are not part of the project.

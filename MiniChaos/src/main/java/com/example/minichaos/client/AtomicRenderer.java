@@ -1,6 +1,7 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -22,7 +23,7 @@ import org.joml.Matrix4f;
 import java.util.Map;
 
 /**
- * I AM ATOMIC cinematic geometry. Its visual language is an original anime-style
+ * Cosmic Atomic cinematic geometry. Its visual language is an original anime-style
  * arcane ascension: overhead halo, vertical ritual arrays, spiralling energy ribbons,
  * a brief compressed core, then a single huge white-violet release and fading rings.
  * All effects are world-space 3D geometry; no billboard textures or vanilla particles.
@@ -45,12 +46,15 @@ public final class AtomicRenderer {
         double secondDistanceSq = Double.POSITIVE_INFINITY;
         // Keep at most two casts visible without allocating/sorting a temporary list
         // every frame. The render budget and detail level are unchanged.
+        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
+        double renderRange = quality == 0 ? 64.0D : quality == 1 ? 88.0D : 112.0D;
+        double maxRenderDistanceSq = renderRange * renderRange;
         for (AtomicVfx.Effect fx : active.values()) {
             double dx = fx.x - cameraPos.x;
             double dy = fx.y - cameraPos.y;
             double dz = fx.z - cameraPos.z;
             double distanceSq = dx * dx + dy * dy + dz * dz;
-            if (distanceSq > MAX_RENDER_DISTANCE_SQ) continue;
+            if (distanceSq > maxRenderDistanceSq) continue;
             if (distanceSq < nearestDistanceSq) {
                 secondNearest = nearest;
                 secondDistanceSq = nearestDistanceSq;
@@ -84,7 +88,7 @@ public final class AtomicRenderer {
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         try {
             drawEffect(buffer, pose, cameraPos, nearest);
-            if (secondNearest != null) drawEffect(buffer, pose, cameraPos, secondNearest);
+            if (secondNearest != null && quality > 0) drawEffect(buffer, pose, cameraPos, secondNearest);
             BufferUploader.drawWithShader(buffer.end());
         } finally {
             RenderSystem.depthMask(true);
@@ -110,10 +114,10 @@ public final class AtomicRenderer {
 
     /** Long, controlled power-up: ground seal, crown halo, vertical rings and three ribbons. */
     private static void drawAscension(BufferBuilder b, Matrix4f m, float t) {
-        float charge = smooth(t / 360.0F);
+        float charge = smooth(t / 200.0F);
         float pulse = 1.0F + 0.035F * (float) Math.sin(t * 0.21F);
         float alpha = 0.28F + 0.58F * charge;
-        float compressed = smooth((t - 318.0F) / 38.0F);
+        float compressed = smooth((t - 165.0F) / 30.0F);
 
         // A layered floor sigil anchors the caster, rather than a single flat ring.
         drawTorus(b, m, new Vec3(0.0D, 0.075D, 0.0D), 2.2F + charge * 1.45F,
@@ -175,7 +179,7 @@ public final class AtomicRenderer {
 
     /** Expanding white-violet plasma body, turbulent filaments and a distorted pressure front. */
     private static void drawAtomicRelease(BufferBuilder b, Matrix4f m, float t) {
-        float p = smooth(Math.min(1.0F, t / 320.0F));
+        float p = smooth(Math.min(1.0F, t / 200.0F));
         float flash = 1.0F - smooth(t / 36.0F);
         float radius = 4.0F + 48.0F * p;
         float fade = 1.0F - 0.72F * p;
@@ -205,8 +209,8 @@ public final class AtomicRenderer {
                 34, t, 0.72F * fade);
 
         // The signature anime-like vertical column: a hot inner lance wrapped in turbulent violet shells.
-        float columnFade = 1.0F - smooth(t / 250.0F);
-        float columnHeight = 112.0F - 20.0F * smooth(t / 250.0F);
+        float columnFade = 1.0F - smooth(t / 165.0F);
+        float columnHeight = 112.0F - 20.0F * smooth(t / 165.0F);
         drawEnergyColumn(b, m, 0.86F + 0.52F * flash, columnHeight, t, 0.92F * columnFade);
 
         // Fine energy fractures race outward across the ground below the expanding pressure front.
@@ -352,13 +356,13 @@ public final class AtomicRenderer {
 
     /** The finale retains broken orbit arcs and a few sparks instead of cutting to nothing. */
     private static void drawAfterglow(BufferBuilder b, Matrix4f m, float t) {
-        float fade = 1.0F - smooth(Math.min(1.0F, t / 200.0F));
-        float radius = 48.0F + 9.0F * smooth(t / 200.0F);
+        float fade = 1.0F - smooth(Math.min(1.0F, t / 100.0F));
+        float radius = 48.0F + 9.0F * smooth(t / 100.0F);
         drawTorus(b, m, new Vec3(0, 0.11D, 0), radius, 0.10F,
                 new Vec3(0, 1, 0), 0.47F, 0.18F, 0.92F, 0.62F * fade);
         drawTorus(b, m, new Vec3(0, 2.1D, 0), radius * 0.63F, 0.07F,
                 new Vec3(0.35D, 0.92D, 0.18D), 0.75F, 0.40F, 1.0F, 0.42F * fade);
-        drawFloatingShards(b, m, t + 360.0F, 0.28F * fade);
+        drawFloatingShards(b, m, t + 200.0F, 0.28F * fade);
         drawEllipsoid(b, m, 0, 1.0F, 0, 5.0F * fade, 3.0F * fade, 5.0F * fade,
                 0.38F, 0.11F, 0.85F, 0.05F * fade);
     }

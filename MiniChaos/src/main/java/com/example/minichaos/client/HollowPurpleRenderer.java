@@ -1,6 +1,7 @@
 package com.example.minichaos.client;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.registry.MiniChaosClientConfig;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -32,10 +33,13 @@ public final class HollowPurpleRenderer {
         HollowPurpleVfx.Effect nearest=null, secondNearest=null;
         double nearestDistanceSq=Double.POSITIVE_INFINITY, secondDistanceSq=Double.POSITIVE_INFINITY;
         // Keep the original nearest-two render budget without sorting/allocating a list each frame.
+        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
+        double renderRange = quality == 0 ? 64.0D : quality == 1 ? 88.0D : 112.0D;
+        double maxRenderDistanceSq = renderRange * renderRange;
         for(HollowPurpleVfx.Effect fx:all.values()){
             double dx=fx.x-cameraPos.x,dy=fx.y-cameraPos.y,dz=fx.z-cameraPos.z;
             double distanceSq=dx*dx+dy*dy+dz*dz;
-            if(distanceSq>RANGE_SQ)continue;
+            if(distanceSq>maxRenderDistanceSq)continue;
             if(distanceSq<nearestDistanceSq){
                 secondNearest=nearest;secondDistanceSq=nearestDistanceSq;
                 nearest=fx;nearestDistanceSq=distanceSq;
@@ -54,7 +58,7 @@ public final class HollowPurpleRenderer {
         b.begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
         try{
             drawEffect(b,pose,cameraPos,nearest);
-            if(secondNearest!=null)drawEffect(b,pose,cameraPos,secondNearest);
+            if(secondNearest!=null && quality>0)drawEffect(b,pose,cameraPos,secondNearest);
             BufferUploader.drawWithShader(b.end());
         }finally{
             RenderSystem.depthMask(true);RenderSystem.enableCull();RenderSystem.enableDepthTest();
@@ -97,8 +101,10 @@ public final class HollowPurpleRenderer {
             torus(b,m,c,1.9f+i*.25f,.025f,n,i==1?.15f:.35f,i==1?.5f:.2f,1f,.38f);
         }
         // Fine converging filaments are sampled as narrow 3D ribbons between the two cores.
-        for(int i=0;i<9;i++){
-            double u=i/8.0;Vec3 point=blue.scale(1-u).add(red.scale(u)).add(0,.34*Math.sin(u*Math.PI*2+orbit),0);
+        int filamentCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 5
+                : MiniChaosClientConfig.VFX_QUALITY.get() == 1 ? 7 : 9;
+        for(int i=0;i<filamentCount;i++){
+            double u=i/(double)(filamentCount-1);Vec3 point=blue.scale(1-u).add(red.scale(u)).add(0,.34*Math.sin(u*Math.PI*2+orbit),0);
             sphere(b,m,point,.035,.55f,.72f,1f,.55f,8,10);
         }
         // Rotating magnetic field arcs and a thin outer containment halo.
@@ -120,8 +126,9 @@ public final class HollowPurpleRenderer {
             double q=t*.018+i*Math.PI/5;Vec3 n=new Vec3(Math.cos(q),.22*Math.sin(q*2),Math.sin(q)).normalize();
             torus(b,m,c,1.18f+i*.16f,.035f,n,i%2==0?.55f:.25f,.18f,1f,.70f);
         }
-        for(int i=0;i<14;i++){
-            double q=i*Math.PI*2/14+t*.035;Vec3 pos=c.add(Math.cos(q)*1.45,Math.sin(q*2+t*.02)*.48,Math.sin(q)*1.45);
+        int beadCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 7 : 14;
+        for(int i=0;i<beadCount;i++){
+            double q=i*Math.PI*2/beadCount+t*.035;Vec3 pos=c.add(Math.cos(q)*1.45,Math.sin(q*2+t*.02)*.48,Math.sin(q)*1.45);
             sphere(b,m,pos,.055,.45f,.25f,1f,.70f,8,10);
         }
         // Interlaced orbit bands and short electrical bridges add depth to the core.
@@ -129,8 +136,9 @@ public final class HollowPurpleRenderer {
             Vec3 n=new Vec3(Math.sin(t*.012+i*2.1),1,Math.cos(t*.012+i*2.1)).normalize();
             torus(b,m,c,1.72f+i*.16f,.022f,n,.48f,.20f,1f,.34f);
         }
-        for(int i=0;i<8;i++){
-            double q=t*.027+i*Math.PI/4;Vec3 a=c.add(Math.cos(q)*.72,Math.sin(q*1.7)*.5,Math.sin(q)*.72);
+        int arcCount = MiniChaosClientConfig.VFX_QUALITY.get() == 0 ? 4 : 8;
+        for(int i=0;i<arcCount;i++){
+            double q=t*.027+i*Math.PI*2/arcCount;Vec3 a=c.add(Math.cos(q)*.72,Math.sin(q*1.7)*.5,Math.sin(q)*.72);
             Vec3 d=c.add(Math.cos(q+1.2)*1.35,Math.sin(q*1.7+1.2)*.72,Math.sin(q+1.2)*1.35);
             arc(b,m,a,d,.018,.68f,.36f,1f,.58f);
         }
@@ -138,13 +146,13 @@ public final class HollowPurpleRenderer {
     private static void projection(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
         Vec3 start=new Vec3(0,1.58,0).add(f.scale(1.15));
         float grow=smooth(t/34f);
-        double length=3+45*grow;
+        double length=3+57*grow;
         float beamPulse=1.0f+.045f*(float)Math.sin(t*.22f);
         // Three independently animated shells create a broad violet body and a hard white-hot core.
-        taperedTube(b,m,start,f,length,.12,1.42*beamPulse,.38f,.08f,.88f,.24f);
-        taperedTube(b,m,start,f,length*.995,.22,2.55*beamPulse,.20f,.035f,.72f,.20f);
-        taperedTube(b,m,start,f,length*.985,.045,.48*beamPulse,.82f,.88f,1f,.90f);
-        taperedTube(b,m,start,f,length*.98,.40,2.08*beamPulse,.42f,.18f,1f,.13f);
+        taperedTube(b,m,start,f,length,.12,1.85*beamPulse,.38f,.08f,.88f,.24f);
+        taperedTube(b,m,start,f,length*.995,.22,3.35*beamPulse,.20f,.035f,.72f,.20f);
+        taperedTube(b,m,start,f,length*.985,.045,.62*beamPulse,.82f,.88f,1f,.90f);
+        taperedTube(b,m,start,f,length*.98,.40,2.85*beamPulse,.42f,.18f,1f,.13f);
 
         // A fast compression ring races down the beam, selling forward travel rather than a static tube.
         double travel=Math.min(length,2.0+((t*1.10)%Math.max(3.0,length)));
@@ -153,10 +161,12 @@ public final class HollowPurpleRenderer {
         torus(b,m,travellingFront,.72f,.028f,f,.95f,.92f,1f,.78f*grow);
 
         // Curved plasma streamers twist around the beam's length on both sides.
+        int quality = MiniChaosClientConfig.VFX_QUALITY.get();
+        int streamerSegments = quality == 0 ? 28 : quality == 1 ? 42 : 58;
         for(int side=-1;side<=1;side+=2){
             Vec3 prev=start.add(right.scale(side*.35));
-            for(int i=1;i<=58;i++){
-                double u=i/58.0;
+            for(int i=1;i<=streamerSegments;i++){
+                double u=i/(double)streamerSegments;
                 double wave=Math.sin(u*24+t*.13+side)*(.28+u*.52);
                 Vec3 next=start.add(f.scale(length*u))
                         .add(right.scale(side*(.35+wave)))
@@ -165,10 +175,12 @@ public final class HollowPurpleRenderer {
             }
         }
         // Four counter-rotating filaments add a layered, braided 3D silhouette.
-        for(int strand=0;strand<4;strand++){
+        int strandCount = quality == 0 ? 2 : quality == 1 ? 3 : 4;
+        int strandSegments = quality == 0 ? 32 : quality == 1 ? 48 : 64;
+        for(int strand=0;strand<strandCount;strand++){
             Vec3 prev=start.add(right.scale(.24));
-            for(int i=1;i<=64;i++){
-                double u=i/64.0,q=u*Math.PI*15+t*.082+strand*Math.PI/2;
+            for(int i=1;i<=strandSegments;i++){
+                double u=i/(double)strandSegments,q=u*Math.PI*15+t*.082+strand*Math.PI*2/strandCount;
                 double radius=.42+.18*Math.sin(u*8+t*.05);
                 Vec3 next=start.add(f.scale(length*u))
                         .add(right.scale(Math.cos(q)*radius))
@@ -195,10 +207,11 @@ public final class HollowPurpleRenderer {
         sphere(b,m,end,.68*impactPulse,.62f,.32f,1f,.58f*impactIn,20,26);
         sphere(b,m,end,.30*impactPulse,.92f,.90f,1f,.88f*impactIn,18,22);
         if(impactAge>=0){
-            double radius=.45+Math.max(0,impactAge)*.19;
+            double radius=.65+Math.max(0,impactAge)*.24;
             torus(b,m,end,(float)radius,.050f,f,.70f,.36f,1f,.80f*impactFade);
             torus(b,m,end,(float)(radius*.72),.032f,f,.95f,.82f,1f,.72f*impactFade);
             torus(b,m,end,(float)(radius*.88),.027f,new Vec3(0,1,0),.44f,.18f,1f,.45f*impactFade);
+            torus(b,m,end,(float)(radius*1.12),.022f,new Vec3(.18,1,.12),.62f,.34f,1f,.36f*impactFade);
             // Eight outward energy spokes briefly form a readable radial shock-bloom.
             if(impactAge<30){
                 for(int spoke=0;spoke<8;spoke++){
@@ -214,11 +227,11 @@ public final class HollowPurpleRenderer {
 
     private static void afterimage(BufferBuilder b,Matrix4f m,float t,Vec3 right,Vec3 f){
         float fade=1f-smooth(t/140f);
-        Vec3 impact=new Vec3(0,1.58,0).add(f.scale(48));
-        for(int i=0;i<5;i++){
-            double q=t*.008+i*Math.PI/5;
+        Vec3 impact=new Vec3(0,1.58,0).add(f.scale(60));
+        for(int i=0;i<6;i++){
+            double q=t*.008+i*Math.PI/6;
             Vec3 normal=new Vec3(Math.cos(q),.15*Math.sin(q*2),Math.sin(q)).normalize();
-            torus(b,m,impact,2.2f+i*.78f,.035f,normal,.42f,.18f,1f,.48f*fade);
+            torus(b,m,impact,2.6f+i*.92f,.035f,normal,.42f,.18f,1f,.48f*fade);
         }
         sphere(b,m,impact,.52,.55f,.20f,.95f,.24f*fade,18,22);
         // Residual energy beads drift backward along the beam path and dissolve in sequence.

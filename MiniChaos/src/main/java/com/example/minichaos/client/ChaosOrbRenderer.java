@@ -59,7 +59,7 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
             poseStack.scale(0.92F, 0.92F, 0.92F);
         }
 
-        // I AM ATOMIC temporarily transforms the held Chaos Orb into Shadow's
+        // Cosmic Atomic temporarily transforms the held Chaos Orb into Shadow's
         // signature dark-violet sword silhouette. The server-synced AtomicVfx
         // timeline makes the form visible to every client rendering the caster.
         if (isAtomicSwordForm(stack, minecraft)) {
@@ -128,7 +128,7 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
         return false;
     }
 
-    /** Original 3D dark-violet fantasy sword mesh, rendered only during I AM ATOMIC. */
+    /** Original 3D dark-violet fantasy sword mesh, rendered only during Cosmic Atomic. */
     private static void drawAtomicSword(PoseStack pose, MultiBufferSource buffers, float time,
                                         int light, int overlay) {
         pose.mulPose(Axis.ZP.rotationDegrees(-8.0F + (float)Math.sin(time * 0.035F) * 1.2F));

@@ -14,16 +14,16 @@ public final class MiniChaosConfig {
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("abilities");
-        ATOMIC_DAMAGE = builder.comment("I AM ATOMIC damage before distance falloff.")
-                .defineInRange("i_am_atomic.damage", 100.0D, 0.0D, 500.0D);
-        ATOMIC_TERRAIN_ENABLED = builder.comment("Allow I AM ATOMIC to remove eligible terrain blocks without drops.")
+        ATOMIC_DAMAGE = builder.comment("Cosmic Atomic damage per eligible target.")
+                .defineInRange("cosmic_atomic.damage", 6500.0D, 0.0D, 10000.0D);
+        ATOMIC_TERRAIN_ENABLED = builder.comment("Allow Cosmic Atomic to remove eligible terrain blocks without drops.")
                 .define("i_am_atomic.terrain_destruction", true);
-        HOLLOW_DAMAGE = builder.comment("Hollow Purple damage before edge falloff.")
-                .defineInRange("hollow_purple.damage", 80.0D, 0.0D, 500.0D);
+        HOLLOW_DAMAGE = builder.comment("Hollow Purple damage per target hit by the beam.")
+                .defineInRange("hollow_purple.damage", 2500.0D, 0.0D, 10000.0D);
         HOLLOW_TERRAIN_ENABLED = builder.comment("Allow Hollow Purple to remove eligible terrain blocks without drops.")
                 .define("hollow_purple.terrain_destruction", true);
-        GATE_VOLLEY_DAMAGE = builder.comment("Damage from one Gate of Babylon volley to one target.")
-                .defineInRange("gate_of_babylon.volley_damage", 9.0D, 0.0D, 100.0D);
+        GATE_VOLLEY_DAMAGE = builder.comment("Total Gate of Babylon damage per target across all four volleys.")
+                .defineInRange("gate_of_babylon.total_damage", 4538.0D, 0.0D, 10000.0D);
         builder.pop();
         SERVER_SPEC = builder.build();
     }

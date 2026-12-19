@@ -38,10 +38,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class HollowPurpleManager {
     private static final int TOTAL=700; // 35 seconds
     private static final int[] STAGE_END={280,420,560,700};
-    // A forward cylindrical corridor, intentionally smaller than I AM ATOMIC's crater.
-    private static final double BEAM_LENGTH = 48.0D;
-    private static final double BEAM_HALF_WIDTH = 5.0D;
-    private static final double BEAM_HALF_HEIGHT = 4.0D;
+    // A forward cylindrical corridor, intentionally smaller than Cosmic Atomic's crater.
+    private static final double BEAM_LENGTH = 60.0D;
+    private static final double BEAM_HALF_WIDTH = 7.0D;
+    private static final double BEAM_HALF_HEIGHT = 5.0D;
     private static final int IMPACT_DELAY_TICKS = 52; // Let the beam visibly reach full range before impact.
     private static final int TERRAIN_MAX_BLOCKS = 12_000;
     private static final int TERRAIN_BLOCKS_PER_TICK = 128;
@@ -109,9 +109,8 @@ public final class HollowPurpleManager {
             double vertical=Math.abs(relative.y);
             if(along<0||along>BEAM_LENGTH||side>BEAM_HALF_WIDTH+target.getBbWidth()*0.5D
                     ||vertical>BEAM_HALF_HEIGHT+target.getBbHeight()*0.5D) continue;
-            double edge=Math.max(side/BEAM_HALF_WIDTH,vertical/BEAM_HALF_HEIGHT);
-            float damage=(float)(MiniChaosConfig.HOLLOW_DAMAGE.get()*(1.0D-0.28D*Math.min(1.0D,edge)));
-            target.hurt(level.damageSources().playerAttack(owner),damage);
+            // Requested value is the actual damage for every entity intersecting the beam volume.
+            target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.HOLLOW_DAMAGE.get().floatValue());
             target.setDeltaMovement(target.getDeltaMovement().add(s.forward.scale(1.05D)).add(0,0.24D,0));
             target.hurtMarked=true;
         }

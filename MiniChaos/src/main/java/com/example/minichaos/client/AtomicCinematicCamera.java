@@ -19,7 +19,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Local camera rail and reversible full-body caster choreography for I AM ATOMIC. */
+/** Local camera rail and reversible full-body caster choreography for Cosmic Atomic. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicCinematicCamera {
     private record Angles(float x, float y, float z) {
@@ -63,10 +63,10 @@ public final class AtomicCinematicCamera {
         if (fx.stage == 0) {
             // Four deliberate anime-style shots: establishing, low-angle orbit, face/hand detail,
             // then a pullback that shows the complete caster and the gathering field.
-            float establish = smooth(t / 70.0F);
-            float orbitBlend = smooth((t - 70.0F) / 110.0F);
-            float detailBlend = smooth((t - 180.0F) / 90.0F);
-            float releasePrep = smooth((t - 280.0F) / 75.0F);
+            float establish = smooth(t / 40.0F);
+            float orbitBlend = smooth((t - 40.0F) / 65.0F);
+            float detailBlend = smooth((t - 105.0F) / 45.0F);
+            float releasePrep = smooth((t - 155.0F) / 35.0F);
             double orbitAngle = -0.34D + t * 0.0052D;
             double orbitSide = Math.sin(orbitAngle) * (3.0D + 2.0D * orbitBlend);
             double frontDistance = 10.8D - 2.0D * detailBlend + 3.0D * releasePrep;
@@ -78,14 +78,14 @@ public final class AtomicCinematicCamera {
             look = origin.add(0.0D, lookY, 0.0D);
         } else if (fx.stage == 1) {
             // A sustained eased crane-back reveals the full expanding blast instead of cropping it.
-            float expand = smooth(t / 320.0F);
+            float expand = smooth(t / 200.0F);
             double distance = 26.0D + 42.0D * expand;
             desired = origin.add(forward.scale(distance)).add(right.scale(10.0D + 8.0D * expand))
                     .add(0.0D, 13.0D + 18.0D * expand, 0.0D);
             look = origin.add(forward.scale(1.0D)).add(0.0D, 2.0D, 0.0D);
         } else {
             // A wide aftermath shot slowly descends into a composed hero shot.
-            float settle = smooth(t / 200.0F);
+            float settle = smooth(t / 100.0F);
             desired = origin.add(forward.scale(34.0D - 22.0D * settle)
                     .add(right.scale(15.0D - 10.0D * settle)).add(0.0D, 15.0D - 9.0D * settle, 0.0D));
             look = origin.add(0.0D, 1.55D, 0.0D);
@@ -126,13 +126,13 @@ public final class AtomicCinematicCamera {
         MODEL_POSES.putIfAbsent(model, ModelPose.capture(model));
 
         float t = fx.ageTicks();
-        float raise = fx.stage == 0 ? smooth(t / 82.0F) : 1.0F;
+        float raise = fx.stage == 0 ? smooth(t / 65.0F) : 1.0F;
         float gesture = (float) Math.sin(t * 0.075F) * 0.055F;
         float breath = (float) Math.sin(t * 0.105F) * 0.025F;
         if (fx.stage == 0) {
             // The caster begins composed, draws both hands inward, then opens into the release pose.
-            float gather = smooth(t / 145.0F);
-            float open = smooth((t - 190.0F) / 135.0F);
+            float gather = smooth(t / 85.0F);
+            float open = smooth((t - 110.0F) / 55.0F);
             float armX = lerp(-0.18F, -1.78F, gather);
             armX = lerp(armX, -2.58F, open);
             float spread = lerp(0.12F, 0.34F, gather);
@@ -165,7 +165,7 @@ public final class AtomicCinematicCamera {
             model.rightLeg.xRot = -0.10F * recoil;
             model.leftLeg.xRot = -0.10F * recoil;
         } else {
-            float lower = smooth(t / 200.0F);
+            float lower = smooth(t / 100.0F);
             float armX = lerp(-2.34F, -0.10F, lower);
             float spread = lerp(0.92F, 0.12F, lower);
             model.rightArm.xRot = armX + gesture * (1.0F - lower);
@@ -197,9 +197,9 @@ public final class AtomicCinematicCamera {
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
         if (fx == null) return;
         float t = fx.ageTicks();
-        float strength = fx.stage == 0 ? 0.025F + 0.035F * smooth(t / 360.0F)
+        float strength = fx.stage == 0 ? 0.025F + 0.035F * smooth(t / 200.0F)
                 : fx.stage == 1 ? 1.35F * (1.0F - smooth(t / 45.0F))
-                : 0.14F * (1.0F - smooth(t / 200.0F));
+                : 0.14F * (1.0F - smooth(t / 100.0F));
         float pulse = (float) Math.sin((fx.elapsed + t) * 1.17F) * strength;
         event.setRoll(event.getRoll() + pulse * 0.70F);
         event.setYaw(event.getYaw() + pulse * 0.10F);
@@ -213,9 +213,9 @@ public final class AtomicCinematicCamera {
         AtomicVfx.Effect fx = AtomicVfx.active().get(mc.player.getId());
         if (fx == null) return;
         float t = fx.ageTicks();
-        float multiplier = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 360.0F))
-                : fx.stage == 1 ? lerp(1.28F, 1.02F, smooth(t / 320.0F))
-                : lerp(1.05F, 1.0F, smooth(t / 200.0F));
+        float multiplier = fx.stage == 0 ? lerp(0.98F, 0.82F, smooth(t / 200.0F))
+                : fx.stage == 1 ? lerp(1.28F, 1.02F, smooth(t / 200.0F))
+                : lerp(1.05F, 1.0F, smooth(t / 100.0F));
         event.setFOV(event.getFOV() * multiplier);
     }
 

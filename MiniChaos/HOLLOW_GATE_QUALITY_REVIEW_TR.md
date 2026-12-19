@@ -2,22 +2,18 @@
 
 ## Hollow Purple
 - 35 saniyelik dört aşamalı sinematik akış korunur.
-- Katmanlı 3D ışın, hareketli sıkıştırma halkası, örgülü enerji lifleri ve çarpışma halkaları bulunur.
-- Işın 48 blok menzile büyür; sunucu hasarı 52 tick gecikmeyle uygular.
-- Yedi ayrı özgün ses olayı kullanılır.
-- Arazi kaldırma varsayılan olarak açıktır; sunucu yapılandırmasından kapatılabilir. Blok varlıkları, çok sert bloklar ve yüklenmemiş chunk'lar korunur.
+- 60 blok menzilli, genişletilmiş 3D mor-beyaz ışın; hareketli sıkıştırma halkası, örgülü enerji lifleri ve çarpışma halo halkaları bulunur.
+- Uygun hedef başına hasar 2.500'dür; darbe sunucu tarafından 52 tick gecikmeyle uygulanır.
+- Kamera ışın ucunu takip eder. Yedi özgün ses olayı kullanılır.
 
 ## Gate of Babylon
-- Sekiz altın portal, dört salvo ve her salvola eşleşen sekiz dar saldırı hattı bulunur.
-- Hasar sunucuda uygulanır; hedef bir salvo içinde bir kez vurulur.
-- Açılış, salvo ve kapanış için üç özgün ses olayı vardır.
-- Mızrak görselleri özel hafif 3D geometridir; bağımsız yüksek detaylı silah modelleri veya fiziksel mermi varlıkları değildir.
+- Sekiz katmanlı altın boyutsal kapı ve dört salvo bulunur.
+- Salvolar kılıç, mızrak, ok ve boyutsal enerji mızrağı 3D siluetlerini dönüşümlü kullanır.
+- Sunucu çarpışması istemcideki ortak silah yerleşimi / uzunluk bilgilerini kullanır.
+- Dört salvo boyunca hedef başına toplam hasar 4.538; cooldown 120 saniyedir.
 
-## Genel teknik düzeltmeler
-- Yalnızca I AM ATOMIC, Hollow Purple ve Gate of Babylon seçilebilir.
-- Başka bir yetenek çalışırken yeni bir yetenek seçilemez veya başlatılamaz. Aktif yeteneklerden birine ait saldırı durumu aynı oyuncuda diğer iki efektle çakışmaz.
-- Cooldown verileri oyuncunun kalıcı verisine yazılır; çıkış / giriş ve ölüm sonrası oyuncu klonlamasında korunur. Sunucu PvP ayarı kapalıysa diğer oyuncular hedef olarak alınmaz.
-- Sunucu yapılandırmasında I AM ATOMIC ve Hollow Purple hasarı ile arazi kaldırma seçenekleri vardır.
-
-## Test sınırı
-JSON, ses kayıt bağlantıları ve arşiv bütünlüğü statik olarak doğrulanabilir. Java 17 + Gradle 8.8 ile Forge derlemesi, oyun içi görsel test, çok oyunculu senkronizasyon ve FPS / server tick ölçümü ayrıca yapılmalıdır.
+## Cosmic Atomic ve genel teknik sınırlar
+- Görünen isim Cosmic Atomic'tir; dahili eski yetenek ID'si ve Chaos Orb başlatma akışı korunur. Süre 25 saniye, hedef başına hasar 6.500 ve cooldown 90 saniyedir.
+- Yalnızca Cosmic Atomic, Hollow Purple ve Gate of Babylon seçilebilir.
+- Hasar ve arazi işlemleri sunucu otoritesindedir; ağır 3D görsel efektler istemcide çizilir.
+- FPS, server tick, çok oyunculu senkronizasyon ve oyun içi efektler ayrıca test edilmelidir.

@@ -11,7 +11,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.io.IOException;
 
-/** Client-only GLSL material used by the I AM ATOMIC world-space VFX. */
+/** Client-only GLSL material used by the Cosmic Atomic world-space VFX. */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class AtomicShader {
     private static volatile ShaderInstance shader;

@@ -24,6 +24,29 @@ public final class GateProjectileLayout {
     public static double portalDepth(int index) { return PORTAL_DEPTH[index]; }
     public static double laneOffset(int index) { return (index - 3.5D) * LANE_SPACING; }
 
+    /** 0=sword, 1=spear, 2=arrow, 3=dimensional energy lance. */
+    public static int weaponType(int volley, int portal) {
+        return Math.floorMod(volley + portal * 3, 4);
+    }
+
+    public static double projectileLength(int volley, int portal) {
+        return switch (weaponType(volley, portal)) {
+            case 0 -> 1.55D;
+            case 1 -> 1.80D;
+            case 2 -> 1.30D;
+            default -> 2.10D;
+        };
+    }
+
+    public static double projectileHalfWidth(int volley, int portal) {
+        return switch (weaponType(volley, portal)) {
+            case 0 -> 0.34D;
+            case 1 -> 0.26D;
+            case 2 -> 0.22D;
+            default -> 0.40D;
+        };
+    }
+
     public static double travelDistance(double ageTicks) {
         double t = Math.max(0.0D, Math.min(1.0D, ageTicks / (double) PROJECTILE_TRAVEL_TICKS));
         return t * t * (3.0D - 2.0D * t) * PROJECTILE_TRAVEL_DISTANCE;

@@ -35,15 +35,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CompletionException;
 
 /**
- * I AM ATOMIC: extended staged charge, detonation and afterglow.
+ * Cosmic Atomic: staged charge, detonation and afterglow. The legacy ability ID is retained.
  * Entity damage and large-area, batched terrain destruction are server-authoritative.
  */
 @Mod.EventBusSubscriber(modid = MiniChaos.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AtomicManager {
-    // 18 s charge + 16 s expanding release + 10 s afterglow = a 44 s cinematic.
-    private static final int CHARGE_TICKS = 360;
-    private static final int DETONATION_TICKS = 320;
-    private static final int FADE_TICKS = 200;
+    // 10 s charge + 10 s expanding release + 5 s afterglow = a 25 s cinematic.
+    private static final int CHARGE_TICKS = 200;
+    private static final int DETONATION_TICKS = 200;
+    private static final int FADE_TICKS = 100;
 
     // Large, shallow roughly 70-block-wide crater. Blocks are removed in small server batches.
     public static final double EFFECT_RADIUS = 48.0D;
@@ -83,7 +83,7 @@ public final class AtomicManager {
         State s = new State(player);
         ACTIVE.put(player.getUUID(), s);
         if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) preloadTerrainOffsets();
-        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§5✦ I AM ATOMIC — CHARGING"), true);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§5✦ COSMIC ATOMIC — CHARGING"), true);
         play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_INHALE.get(), 1.8F, 0.72F);
         sync(player, s);
         return true;
@@ -106,13 +106,13 @@ public final class AtomicManager {
 
         if (s.stage == 0) {
             // Server-broadcast hand gestures punctuate the anime charge without hiding either arm.
-            if (s.ticks == 10) player.swing(InteractionHand.OFF_HAND);
-            if (s.ticks == 38) player.swing(InteractionHand.MAIN_HAND);
-            if (s.ticks == 76) player.swing(InteractionHand.OFF_HAND);
-            if (s.ticks == 150) player.swing(InteractionHand.MAIN_HAND);
-            if (s.ticks == 228) player.swing(InteractionHand.OFF_HAND);
-            if (s.ticks == 306) player.swing(InteractionHand.MAIN_HAND);
-            if (s.ticks == 308) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 2.0F, 0.76F);
+            if (s.ticks == 8) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 25) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 48) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 85) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 135) player.swing(InteractionHand.OFF_HAND);
+            if (s.ticks == 175) player.swing(InteractionHand.MAIN_HAND);
+            if (s.ticks == 178) play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_CHARGE_PEAK.get(), 2.0F, 0.76F);
             if (s.ticks >= CHARGE_TICKS) {
                 s.stage = 1; s.ticks = 0;
                 sync(player, s);
@@ -154,8 +154,8 @@ public final class AtomicManager {
                 e -> AbilityTargeting.canDamage(owner, e))) {
             double distance = target.position().add(0, target.getBbHeight() * 0.5, 0).distanceTo(center);
             if (distance > EFFECT_RADIUS) continue;
-            float falloff = (float)Math.max(0.40D, 1.0D - (distance / EFFECT_RADIUS) * 0.60D);
-            target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.ATOMIC_DAMAGE.get().floatValue() * falloff);
+            // The configured value is the actual hit amount, not a centre-point multiplier.
+            target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.ATOMIC_DAMAGE.get().floatValue());
             Vec3 away = target.position().subtract(center);
             if (away.lengthSqr() < 1.0E-6D) away = s.forward;
             Vec3 push = away.normalize().scale(1.85D).add(0, 0.72D, 0);
@@ -249,7 +249,7 @@ public final class AtomicManager {
                     s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks);
             ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p), packet);
             if (p.isAlive()) p.displayClientMessage(
-                    net.minecraft.network.chat.Component.literal("§5✦ I AM ATOMIC"), true);
+                    net.minecraft.network.chat.Component.literal("§5✦ COSMIC ATOMIC"), true);
         }
     }
     private static void play(ServerLevel level, Vec3 at, net.minecraft.sounds.SoundEvent sound,

@@ -67,7 +67,7 @@ public final class GateOfBabylonManager {
             int volleyAge = state.elapsed - (GateProjectileLayout.FIRST_VOLLEY_TICK
                     + volley * GateProjectileLayout.VOLLEY_INTERVAL_TICKS);
             if (volleyAge >= 0 && volleyAge <= GateProjectileLayout.PROJECTILE_TRAVEL_TICKS) {
-                applyVolley((ServerLevel) player.level(), player, state, volleyAge);
+                applyVolley((ServerLevel) player.level(), player, state, volley, volleyAge);
             }
         }
         if (state.elapsed % 5 == 0) sync(player, state, false);
@@ -81,7 +81,7 @@ public final class GateOfBabylonManager {
      * Server-side moving spear collision. Each tick checks the short segment currently
      * occupied by the eight visible spear meshes; a target can be hit once per salvo.
      */
-    private static void applyVolley(ServerLevel level, ServerPlayer owner, State state, int volleyAge) {
+    private static void applyVolley(ServerLevel level, ServerPlayer owner, State state, int volley, int volleyAge) {
         double yaw = Math.toRadians(state.yaw);
         Vec3 forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw)).normalize();
         Vec3 right = new Vec3(Math.cos(yaw), 0.0D, Math.sin(yaw)).normalize();
@@ -107,11 +107,12 @@ public final class GateOfBabylonManager {
                 double lane = GateProjectileLayout.portalX(i) + GateProjectileLayout.laneOffset(i);
                 double spearTip = -GateProjectileLayout.portalDepth(i)
                         + GateProjectileLayout.PROJECTILE_START_OFFSET + travel;
-                double spearTail = spearTip - GateProjectileLayout.PROJECTILE_LENGTH;
+                double spearTail = spearTip - GateProjectileLayout.projectileLength(volley, i);
+                double halfWidth = GateProjectileLayout.projectileHalfWidth(volley, i);
                 double verticalCenter = GateProjectileLayout.portalY(i) * 0.72D;
                 boolean alongSegment = along >= spearTail - target.getBbWidth() * 0.5D
                         && along <= spearTip + target.getBbWidth() * 0.5D;
-                boolean lateralHit = Math.abs(side - lane) <= 0.30D + target.getBbWidth() * 0.5D;
+                boolean lateralHit = Math.abs(side - lane) <= halfWidth + target.getBbWidth() * 0.5D;
                 boolean verticalHit = Math.abs(relative.y - verticalCenter)
                         <= 0.35D + target.getBbHeight() * 0.5D;
                 if (alongSegment && lateralHit && verticalHit) {
@@ -122,7 +123,10 @@ public final class GateOfBabylonManager {
 
             if (!intersected) continue;
             state.hitTargetsThisVolley.add(targetId);
-            target.hurt(level.damageSources().playerAttack(owner), MiniChaosConfig.GATE_VOLLEY_DAMAGE.get().floatValue());
+            // Split the requested 4,538 damage across four volleys: one complete cast totals 4,538.
+            float damagePerVolley = (float) (MiniChaosConfig.GATE_VOLLEY_DAMAGE.get()
+                    / GateProjectileLayout.VOLLEY_COUNT);
+            target.hurt(level.damageSources().playerAttack(owner), damagePerVolley);
             target.setDeltaMovement(target.getDeltaMovement().add(forward.scale(0.42D)).add(0.0D, 0.12D, 0.0D));
             target.hurtMarked = true;
         }

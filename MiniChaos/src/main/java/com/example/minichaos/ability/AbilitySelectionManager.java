@@ -30,7 +30,7 @@ public final class AbilitySelectionManager {
     public static final int ABILITY_COUNT = 3;
 
     // Cooldowns are intentionally independent from the cinematic cast lengths.
-    private static final int[] COOLDOWN_TICKS = {1800, 1200, 900}; // 90s / 60s / 45s
+    private static final int[] COOLDOWN_TICKS = {1800, 1200, 2400}; // 90s / 60s / 120s
     private static final String COOLDOWN_NBT = "mini_chaos_cooldowns_v1";
     private static final Map<UUID, Integer> SELECTED = new ConcurrentHashMap<>();
 
