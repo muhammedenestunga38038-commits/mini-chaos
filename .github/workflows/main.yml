@@ -1,0 +1,16 @@
+- name: Check Mini Chaos project
+  working-directory: ./MiniChaos
+  run: |
+    test -f settings.gradle
+    test -f build.gradle
+    echo "Mini Chaos project files found."
+
+- name: Build Mini Chaos
+  working-directory: ./MiniChaos
+  run: gradle clean build --no-daemon
+
+- name: Upload mod
+  uses: actions/upload-artifact@v4
+  with:
+    name: Mini-Chaos
+    path: MiniChaos/build/libs/*.jar
