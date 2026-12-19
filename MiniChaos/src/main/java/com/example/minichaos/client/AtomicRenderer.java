@@ -194,46 +194,54 @@ public final class AtomicRenderer {
         float radius = 4.0F + 96.0F * p;
         float fade = 1.0F - 0.72F * p;
 
-        // The core has three separately moving shells: dark containment, violet plasma and white-hot center.
-        float core = 1.55F + 2.6F * flash;
+        // A concentrated violet containment shell surrounds a smaller white-lilac nucleus.
+        // The core fades as the pressure front expands, so the camera is not buried in a
+        // uniformly opaque purple sphere during the whole release.
+        float core = 1.45F + 2.25F * flash;
         drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
-                core * 1.55F, core * 1.72F, core * 1.55F,
-                t + 11.0F, 0.13F, 0.20F + 0.30F * flash);
+                core * 1.38F, core * 1.48F, core * 1.38F,
+                t + 11.0F, 0.105F, 0.15F + 0.20F * flash);
         drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
-                core * 1.10F, core * 1.24F, core * 1.10F,
-                -t * 1.27F, 0.09F, 0.34F + 0.38F * flash);
+                core * 0.96F, core * 1.04F, core * 0.96F,
+                -t * 1.27F, 0.07F, 0.22F + 0.25F * flash);
         drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F,
-                core * 0.62F, core * 0.78F, core * 0.62F,
-                t * 1.8F, 0.045F, 0.48F + 0.50F * flash);
+                core * 0.48F, core * 0.58F, core * 0.48F,
+                t * 1.8F, 0.035F, 0.24F + 0.34F * flash);
+        float nucleusPulse = 0.92F + 0.08F * (float)Math.sin(t * 0.31F);
+        drawEllipsoid(b, m, 0.0F, 1.35F, 0.0F, core * 0.34F * nucleusPulse,
+                core * 0.42F * nucleusPulse, core * 0.34F * nucleusPulse,
+                0.72F, 0.48F, 1.0F, 0.14F + 0.12F * flash);
+        drawEllipsoid(b, m, 0.0F, 1.35F, 0.0F, core * 0.17F * nucleusPulse,
+                core * 0.22F * nucleusPulse, core * 0.17F * nucleusPulse,
+                0.94F, 0.91F, 1.0F, 0.22F + 0.18F * flash);
 
-        // Main fireball: the surface is deliberately uneven and keeps flowing while it expands.
-        float shellX = 1.8F + radius * 0.88F;
-        float shellY = 1.4F + radius * 0.70F;
+        // The broad pressure wave still reaches the full attack radius, while the central
+        // fireball stays more compact and layered instead of becoming an opaque screen-filling shell.
+        float shellX = 1.8F + radius * 0.74F;
+        float shellY = 1.4F + radius * 0.66F;
         drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F, shellX, shellY, shellX,
-                t * 0.76F, 0.035F + 0.045F * (1.0F - p), 0.20F * fade);
+                t * 0.76F, 0.025F + 0.025F * (1.0F - p), 0.13F * fade);
         drawWarpedShell(b, m, 0.0F, 1.35F, 0.0F, shellX * 0.82F, shellY * 0.83F, shellX * 0.82F,
-                -t * 0.91F, 0.06F + 0.025F * p, 0.16F * fade);
+                -t * 0.91F, 0.04F + 0.015F * p, 0.095F * fade);
 
-        // Long, tapered plasma tongues create a ragged silhouette instead of a clean geometric sphere.
-        drawPlasmaTendrils(b, m, 0.0F, 1.35F, 0.0F, radius * 1.08F,
-                34, t, 0.72F * fade);
+        // Fewer, shorter plasma tongues frame the blast silhouette without filling it with noise.
+        drawPlasmaTendrils(b, m, 0.0F, 1.35F, 0.0F, radius * 0.94F,
+                16, t, 0.46F * fade);
 
-        // The signature anime-like vertical column: a hot inner lance wrapped in turbulent violet shells.
-        float columnFade = 1.0F - smooth(t / 165.0F);
-        float columnHeight = 112.0F - 20.0F * smooth(t / 165.0F);
-        drawEnergyColumn(b, m, 0.86F + 0.52F * flash, columnHeight, t, 0.92F * columnFade);
+        // Keep the signature vertical release column, but give the fireball and its core more room.
+        float columnFade = 1.0F - smooth(t / 145.0F);
+        float columnHeight = 92.0F - 16.0F * smooth(t / 145.0F);
+        drawEnergyColumn(b, m, 0.72F + 0.38F * flash, columnHeight, t, 0.72F * columnFade);
 
-        // Fine energy fractures race outward across the ground below the expanding pressure front.
-        drawGroundFractures(b, m, radius * 0.94F, t, 0.88F * fade);
+        // Ground fissures and two main pressure rings remain visible but are no longer over-bright.
+        drawGroundFractures(b, m, radius * 0.94F, t, 0.62F * fade);
+        drawWarpedWave(b, m, radius, 0.11F, t, 0.34F, 0.72F * fade);
+        drawWarpedWave(b, m, radius * 0.76F, 0.22F, -t * 1.12F, 0.16F, 0.44F * fade);
+        drawWarpedWave(b, m, radius * 0.64F, 1.25F, t * 0.72F, 0.12F, 0.30F * fade);
 
-        // Two expanding, vertically distorted ground fronts and a lifted atmospheric ring.
-        drawWarpedWave(b, m, radius, 0.11F, t, 0.46F, 0.95F * fade);
-        drawWarpedWave(b, m, radius * 0.76F, 0.22F, -t * 1.12F, 0.22F, 0.66F * fade);
-        drawWarpedWave(b, m, radius * 0.64F, 1.25F, t * 0.72F, 0.18F, 0.52F * fade);
-
-        // The burst keeps a few sharp rays, but the plasma shell and turbulence carry the image.
-        drawBurstRays(b, m, radius * 1.12F, t, 0.38F * fade);
-        drawVerticalLance(b, m, 1.0F + 0.65F * (1.0F - p), 9.0F * (1.0F - smooth(t / 60.0F)), 0.62F * flash);
+        // Sparse directional lances frame the expanding shock front.
+        drawBurstRays(b, m, radius * 0.98F, t, 0.26F * fade);
+        drawVerticalLance(b, m, 0.86F + 0.45F * (1.0F - p), 8.0F * (1.0F - smooth(t / 60.0F)), 0.48F * flash);
     }
 
     /** High-resolution displaced sphere mesh. The fragment shader adds animated plasma turbulence. */
@@ -283,7 +291,7 @@ public final class AtomicRenderer {
     private static void drawPlasmaTendrils(BufferBuilder b, Matrix4f m, float cx, float cy, float cz,
                                            float maxRadius, int count, float time, float alpha) {
         final int segments = detail(12, 17, 22);
-        count = Math.min(count, detail(4, 7, 9));
+        count = Math.min(count, detail(4, 6, 8));
         for (int strand = 0; strand < count; strand++) {
             double angle = strand * 2.399963229728653D;
             double elevation = -0.92D + 1.84D * ((strand * 0.61803398875D) % 1.0D);
@@ -560,7 +568,7 @@ public final class AtomicRenderer {
     private static void drawGroundFractures(BufferBuilder b, Matrix4f m, float radius,
                                             float time, float alpha) {
         if (radius <= 0.1F || alpha <= 0.005F) return;
-        final int rays = detail(16, 28, 42);
+        final int rays = detail(10, 16, 22);
         for (int i = 0; i < rays; i++) {
             double angle = i * (Math.PI * 2.0D / rays) + 0.035D * Math.sin(time * 0.07D + i);
             float end = radius * (0.58F + 0.38F * (float)Math.sin(i * 3.17F + time * 0.045F));
@@ -622,8 +630,9 @@ public final class AtomicRenderer {
     }
 
     private static void drawBurstRays(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {
-        for (int i = 0; i < detail(16, 28, 42); i++) {
-            float a = i * (float) (Math.PI * 2.0D / 42.0D) + t * 0.013F;
+        int rayCount = detail(10, 16, 22);
+        for (int i = 0; i < rayCount; i++) {
+            float a = i * (float) (Math.PI * 2.0D / rayCount) + t * 0.013F;
             float inner = 1.6F + (i % 4) * 0.22F;
             float outer = radius * (0.78F + 0.17F * (float) Math.sin(i * 2.1F + t * 0.04F));
             float x0 = (float) Math.cos(a) * inner, z0 = (float) Math.sin(a) * inner;

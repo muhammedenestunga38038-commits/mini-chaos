@@ -44,7 +44,7 @@ public final class HollowPurpleManager {
     private static final int[] STAGE_END={280,420,560,700};
     // A forward cylindrical corridor, intentionally smaller than Cosmic Atomic's crater.
     private static final double BEAM_LENGTH = 66.0D;
-    private static final double BEAM_MAX_RADIUS = 10.6D;
+    private static final double BEAM_MAX_RADIUS = 2.5D;
     private static final int BEAM_GROW_TICKS = 34;
     private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
     private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
@@ -155,9 +155,9 @@ public final class HollowPurpleManager {
             // The renderer has both a widening inner beam and two outer plasma skins.
             // Use their maximum radius so visible energy cannot pass through a target
             // without the corresponding server-side hitbox reaching it.
-            double coreRadius = 0.12D + (BEAM_MAX_RADIUS - 0.12D) * u;
-            double outerSkinRadius = 10.15D + (4.05D - 10.15D) * u;
-            double innerSkinRadius = 7.15D + (2.55D - 7.15D) * u;
+            double coreRadius = 0.14D + (2.42D - 0.14D) * u;
+            double outerSkinRadius = 0.92D + (2.08D - 0.92D) * u;
+            double innerSkinRadius = 0.62D + (1.54D - 0.62D) * u;
             double localRadius = Math.max(coreRadius, Math.max(outerSkinRadius, innerSkinRadius));
             double targetPadding = Math.max(target.getBbWidth() * 0.52D, target.getBbHeight() * 0.28D);
             if (distanceFromAxis > localRadius + targetPadding) continue;
@@ -189,7 +189,7 @@ public final class HollowPurpleManager {
 
     /** Precomputed cylinder along local +Z; rotate it to the caster's facing during processing. */
     private static List<BlockPos> buildBeamOffsets() {
-        // A broad, rounded beam corridor plus a terminal spherical impact cap.
+        // A compact rounded corridor matching the visible beam envelope plus a modest terminal cap.
         java.util.Set<BlockPos> unique = new HashSet<>();
         int length=(int)BEAM_LENGTH;
         int width=(int)Math.ceil(BEAM_MAX_RADIUS);

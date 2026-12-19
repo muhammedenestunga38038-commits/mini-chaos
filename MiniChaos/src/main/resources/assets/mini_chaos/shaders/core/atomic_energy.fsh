@@ -60,17 +60,17 @@ void main() {
         fbm(p.yzx * 1.9 + vec3(-t * 0.13, t * 0.16, t * 0.09)),
         fbm(p.zxy * 1.6 + vec3(t * 0.12, t * 0.19, -t * 0.15))
     );
-    vec3 q = p * 2.35 + (warp - 0.5) * 2.8;
+    vec3 q = p * 1.88 + (warp - 0.5) * 1.65;
     float turbulence = fbm(q + vec3(t * 0.18, -t * 0.23, t * 0.15));
-    float fineNoise = fbm(p * 6.4 + vec3(-t * 0.48, t * 0.36, -t * 0.31));
-    float ridges = ridged(p * 3.8 + warp * 2.4 + vec3(0.0, -t * 0.32, 0.0));
+    float fineNoise = fbm(p * 3.25 + vec3(-t * 0.28, t * 0.23, -t * 0.20));
+    float ridges = ridged(p * 2.55 + warp * 1.45 + vec3(0.0, -t * 0.22, 0.0));
 
     float angle = atan(p.z, p.x);
-    float spiral = 0.5 + 0.5 * sin(angle * 11.0 + p.y * 4.7 - t * 3.2 + turbulence * 8.0);
-    spiral = pow(clamp(spiral, 0.0, 1.0), 7.0);
-    float veins = 0.5 + 0.5 * sin((p.x + p.y * 0.77 - p.z * 0.61) * 10.2
-                                  + t * 2.8 + fineNoise * 8.0);
-    veins = pow(clamp(veins, 0.0, 1.0), 8.0);
+    float spiral = 0.5 + 0.5 * sin(angle * 7.2 + p.y * 3.4 - t * 2.3 + turbulence * 4.8);
+    spiral = pow(clamp(spiral, 0.0, 1.0), 5.5);
+    float veins = 0.5 + 0.5 * sin((p.x + p.y * 0.77 - p.z * 0.61) * 6.8
+                                  + t * 2.0 + fineNoise * 4.8);
+    veins = pow(clamp(veins, 0.0, 1.0), 6.0);
 
     // Derivative normal gives curved surfaces a bright grazing-angle rim.
     vec3 normal = normalize(cross(dFdx(effectPosition), dFdy(effectPosition)));
@@ -83,21 +83,21 @@ void main() {
     vec3 deepViolet = vec3(0.15, 0.018, 0.48);
     vec3 violet = vec3(0.39, 0.075, 0.96);
     vec3 electric = vec3(0.62, 0.30, 1.0);
-    vec3 hotWhite = vec3(0.96, 0.91, 1.0);
+    vec3 hotWhite = vec3(0.91, 0.87, 1.0);
 
     float cloudMask = smoothstep(0.18, 0.82, turbulence * 0.76 + ridges * 0.34);
     vec3 color = mix(abyss, deepViolet, cloudMask);
-    color = mix(color, violet, clamp(fineNoise * 0.9 + veins * 0.55, 0.0, 0.92));
-    color = mix(color, electric, clamp(spiral * 0.76 + fresnel * 0.70, 0.0, 0.95));
-    color = mix(color, hotWhite, clamp(veins * 0.78 + spiral * 0.42, 0.0, 0.94));
-    color += electric * (fineNoise * 0.26 + ridges * 0.18 + fresnel * 0.42);
+    color = mix(color, violet, clamp(fineNoise * 0.70 + veins * 0.38, 0.0, 0.82));
+    color = mix(color, electric, clamp(spiral * 0.62 + fresnel * 0.56, 0.0, 0.86));
+    color = mix(color, hotWhite, clamp(veins * 0.48 + spiral * 0.22, 0.0, 0.70));
+    color += electric * (fineNoise * 0.18 + ridges * 0.13 + fresnel * 0.28);
     color *= 0.82 + 0.18 * pulse;
     color *= 0.72 + 0.28 * clamp(vertexColor.rgb.r + vertexColor.rgb.g + vertexColor.rgb.b, 0.0, 1.0);
 
-    float filamentMask = max(spiral, veins * 0.82);
+    float filamentMask = max(spiral, veins * 0.72);
     float alpha = vertexColor.a * pulse;
-    alpha *= clamp(0.48 + turbulence * 0.36 + filamentMask * 0.42 + fresnel * 0.34, 0.0, 1.0);
-    alpha *= 0.90 + 0.10 * smoothstep(0.0, 1.0, radial * 0.08);
+    alpha *= clamp(0.38 + turbulence * 0.22 + filamentMask * 0.22 + fresnel * 0.20, 0.0, 0.78);
+    alpha *= 0.92 + 0.08 * smoothstep(0.0, 1.0, radial * 0.08);
 
-    fragColor = vec4(color, clamp(alpha, 0.0, 1.0));
+    fragColor = vec4(color, clamp(alpha, 0.0, 0.72));
 }
