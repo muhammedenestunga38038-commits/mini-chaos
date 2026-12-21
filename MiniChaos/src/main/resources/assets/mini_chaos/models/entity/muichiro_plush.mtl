@@ -1,0 +1,4 @@
+newmtl face
+map_Kd ../../textures/entity/muichiro_plush_face_open.png
+newmtl plush
+map_Kd ../../textures/entity/muichiro_plush_atlas.png

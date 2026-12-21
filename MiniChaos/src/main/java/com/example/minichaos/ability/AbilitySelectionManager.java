@@ -198,6 +198,8 @@ public final class AbilitySelectionManager {
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         SELECTED.remove(event.getEntity().getUUID());
+        // Tell the client too, otherwise it keeps showing a selection the server dropped.
+        if (event.getEntity() instanceof ServerPlayer player) sendState(player);
     }
 
     private AbilitySelectionManager() {}

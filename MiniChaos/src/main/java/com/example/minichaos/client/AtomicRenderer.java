@@ -180,6 +180,7 @@ public final class AtomicRenderer {
                     t, 0.72F + 0.23F * charge);
         }
         drawFloatingShards(b, m, t, 0.55F + 0.3F * charge);
+        drawChargeConvergence(b, m, t, charge, compressed);
 
         // The final two seconds visually compress the entire array before release.
         if (compressed > 0.0F) {
@@ -187,6 +188,53 @@ public final class AtomicRenderer {
             drawTorus(b, m, new Vec3(0, 2.7D, 0), 4.2F - 1.5F * compressed,
                     0.09F, new Vec3(0.18D, 0.93D, 0.31D), 0.98F, 0.83F, 1.0F, beamAlpha);
             drawVerticalLance(b, m, 0.72F + 0.24F * (1.0F - compressed), 5.8F, beamAlpha);
+        }
+    }
+
+
+    /** Sequential convergence detail: the field tightens around the caster before the release. */
+    private static void drawChargeConvergence(BufferBuilder b, Matrix4f m, float t,
+                                              float charge, float compressed) {
+        float gather = smooth((t - 54.0F) / 76.0F);
+        float converge = smooth((t - 132.0F) / 48.0F);
+        float fade = 1.0F - 0.38F * compressed;
+        // Three oblique orbital bands slowly narrow toward the chest core.
+        for (int lane = 0; lane < 3; lane++) {
+            float lanePhase = lane * 2.0943951F;
+            float radius = (3.10F - lane * 0.34F) * (1.0F - 0.28F * gather - 0.24F * converge);
+            float vertical = 1.10F + lane * 0.66F;
+            Vec3 normal = new Vec3(
+                    Math.cos(t * 0.010F + lanePhase),
+                    0.40D + 0.30D * Math.sin(t * 0.008F + lanePhase),
+                    Math.sin(t * 0.010F + lanePhase)).normalize();
+            drawTorus(b, m, new Vec3(0.0D, vertical, 0.0D), radius,
+                    0.026F + 0.018F * charge, normal,
+                    0.56F + lane * 0.12F, 0.34F + lane * 0.08F, 1.0F,
+                    (0.24F + 0.25F * gather) * fade);
+        }
+        // Eight tapered energy lanes travel from the outer seal into the nucleus.
+        for (int lane = 0; lane < 8; lane++) {
+            double angle = lane * Math.PI * 0.25D + t * 0.008D;
+            double outerR = 4.2D - 0.85D * converge;
+            double innerR = 0.62D + 0.35D * (1.0D - converge);
+            Vec3 outer = new Vec3(Math.cos(angle) * outerR, 1.25D + 1.65D * ((lane % 3) / 2.0D),
+                    Math.sin(angle) * outerR);
+            Vec3 mid = new Vec3(Math.cos(angle + 0.18D) * (outerR * 0.52D),
+                    1.42D + 0.42D * Math.sin(t * 0.035D + lane),
+                    Math.sin(angle + 0.18D) * (outerR * 0.52D));
+            Vec3 inner = new Vec3(Math.cos(angle + 0.34D) * innerR, 1.42D,
+                    Math.sin(angle + 0.34D) * innerR);
+            float laneAlpha = (0.18F + 0.30F * gather) * (1.0F - 0.55F * compressed);
+            segment(b, m, outer, mid, 0.032D, 0.65F, 0.39F, 1.0F, laneAlpha);
+            segment(b, m, mid, inner, 0.023D, 0.92F, 0.78F, 1.0F, laneAlpha * (0.50F + 0.45F * converge));
+        }
+        // A white-violet compression ring closes around the core in the final sequence.
+        if (compressed > 0.001F) {
+            float ringRadius = 2.75F - 1.25F * compressed;
+            float ringAlpha = smooth(compressed) * 0.66F;
+            drawTorus(b, m, new Vec3(0.0D, 1.42D, 0.0D), ringRadius,
+                    0.055F, new Vec3(0.25D, 0.91D, 0.32D),
+                    0.82F, 0.68F, 1.0F, ringAlpha);
         }
     }
 
@@ -199,6 +247,16 @@ public final class AtomicRenderer {
         // let the pressure front expand across the full 100-block gameplay field.
         float radius = 1.8F + 98.2F * p;
         float fade = 1.0F - 0.72F * p;
+        float initialShock = 1.0F - smooth(t / 28.0F);
+        float shockRadius = 2.4F + 18.0F * smooth(t / 28.0F);
+        if (initialShock > 0.002F) {
+            drawTorus(b, m, new Vec3(0.0D, 0.19D, 0.0D), shockRadius,
+                    0.12F * initialShock + 0.035F, new Vec3(0.0D, 1.0D, 0.0D),
+                    0.92F, 0.80F, 1.0F, 0.86F * initialShock);
+            drawTorus(b, m, new Vec3(0.0D, 0.36D, 0.0D), shockRadius * 0.78F,
+                    0.055F, new Vec3(0.20D, 0.94D, 0.25D),
+                    0.58F, 0.30F, 1.0F, 0.58F * initialShock);
+        }
 
         // Carry the final charge seal into the first 24 release ticks. The charge stage
         // ends with radii 3.65/4.90 and a 5.40-block tick ring, so those exact shapes
@@ -264,6 +322,9 @@ public final class AtomicRenderer {
 
         // Sparse directional lances frame the expanding shock front.
         drawBurstRays(b, m, radius * 0.98F, t, 0.26F * fade);
+        // A three-plane pressure crown makes the expanding shell read as a 3D event,
+        // not a single flat ring. Its radii are hard-capped inside the 100-block room.
+        drawPressureCrown(b, m, radius, t, 0.22F * fade);
         drawVerticalLance(b, m, 0.86F + 0.45F * (1.0F - p), 8.0F * (1.0F - smooth(t / 60.0F)), 0.48F * flash);
     }
 
@@ -434,10 +495,40 @@ public final class AtomicRenderer {
             drawBurstRays(b, m, 97.0F, t + 200.0F, 0.055F * firstAftershock);
         }
         drawFloatingShards(b, m, t + 200.0F, 0.22F * fade);
+        drawResidualOrbitArcs(b, m, t, outerRadius, middleRadius, fade);
+        drawPressureCrown(b, m, outerRadius, t + 200.0F, 0.10F * fade);
         float remnantScale = 1.0F - settle;
         if (remnantScale > 0.012F) {
             drawEllipsoid(b, m, 0, 1.0F, 0, 5.8F * remnantScale,
                     3.6F * remnantScale, 5.8F * remnantScale, 0.42F, 0.16F, 0.91F, 0.045F * fade);
+        }
+    }
+
+
+    /** Broken orbital remnants contract and fade independently after the main shock front. */
+    private static void drawResidualOrbitArcs(BufferBuilder b, Matrix4f m, float t,
+                                              float outerRadius, float middleRadius, float fade) {
+        int arcs = detail(5, 8, 12);
+        for (int i = 0; i < arcs; i++) {
+            double base = i * Math.PI * 2.0D / arcs + t * (i % 2 == 0 ? 0.0028D : -0.0022D);
+            double span = Math.PI * (0.34D + 0.08D * (i % 3));
+            double radius = i % 2 == 0 ? outerRadius : middleRadius;
+            Vec3 previous = null;
+            int steps = detail(8, 12, 18);
+            for (int step = 0; step <= steps; step++) {
+                double u = step / (double) steps;
+                double angle = base + span * u;
+                double wobble = 1.0D + 0.012D * Math.sin(angle * 7.0D + t * 0.09D);
+                Vec3 point = new Vec3(Math.cos(angle) * radius * wobble,
+                        0.20D + 0.30D * Math.sin(angle * 2.0D + t * 0.045D + i),
+                        Math.sin(angle) * radius * wobble);
+                if (previous != null) {
+                    float alpha = fade * (0.095F + 0.045F * (float) Math.sin(u * Math.PI));
+                    segment(b, m, previous, point, 0.025D + 0.008D * (i % 3),
+                            0.72F, 0.48F, 1.0F, alpha);
+                }
+                previous = point;
+            }
         }
     }
 
@@ -685,6 +776,28 @@ public final class AtomicRenderer {
         vertex(b, m, dx, dy, dz, r1, g1, b1, a1);
     }
 
+    /** Three interleaved 3D wavefront hoops add depth to the main expanding blast. */
+    private static void drawPressureCrown(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {
+        if (alpha <= 0.002F) return;
+        float safeFront = Math.max(0.0F, Math.min(ROOM_WAVE_RADIUS - 2.0F, radius));
+        for (int lane = 0; lane < 3; lane++) {
+            float fraction = 0.72F + lane * 0.085F;
+            float ringRadius = Math.min(ROOM_WAVE_RADIUS - 2.0F, safeFront * fraction);
+            if (ringRadius < 0.8F) continue;
+            double phase = t * (0.007D + lane * 0.002D) + lane * 2.0943951D;
+            Vec3 normal = new Vec3(Math.cos(phase) * 0.28D,
+                    0.88D + 0.08D * Math.sin(phase * 1.6D),
+                    Math.sin(phase) * 0.28D).normalize();
+            Vec3 center = new Vec3(0.0D, 0.22D + lane * 0.42D, 0.0D);
+            float tube = 0.062F - lane * 0.010F;
+            float laneAlpha = alpha * (0.72F - lane * 0.14F);
+            drawTorus(b, m, center, ringRadius, tube, normal,
+                    lane == 0 ? 0.93F : 0.68F,
+                    lane == 2 ? 0.74F : 0.42F,
+                    1.0F, laneAlpha);
+        }
+    }
+
     private static void drawBurstRays(BufferBuilder b, Matrix4f m, float radius, float t, float alpha) {
         radius = Math.max(0.0F, Math.min(radius, ROOM_WAVE_RADIUS - 1.0F));
         int rayCount = detail(10, 16, 22);
@@ -770,6 +883,23 @@ public final class AtomicRenderer {
                              float r,float g,float bl,float alpha) {
         vertex(b,m,ax,ay,az,r,g,bl,alpha); vertex(b,m,bx,by,bz,r,g,bl,alpha); vertex(b,m,cx,cy,cz,r,g,bl,alpha);
         vertex(b,m,ax,ay,az,r,g,bl,alpha); vertex(b,m,cx,cy,cz,r,g,bl,alpha); vertex(b,m,dx,dy,dz,r,g,bl,alpha);
+    }
+
+    /** Camera-independent thin ribbon between two world-space points. */
+    private static void segment(BufferBuilder b, Matrix4f m, Vec3 start, Vec3 end, double width,
+                                float red, float green, float blue, float alpha) {
+        Vec3 direction = end.subtract(start);
+        if (direction.lengthSqr() < 1.0E-8D) return;
+        Vec3 side = direction.cross(new Vec3(0.0D, 1.0D, 0.0D));
+        if (side.lengthSqr() < 1.0E-7D) side = direction.cross(new Vec3(1.0D, 0.0D, 0.0D));
+        side = side.normalize().scale(width);
+        Vec3 a = start.add(side), b0 = start.subtract(side);
+        Vec3 c = end.subtract(side), d = end.add(side);
+        quad(b, m, (float)a.x, (float)a.y, (float)a.z,
+                (float)b0.x, (float)b0.y, (float)b0.z,
+                (float)c.x, (float)c.y, (float)c.z,
+                (float)d.x, (float)d.y, (float)d.z,
+                red, green, blue, alpha);
     }
 
     private static void vertex(BufferBuilder b, Matrix4f m, Vec3 p, float r, float g, float bl, float a) {

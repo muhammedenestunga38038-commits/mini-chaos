@@ -19,7 +19,7 @@ public final class MiniChaosConfig {
                 .defineInRange("cosmic_atomic.damage", 6500.0D, 0.0D, 10000.0D);
         ATOMIC_TERRAIN_ENABLED = builder.comment("Allow Cosmic Atomic to remove eligible terrain blocks without drops.")
                 .define("i_am_atomic.terrain_destruction", true);
-        HOLLOW_DAMAGE = builder.comment("Hollow Purple damage per target hit by the beam.")
+        HOLLOW_DAMAGE = builder.comment("Hollow Purple damage per target hit by the moving sphere.")
                 .defineInRange("hollow_purple.damage", 2500.0D, 0.0D, 10000.0D);
         HOLLOW_TERRAIN_ENABLED = builder.comment("Allow Hollow Purple to remove terrain blocks without drops.")
                 .define("hollow_purple.terrain_destruction", true);

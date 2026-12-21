@@ -4,6 +4,8 @@ package com.example.minichaos.client;
 public final class ClientAbilityState {
     public static final int ABILITY_COUNT = 3;
     private static int selectedId = -1;
+    /** Bridges the gap between the left click and the server's first Atomic timeline packet. */
+    private static int atomicCastTicks;
     private static final int[] cooldowns = new int[ABILITY_COUNT];
 
     public static int selectedId() { return selectedId; }
@@ -18,7 +20,11 @@ public final class ClientAbilityState {
             cooldowns[i] = remaining != null && i < remaining.length ? Math.max(0, remaining[i]) : 0;
         }
     }
+    public static void startAtomicCast() { atomicCastTicks = 15; }
+    public static boolean isAtomicReady() { return selectedId == 0 || atomicCastTicks > 0; }
+    public static void resetCast() { atomicCastTicks = 0; }
     public static void clientTick() {
+        if (atomicCastTicks > 0) atomicCastTicks--;
         for (int i = 0; i < cooldowns.length; i++) if (cooldowns[i] > 0) cooldowns[i]--;
     }
     private ClientAbilityState() {}

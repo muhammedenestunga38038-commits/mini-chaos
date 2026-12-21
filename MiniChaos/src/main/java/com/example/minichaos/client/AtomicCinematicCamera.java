@@ -127,7 +127,7 @@ public final class AtomicCinematicCamera {
         anchor.setXRot(camPitch);
     }
 
-    /** Eased 16-tick camera rail back to the player's original view after the last frame. */
+    /** Eased 24-tick camera rail back to the player's original view after the last frame. */
     private static void tickReturn(Minecraft mc) {
         if (mc.player == null || mc.level == null || anchor == null) { restore(mc); return; }
         if (restoreTicks < 0) {
@@ -143,7 +143,7 @@ public final class AtomicCinematicCamera {
             };
         }
         restoreTicks++;
-        float amount = smooth(restoreTicks / 16.0F);
+        float amount = smooth(restoreTicks / 24.0F);
         smoothPos = restoreStart.lerp(restoreTarget, amount);
         Vec3 look = mc.player.getEyePosition();
         Vec3 delta = look.subtract(smoothPos);
@@ -155,7 +155,7 @@ public final class AtomicCinematicCamera {
         anchor.setYRot(camYaw);
         anchor.setXRot(camPitch);
         fovMultiplier = lerp(fovMultiplier, 1.0F, 0.24F);
-        if (restoreTicks >= 16) {
+        if (restoreTicks >= 24) {
             restore(mc);
         }
     }

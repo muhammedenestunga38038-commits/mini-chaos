@@ -11,8 +11,8 @@ public final class MiniChaosClientConfig {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("visuals");
         VFX_QUALITY = builder
-                .comment("Visual quality: 0 = performance, 1 = balanced (recommended), 2 = cinematic detail.")
-                .defineInRange("ultimate_vfx_quality", 1, 0, 2);
+                .comment("Visual quality: 0 = performance, 1 = balanced (recommended), 2 = cinematic / high-detail rendering (default).")
+                .defineInRange("ultimate_vfx_quality", 2, 0, 2);
         builder.pop();
         CLIENT_SPEC = builder.build();
     }

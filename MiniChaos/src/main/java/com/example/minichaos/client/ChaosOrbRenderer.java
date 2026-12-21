@@ -118,6 +118,9 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
 
     private static boolean isAtomicSwordForm(ItemStack stack, Minecraft minecraft) {
         if (minecraft.level == null || stack.isEmpty()) return false;
+        // Selected in the menu (or just cast): the local player's orb is already the sword.
+        if (ClientAbilityState.isAtomicReady() && minecraft.player != null
+                && minecraft.player.getMainHandItem() == stack) return true;
         for (java.util.Map.Entry<Integer, AtomicVfx.Effect> entry : AtomicVfx.active().entrySet()) {
             net.minecraft.world.entity.Entity entity = minecraft.level.getEntity(entry.getKey());
             if (entity instanceof net.minecraft.world.entity.player.Player player
@@ -195,8 +198,9 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
                 {tipX,yTip,tipZ}};
         int[][] faces={{0,1,4},{1,2,4},{2,3,4},{3,0,4},{0,3,2,1}};
         for (int[] face:faces) {
-            for (int idx:face) {
-                float[] q=p[idx];
+            // QUADS buffer: triangular faces repeat their last corner.
+            for (int k=0; k<4; k++) {
+                float[] q=p[face[Math.min(k, face.length-1)]];
                 out.vertex(m,q[0],q[1],q[2]).color(r,g,b,255)
                         .uv((q[0]+0.5F),(q[1]+0.5F)).overlayCoords(overlay).uv2(light)
                         .normal(n,0.0F,0.0F,1.0F).endVertex();

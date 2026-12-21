@@ -38,7 +38,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 35-second Hollow Purple cinematic. The server owns damage and terrain changes;
+ * 35-second Hollow Purple cinematic. The server owns sphere movement, damage and terrain changes;
  * clients render only the synchronized visual presentation.
  */
 @Mod.EventBusSubscriber(modid=MiniChaos.MOD_ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
@@ -50,9 +50,9 @@ public final class HollowPurpleManager {
     private static final double PROJECTILE_RANGE = 66.0D;
     private static final double PROJECTILE_RADIUS = 2.42D;
     // Slow enough for the entire 66-block sphere travel to read clearly on screen.
-    private static final int BEAM_GROW_TICKS = 139;
+    private static final int PROJECTILE_TRAVEL_TICKS = 139;
     private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
-    private static final List<BlockPos> BEAM_OFFSETS = buildBeamOffsets();
+    private static final List<BlockPos> SPHERE_SWEEP_OFFSETS = buildSphereSweepOffsets();
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
     private static final Map<UUID, TerrainJob> TERRAIN_JOBS = new ConcurrentHashMap<>();
 
@@ -136,18 +136,20 @@ public final class HollowPurpleManager {
         if (s.stage == 4) {
             if (!s.projectileStopped) {
                 double desiredDistance = 3.0D + (PROJECTILE_RANGE - 3.0D)
-                        * smooth(projectionAge / (double) BEAM_GROW_TICKS);
+                        * smooth(projectionAge / (double) PROJECTILE_TRAVEL_TICKS);
                 boolean hitWall = advanceProjectile((ServerLevel) p.level(), p, s,
                         s.projectileDistance, Math.max(s.projectileDistance, desiredDistance));
                 if (hitWall) {
                     s.projectileStopped = true;
                     s.impactAge = 0;
-                } else if (projectionAge >= BEAM_GROW_TICKS) {
+                } else if (projectionAge >= PROJECTILE_TRAVEL_TICKS) {
                     s.projectileDistance = PROJECTILE_RANGE;
                     s.projectileStopped = true;
                     s.impactAge = 0;
                 }
             } else if (s.impactAge >= 0) {
+                // If a wall is reached early, impact begins at the real collision point
+                // and continues through the remainder of the travel/aftermath presentation.
                 s.impactAge++;
             }
             updateHollowTerrainFront((ServerLevel) p.level(), s, s.projectileDistance);
@@ -163,8 +165,8 @@ public final class HollowPurpleManager {
             }
         }
         if (s.stage == 5) {
-            // Defensive terminal guard: the projectile must always enter the impact
-            // scene at its last authoritative position, never silently vanish.
+            // Continue the same impact clock into the aftermath phase; do not reset it
+            // when the six-stage timeline crosses from flight into the final scene.
             if (!s.projectileStopped) {
                 s.projectileStopped = true;
                 s.impactAge = 0;
@@ -294,15 +296,15 @@ public final class HollowPurpleManager {
         }
     }
 
-    /** Starts a single ordered terrain job; its allowed forward depth follows the beam front. */
+    /** Starts a single ordered terrain job; its allowed forward depth follows the projectile front. */
     private static void updateHollowTerrainFront(ServerLevel level, State state, double frontDistance) {
         if (!MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get()) return;
         if (!state.terrainJobStarted) {
             state.terrainJobStarted = true;
-            Vec3 beamStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
+            Vec3 projectileStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
             UUID id = UUID.randomUUID();
             state.terrainJobId = id;
-            TERRAIN_JOBS.put(id, new TerrainJob(level, BlockPos.containing(beamStart), state));
+            TERRAIN_JOBS.put(id, new TerrainJob(level, BlockPos.containing(projectileStart), state));
         }
         TerrainJob job = state.terrainJobId == null ? null : TERRAIN_JOBS.get(state.terrainJobId);
         if (job != null) {
@@ -311,9 +313,9 @@ public final class HollowPurpleManager {
         }
     }
 
-    /** Precomputed cylinder along local +Z; rotate it to the caster's facing during processing. */
-    private static List<BlockPos> buildBeamOffsets() {
-        // A compact rounded corridor matching the visible beam envelope plus a modest terminal cap.
+    /** Precomputed swept-sphere block envelope along local +Z; rotate it to the caster's facing during processing. */
+    private static List<BlockPos> buildSphereSweepOffsets() {
+        // A compact rounded corridor matching the visible sphere sweep envelope plus a modest terminal cap.
         java.util.Set<BlockPos> unique = new HashSet<>();
         int length=(int)PROJECTILE_RANGE;
         int width=(int)Math.ceil(PROJECTILE_RADIUS);
@@ -341,7 +343,7 @@ public final class HollowPurpleManager {
 
     /**
      * Terrain edits continue independently after the visual cast finishes. A shared tick budget
-     * prevents multiple simultaneous beams from multiplying server work without a bound.
+     * prevents multiple simultaneous projectile paths from multiplying server work without a bound.
      */
     @SubscribeEvent
     public static void processTerrainJobs(TickEvent.ServerTickEvent event) {
@@ -387,7 +389,7 @@ public final class HollowPurpleManager {
                 }
                 offset = job.retryOffsets.get(job.retryCursor++);
             } else {
-                if (job.cursor >= BEAM_OFFSETS.size()) {
+                if (job.cursor >= SPHERE_SWEEP_OFFSETS.size()) {
                     if (job.deferredOffsets.isEmpty()) {
                         job.finished = true;
                         break;
@@ -399,7 +401,7 @@ public final class HollowPurpleManager {
                     job.retryPass = true;
                     continue;
                 }
-                offset = BEAM_OFFSETS.get(job.cursor++);
+                offset = SPHERE_SWEEP_OFFSETS.get(job.cursor++);
                 if (offset.getZ() > Math.ceil(job.frontLimit)) {
                     job.cursor--;
                     break;
@@ -420,7 +422,7 @@ public final class HollowPurpleManager {
             BlockState state = job.level.getBlockState(pos);
             if (!state.isAir() && !state.hasBlockEntity()
                     && state.getDestroySpeed(job.level, pos) >= 0.0F) {
-                // Terrain removal follows the visible beam front, skips block entities and
+                // Terrain removal follows the visible projectile front, skips block entities and
                 // unbreakable blocks, and creates no drops or neighbor-update cascade.
                 job.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }

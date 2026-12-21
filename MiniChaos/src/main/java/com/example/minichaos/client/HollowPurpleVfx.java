@@ -5,7 +5,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Client-side state for the six-stage Hollow Purple formation and projectile. */
 public final class HollowPurpleVfx {
-    private static final int[] STAGE_START = {0, 90, 180, 280, 420, 560};
 
     public static final class Effect {
         public final int entityId, stage, elapsed;
@@ -24,15 +23,14 @@ public final class HollowPurpleVfx {
             this.projectileStopped = projectileStopped; this.impactAge = impactAge;
         }
 
-        /** Total ability clock, interpolated between packets. */
+        /** Stage-local clock, interpolated between packets. The server packet already subtracts
+         * the phase start before sending elapsedTicks; subtracting it again froze every phase at 0. */
         public float ageTicks() {
             return elapsed + (System.nanoTime() - receivedNanos) / 50_000_000.0F;
         }
 
-        /** Stage-local clock. Every renderer phase must use this, never the total 700-tick clock. */
         public float stageAgeTicks() {
-            int start = stage >= 0 && stage < STAGE_START.length ? STAGE_START[stage] : 0;
-            return Math.max(0.0F, ageTicks() - start);
+            return Math.max(0.0F, ageTicks());
         }
 
         /**

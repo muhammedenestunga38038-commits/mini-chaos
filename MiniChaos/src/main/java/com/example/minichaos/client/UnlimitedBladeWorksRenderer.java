@@ -496,8 +496,16 @@ public final class UnlimitedBladeWorksRenderer {
         float alpha = fieldAlpha * reveal;
 
         // A deep violet aperture gives the portal readable volume instead of a flat gold ring.
-        drawEllipticPortalAperture(b, m, center, right, up, rx * 0.88D, ry * 0.88D,
-                0.035F, 0.008F, 0.12F, alpha * 0.34F, age * 0.055D);
+        // Three nested translucent depth planes turn the aperture into a small spatial
+        // window rather than a flat purple disc. Counter-rotation creates readable parallax.
+        drawEllipticPortalAperture(b, m, back, right, up, rx * 0.88D, ry * 0.88D,
+                0.035F, 0.008F, 0.12F, alpha * 0.30F, age * 0.055D);
+        drawEllipticPortalAperture(b, m, center.add(normal.scale(0.025D)), right, up,
+                rx * 0.68D, ry * 0.70D, 0.075F, 0.018F, 0.22F,
+                alpha * 0.28F, -age * 0.082D);
+        drawEllipticPortalAperture(b, m, front.add(normal.scale(0.04D)), right, up,
+                rx * 0.34D, ry * 0.36D, 0.28F, 0.12F, 0.46F,
+                alpha * 0.22F, age * 0.12D);
         drawEllipticPortalTorus(b, m, front, right, up, normal, rx, ry, 0.105D,
                 1.0F, 0.66F, 0.22F, alpha * 1.00F, age * 0.035D);
         drawEllipticPortalTorus(b, m, back, right, up, normal, rx * 0.90D, ry * 0.91D, 0.045D,
@@ -532,14 +540,54 @@ public final class UnlimitedBladeWorksRenderer {
         // A restrained spiral is visible inside the aperture, while the sword emerges
         // through its centre on the exact server-authored trajectory.
         Vec3 previous = center.add(right.scale(rx * 0.52D));
-        for (int step = 1; step <= 18; step++) {
-            double u = step / 18.0D;
+        for (int step = 1; step <= 28; step++) {
+            double u = step / 28.0D;
             double a = age * 0.09D + u * Math.PI * 3.4D;
             double r = (1.0D - u) * Math.min(rx, ry) * 0.66D;
             Vec3 next = center.add(right.scale(Math.cos(a) * r))
                     .add(up.scale(Math.sin(a) * r * 1.35D)).add(normal.scale(0.025D * Math.sin(a * 2.0D)));
             segment(b, m, previous, next, 0.018D, 0.82F, 0.45F, 0.17F, alpha * 0.55F);
             previous = next;
+        }
+        drawPortalBloom(b, m, center, front, right, up, normal, rx, ry, age, alpha);
+    }
+
+    /** Gold aperture bloom and radial seal marks make the sword's departure legible. */
+    private static void drawPortalBloom(BufferBuilder b, Matrix4f m, Vec3 center, Vec3 front,
+                                        Vec3 right, Vec3 up, Vec3 normal,
+                                        double rx, double ry, float age, float alpha) {
+        float emergence = 1.0F - smooth((age - 1.2F) / 4.8F);
+        float close = smooth((age - 10.5F) / 6.5F);
+        float flare = Math.max(0.0F, emergence) * (1.0F - close);
+        // Two inner ellipses rotate opposite ways to create depth behind the outer gate rim.
+        drawEllipticPortalTorus(b, m, front.add(normal.scale(0.035D)), right, up, normal,
+                rx * 0.61D, ry * 0.63D, 0.027D, 1.0F, 0.82F, 0.42F,
+                alpha * 0.56F, age * 0.095D);
+        drawEllipticPortalTorus(b, m, center.subtract(normal.scale(0.055D)), right, up, normal,
+                rx * 0.43D, ry * 0.46D, 0.020D, 0.91F, 0.56F, 0.19F,
+                alpha * 0.38F, -age * 0.12D);
+
+        // A short, bright opening flash points down the actual server projectile direction.
+        if (flare > 0.01F) {
+            Vec3 flashEnd = center.add(normal.scale(0.62D + 0.52D * (1.0D - flare)));
+            segment(b, m, center.add(up.scale(0.10D)), flashEnd.add(up.scale(0.10D)),
+                    0.060D, 1.0F, 0.92F, 0.67F, alpha * 0.82F * flare);
+            segment(b, m, center.subtract(up.scale(0.10D)), flashEnd.subtract(up.scale(0.10D)),
+                    0.042D, 1.0F, 0.66F, 0.25F, alpha * 0.70F * flare);
+        }
+
+        // Eight inner spokes pulse sequentially; they stay inside the aperture and never
+        // become a beam stretching down the projectile's flight path.
+        for (int ray = 0; ray < 8; ray++) {
+            double a = ray * Math.PI * 0.25D + age * 0.035D;
+            double inner = 0.22D + 0.10D * Math.sin(age * 0.72D + ray);
+            Vec3 from = center.add(right.scale(Math.cos(a) * rx * inner))
+                    .add(up.scale(Math.sin(a) * ry * inner));
+            Vec3 to = center.add(right.scale(Math.cos(a) * rx * 0.76D))
+                    .add(up.scale(Math.sin(a) * ry * 0.76D)).add(normal.scale(0.035D));
+            float rayPulse = 0.52F + 0.48F * (float) Math.sin(age * 0.55D + ray * 1.4D);
+            segment(b, m, from, to, 0.018D, 1.0F, 0.79F, 0.34F,
+                    alpha * (0.20F + 0.28F * rayPulse));
         }
     }
 

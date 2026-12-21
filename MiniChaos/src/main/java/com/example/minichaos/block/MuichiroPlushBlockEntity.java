@@ -6,7 +6,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
-/** Animated seated plush; culling bounds enclose the full head and hanging hair. */
+/** Render bounds for the complete seated chibi plush, including its layered side/rear hair. */
 public final class MuichiroPlushBlockEntity extends BlockEntity {
     public MuichiroPlushBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MUICHIRO_PLUSH.get(), pos, state);
@@ -14,9 +14,10 @@ public final class MuichiroPlushBlockEntity extends BlockEntity {
 
     @Override
     public AABB getRenderBoundingBox() {
-        // Bounds include the rounded ears, layered crown and long side/rear locks.
-        return new AABB(worldPosition.getX() + 0.02D, worldPosition.getY() - 0.02D,
-                worldPosition.getZ() + 0.02D, worldPosition.getX() + 0.98D,
-                worldPosition.getY() + 1.40D, worldPosition.getZ() + 0.98D);
+        // The revised plush is about 0.72 blocks wide, 0.60 deep and 0.92 high.
+        // Keep a small margin for head/hair sway without oversized debug boxes.
+        return new AABB(worldPosition.getX() + 0.10D, worldPosition.getY() - 0.02D,
+                worldPosition.getZ() + 0.12D, worldPosition.getX() + 0.90D,
+                worldPosition.getY() + 0.98D, worldPosition.getZ() + 0.88D);
     }
 }

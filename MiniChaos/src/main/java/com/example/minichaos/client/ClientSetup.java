@@ -30,6 +30,7 @@ public final class ClientSetup {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null || minecraft.level == null) {
                 ClientAbilityState.clearSelection();
+                ClientAbilityState.resetCast();
                 clearVisualState();
                 observedLevel = null;
                 return;
@@ -43,6 +44,7 @@ public final class ClientSetup {
             ClientAbilityState.clientTick();
             if (!minecraft.player.getMainHandItem().is(ModItems.CHAOS_ORB.get())) {
                 if (ClientAbilityState.selectedId() >= 0) ClientAbilityState.clearSelection();
+                ClientAbilityState.resetCast();
                 if (minecraft.screen instanceof AbilityMenuScreen) minecraft.setScreen(null);
             }
         }
@@ -66,6 +68,7 @@ public final class ClientSetup {
                 event.setCanceled(true);
                 event.setSwingHand(false);
                 ModNetwork.CHANNEL.sendToServer(new ActivateSelectedAbilityPacket());
+                if (ClientAbilityState.selectedId() == 0) ClientAbilityState.startAtomicCast();
                 ClientAbilityState.clearSelection();
             }
         }

@@ -2,6 +2,6 @@
   "credit": "Mini Chaos — custom animated seated plush is rendered by MuichiroPlushRenderer",
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "mini_chaos:entity/plush_fleece_rev29"
+    "particle": "mini_chaos:block/muichiro_plush_particle"
   }
 }
