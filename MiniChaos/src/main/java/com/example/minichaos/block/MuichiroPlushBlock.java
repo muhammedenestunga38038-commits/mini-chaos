@@ -21,7 +21,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class MuichiroPlushBlock extends HorizontalDirectionalBlock implements EntityBlock {
     // One coherent silhouette keeps the selection/collision outline from appearing
     // as several stacked wire boxes around the plush. The model itself remains rounded.
-    private static final VoxelShape SHAPE = Shapes.box(0.13D, 0.0D, 0.18D, 0.87D, 0.94D, 0.82D);
+    private static final VoxelShape SHAPE = Shapes.box(0.23D, 0.0D, 0.23D, 0.77D, 0.66D, 0.77D);
 
     public MuichiroPlushBlock(Properties properties) {
         super(properties);

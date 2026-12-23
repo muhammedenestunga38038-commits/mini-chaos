@@ -41,6 +41,10 @@ public final class MuichiroPlushModel {
         Map<String, ResourceLocation> map = new LinkedHashMap<>();
         map.put("plush", texture("muichiro_plush_atlas.png"));
         map.put("face", texture("muichiro_plush_face_open.png"));
+        map.put("lid", texture("muichiro_plush_face_lid.png"));
+        map.put("fuzz", texture("muichiro_plush_fuzz.png"));
+        map.put("hair", texture("muichiro_plush_hair.png"));
+        map.put("hairfuzz", texture("muichiro_plush_hairfuzz.png"));
         MATERIALS = Collections.unmodifiableMap(map);
     }
 
@@ -61,6 +65,7 @@ public final class MuichiroPlushModel {
 
     private static MuichiroPlushModel load() {
         List<float[]> positions = new ArrayList<>();
+        List<Float> shades = new ArrayList<>(); // baked contact shadow per vertex
         List<float[]> uvs = new ArrayList<>();
         List<float[]> normals = new ArrayList<>();
         Map<String, PartBuilder> builders = new LinkedHashMap<>();
@@ -88,6 +93,7 @@ public final class MuichiroPlushModel {
                     } else if (line.startsWith("v ")) {
                         String[] t = line.split("\\s+");
                         positions.add(new float[]{Float.parseFloat(t[1]), Float.parseFloat(t[2]), Float.parseFloat(t[3])});
+                        shades.add(t.length >= 5 ? Float.parseFloat(t[4]) : 1.0F);
                     } else if (line.startsWith("vt ")) {
                         String[] t = line.split("\\s+");
                         // OBJ puts V=0 at the bottom; Minecraft textures put it at the top.
@@ -110,7 +116,7 @@ public final class MuichiroPlushModel {
                             float[] p = positions.get(pi);
                             float[] uv = ti >= 0 ? uvs.get(ti) : new float[]{0, 0};
                             float[] n = ni >= 0 ? normals.get(ni) : new float[]{0, 1, 0};
-                            face[i] = new ObjVertex(p[0], p[1], p[2], uv[0], uv[1], n[0], n[1], n[2]);
+                            face[i] = new ObjVertex(p[0], p[1], p[2], uv[0], uv[1], n[0], n[1], n[2], shades.get(pi));
                         }
                         // Entity render types draw QUADS: a triangle repeats its last corner.
                         for (int i = 1; i < face.length - 1; i += 2) {
@@ -151,19 +157,26 @@ public final class MuichiroPlushModel {
     }
 
     public void render(PoseStack pose, MultiBufferSource buffers, int packedLight,
-                       boolean blink, boolean smile, float age) {
+                       float blink, boolean smile, float age, boolean fuzz) {
         if (parts.isEmpty()) return;
+        // Eyelids are eight pre-shaped frames that hug the face; only the current one is drawn.
+        int frame = Math.round(Math.max(0.0F, Math.min(1.0F, blink)) * 8.0F);
+        String lid = "head_lid_" + frame;
         for (MeshPart part : parts) {
+            // The fibre shell is only worth drawing up close.
+            if (!fuzz && part.material.endsWith("fuzz")) continue;
+            if (part.name.startsWith("head_lid_")
+                    && !(part.name.equals(lid) || part.name.equals(lid + "_lash"))) continue;
             pose.pushPose();
             applyPartPose(pose, part, age);
-            ResourceLocation materialTexture = textureFor(part.material, blink, smile);
-            RenderType renderType = RenderType.entityCutoutNoCull(materialTexture);
+            ResourceLocation materialTexture = textureFor(part.material, smile);
+            RenderType renderType = PlushRenderTypes.get(materialTexture);
             VertexConsumer out = buffers.getBuffer(renderType);
             Matrix4f matrix = pose.last().pose();
             Matrix3f normalMatrix = pose.last().normal();
             for (ObjVertex v : part.vertices) {
                 out.vertex(matrix, v.x / 16.0F, v.y / 16.0F, v.z / 16.0F)
-                        .color(1.0F, 1.0F, 1.0F, 1.0F)
+                        .color(v.shade, v.shade, v.shade, 1.0F)
                         .uv(v.u, v.v)
                         .overlayCoords(OverlayTexture.NO_OVERLAY)
                         .uv2(packedLight)
@@ -202,11 +215,8 @@ public final class MuichiroPlushModel {
         pose.translate(-x / 16.0F, -y / 16.0F, -z / 16.0F);
     }
 
-    private static ResourceLocation textureFor(String material, boolean blink, boolean smile) {
-        if ("face".equals(material)) {
-            if (blink) return texture("muichiro_plush_face_blink.png");
-            if (smile) return texture("muichiro_plush_face_smile.png");
-        }
+    private static ResourceLocation textureFor(String material, boolean smile) {
+        if (smile && "face".equals(material)) return texture("muichiro_plush_face_smile.png");
         return MATERIALS.getOrDefault(material, MATERIALS.get("plush"));
     }
 
@@ -222,7 +232,7 @@ public final class MuichiroPlushModel {
         PartBuilder(String name) { this.name = name; }
     }
 
-    private record ObjVertex(float x, float y, float z, float u, float v, float nx, float ny, float nz) { }
+    private record ObjVertex(float x, float y, float z, float u, float v, float nx, float ny, float nz, float shade) { }
     private record MeshPart(String name, String material, float pivotX, float pivotY, float pivotZ,
                             List<ObjVertex> vertices) { }
 }

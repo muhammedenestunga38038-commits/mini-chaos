@@ -1,4 +1,12 @@
 newmtl face
 map_Kd ../../textures/entity/muichiro_plush_face_open.png
+newmtl lid
+map_Kd ../../textures/entity/muichiro_plush_face_lid.png
 newmtl plush
 map_Kd ../../textures/entity/muichiro_plush_atlas.png
+newmtl hair
+map_Kd ../../textures/entity/muichiro_plush_hair.png
+newmtl fuzz
+map_Kd ../../textures/entity/muichiro_plush_fuzz.png
+newmtl hairfuzz
+map_Kd ../../textures/entity/muichiro_plush_hairfuzz.png

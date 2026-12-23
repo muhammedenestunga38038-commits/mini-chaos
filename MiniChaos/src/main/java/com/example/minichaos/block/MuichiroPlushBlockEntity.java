@@ -14,10 +14,9 @@ public final class MuichiroPlushBlockEntity extends BlockEntity {
 
     @Override
     public AABB getRenderBoundingBox() {
-        // The revised plush is about 0.72 blocks wide, 0.60 deep and 0.92 high.
-        // Keep a small margin for head/hair sway without oversized debug boxes.
-        return new AABB(worldPosition.getX() + 0.10D, worldPosition.getY() - 0.02D,
-                worldPosition.getZ() + 0.12D, worldPosition.getX() + 0.90D,
-                worldPosition.getY() + 0.98D, worldPosition.getZ() + 0.88D);
+        // The plush is 0.65 blocks tall and about half a block wide; small margin for sway.
+        return new AABB(worldPosition.getX() + 0.15D, worldPosition.getY() - 0.02D,
+                worldPosition.getZ() + 0.15D, worldPosition.getX() + 0.85D,
+                worldPosition.getY() + 0.72D, worldPosition.getZ() + 0.85D);
     }
 }
