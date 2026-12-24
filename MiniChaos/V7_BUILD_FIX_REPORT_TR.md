@@ -1,31 +1,29 @@
-# Mini Chaos V7 — Derleme Hatası Düzeltme Raporu
+# Mini Chaos V7 — GitHub Actions Derleme Düzeltmesi
 
-## Tespit edilen kök neden
+## CI hatasının gerçek nedeni
 
-`src/main/java/com/example/minichaos/client/vfx/VfxPipeline.java` içindeki `HdrTarget`, Minecraft 1.20.1 / Forge 47.2.0 tarafındaki `com.mojang.blaze3d.pipeline.RenderTarget.createBuffers(int, int, boolean)` metodunu `@Override` etmeye çalışıyordu.
+Kullanıcının paylaştığı GitHub Actions çıktısında `:compileJava` aşamasında toplam 6 adet `cannot find symbol` hatası var. Hataların tamamı şu üç eski kaynak dosyadaki `fx.stageAgeTicks()` çağrılarından geliyor:
 
-Bu metod `RenderTarget` sınıfında package-private erişime sahip. Modun `com.example.minichaos...` paketi, Minecraft'ın `com.mojang.blaze3d.pipeline` paketinden farklı olduğu için bu metot mod sınıfından override edilemez. Bu nedenle Java derlemesi başarısız olur.
+- `HollowPurpleSixStageRenderer.java` (1 çağrı)
+- `HollowPurpleRenderer.java` (1 çağrı)
+- `HollowPurpleCinematicCamera.java` (4 çağrı)
+
+V7 ZIP'inin kendi kaynak ağacında bu üç dosya bulunmuyor. V7, Hollow Purple görüntüsünü ortak `VfxPipeline` / `VfxLayers` hattına; kamera ve sinematik yönetimini de yeni cinematic sistemine taşımış. Sorun, V7 ZIP'i mevcut GitHub checkout klasörünün üzerine çıkarıldığında önceki sürümden kalan bu eski `.java` dosyalarının derlemeye dahil edilmesi.
 
 ## Uygulanan düzeltme
 
-- `HdrTarget.createBuffers(...)` override metodu kaldırıldı.
-- HDR renk dokusu, `TextureTarget` kurucusu framebuffer ve renk dokusunu oluşturduktan hemen sonra RGBA16F olarak yeniden tahsis ediliyor.
-- Önceden bağlı olan OpenGL 2D texture ID'si işlem öncesinde kaydedilip işlem sonunda geri yükleniyor.
-- Linear texture filtering korunuyor.
-- HDR render target tasarımı ve VFX pipeline akışı korunuyor.
+- `build.gradle` içindeki mevcut `removeObsoleteGateOfBabylonSources` temizleme görevine üç eski Hollow Purple sınıfı için tam dosya adı filtreleri eklendi.
+- Görev zaten `compileJava` öncesinde çalıştığı için, var olan checkout üzerinde kalmış bu dosyalar derlemeden önce silinecek.
+- Eski renderer/camera sınıflarını V7'ye taşımadım ve onlara yapay `stageAgeTicks()` metodu eklemedim. Bu, V7'nin yeni VFX hattıyla çift çizim ve kamera çakışması riskini önler.
+- Önceki ara düzeltmede değiştirilmiş `VfxPipeline.java`, orijinal V7 ZIP'indeki sürüme geri alındı. Paylaşılan CI logunda bu dosyaya ait derleme hatası yoktu; dolayısıyla gerçek sorunu çözmek için gereksiz HDR kod değişikliği bırakılmadı.
 
-## Değiştirilen dosya
+## Korunan alanlar
 
-- `src/main/java/com/example/minichaos/client/vfx/VfxPipeline.java`
-
-## Değiştirilmeyen sistemler
-
-Cosmic Atomic, Hollow Purple, Unlimited Blade Works, sinematik zaman çizelgeleri, ağ paketleri, hasar değerleri, yetenek süreleri ve Muyi peluş model/dokuları değiştirilmedi.
+Cosmic Atomic, Hollow Purple V7 VFX zaman çizelgesi, Unlimited Blade Works, hasar değerleri, yetenek süreleri, ağ paketleri, Muyi modeli/dokuları ve shader kaynakları değiştirilmedi. `VfxPipeline.java` orijinal V7 içeriğiyle birebir geri yüklendi.
 
 ## Doğrulama durumu
 
-- Java kaynakları üzerinde bağımlılıksız sözdizimi taraması yapıldı; Minecraft/Forge sınıfları mevcut olmadığından tam tip denetimi yapılamadı.
-- Forge 1.20.1 / 47.2.0 `RenderTarget` API dokümantasyonundaki `createBuffers` erişim düzeyi kontrol edildi.
-- Gradle `clean build` bu çalışma ortamında çalıştırılamadı; ortamda Gradle/Gradle Wrapper ve ForgeGradle bağımlılık önbelleği yok, ayrıca dağıtım sunucularına ağ erişimi bulunmuyor.
-
-Bu nedenle düzeltme, tespit edilen Java erişim/override hatasını giderir; fakat yeni GitHub Actions çalışması başarılı olmadan tüm V7 derlemesinin geçtiği iddia edilmez.
+- CI logundaki altı hatanın kaynak dosyaları ve çağrıları doğrulandı.
+- V7 ZIP'inde üç eski sınıfın bulunmadığı doğrulandı.
+- Gradle temizleme görevinin `compileJava` öncesinde çalıştığı doğrulandı.
+- Bu ortamda `gradle` ve Gradle Wrapper bulunmadığından `gradle clean build` çalıştırılamadı. Bu nedenle yeni GitHub Actions koşusu başarılı olmadan derlemenin geçtiği iddia edilmez.

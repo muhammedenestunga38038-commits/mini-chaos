@@ -39,17 +39,15 @@ public final class VfxPipeline {
     private static final class HdrTarget extends TextureTarget {
         HdrTarget(int width, int height) {
             super(width, height, false, Minecraft.ON_OSX);
+        }
 
-            // RenderTarget.createBuffers is package-private in Minecraft 1.20.1,
-            // so it cannot be overridden from this mod package. TextureTarget's
-            // constructor has already created and attached the colour texture;
-            // redefining that attached texture's storage keeps the framebuffer
-            // attachment intact while upgrading it to floating-point HDR.
-            int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        @Override
+        public void createBuffers(int width, int height, boolean clearError) {
+            super.createBuffers(width, height, clearError);
             RenderSystem.bindTexture(getColorTextureId());
             GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, width, height, 0,
                     GL11.GL_RGBA, GL11.GL_FLOAT, null);
-            RenderSystem.bindTexture(previousTexture);
+            RenderSystem.bindTexture(0);
             setFilterMode(GL11.GL_LINEAR);
         }
     }
