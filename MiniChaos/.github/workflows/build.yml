@@ -1,0 +1,30 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+      # Creates gradlew, gradlew.bat and the wrapper jar, then builds with them.
+      - run: gradle wrapper --gradle-version 8.8
+      - run: ./gradlew build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mini_chaos-jar
+          path: build/libs/*.jar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gradle-wrapper
+          include-hidden-files: true
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/

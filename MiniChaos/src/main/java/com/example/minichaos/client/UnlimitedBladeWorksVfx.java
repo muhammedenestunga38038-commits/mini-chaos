@@ -32,6 +32,7 @@ public final class UnlimitedBladeWorksVfx {
         public final int projectileId;
         public final int modelStyle;
         public final int sourceMonumentIndex;
+        public final Vec3 spawnPosition; // where this blade's gate opens
         private Vec3 position;
         private Vec3 velocity;
         private final long launchedAt = System.nanoTime();
@@ -45,6 +46,7 @@ public final class UnlimitedBladeWorksVfx {
             this.projectileId = projectileId;
             this.modelStyle = Math.floorMod(modelStyle, 7);
             this.sourceMonumentIndex = sourceMonumentIndex;
+            this.spawnPosition = position;
             this.position = position;
             this.velocity = velocity;
         }
@@ -132,7 +134,7 @@ public final class UnlimitedBladeWorksVfx {
             SWORDS.entrySet().removeIf(entry -> entry.getValue().ownerEntityId == id);
             UnlimitedBladeWorksRenderer.removeTerrainCache(id);
             if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.getId() == id) {
-                UnlimitedBladeWorksCinematicCamera.restoreNow();
+                com.example.minichaos.client.cinematic.CinematicDirector.restoreNow();
             }
             return;
         }
@@ -158,7 +160,7 @@ public final class UnlimitedBladeWorksVfx {
         ACTIVE.clear();
         SWORDS.clear();
         UnlimitedBladeWorksRenderer.clearTerrainCache();
-        UnlimitedBladeWorksCinematicCamera.restoreNow();
+        com.example.minichaos.client.cinematic.CinematicDirector.restoreNow();
     }
 
     private UnlimitedBladeWorksVfx() {}

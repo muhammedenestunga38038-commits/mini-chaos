@@ -32,6 +32,12 @@ public final class ChaosOrbItem extends Item {
             public BlockEntityWithoutLevelRenderer getCustomRenderer() {
                 return ClientRendererHolder.INSTANCE;
             }
+
+            @Override
+            public net.minecraft.client.model.HumanoidModel.ArmPose getArmPose(
+                    net.minecraft.world.entity.LivingEntity entity, InteractionHand hand, ItemStack stack) {
+                return com.example.minichaos.client.cinematic.CastPoses.pose(entity, stack);
+            }
         });
     }
 

@@ -437,40 +437,18 @@ public final class UnlimitedBladeWorksRenderer {
             double y = cache != null && cache.swordHeightValid[i] ? cache.swordHeights[i] : -0.15D;
             double yaw = angle * 0.47D + (i % 7) * 0.23D;
             double lean = ((i % 9) - 4) * 0.052D;
-            Vec3 sourceWorld = new Vec3(fx.x + x, fx.y + y + 1.42D, fx.z + z);
-            float sourceAlpha = 1.0F;
-            // Fade the exact decorative source as its matched attack sword lifts away.
-            // This makes the launched model read as leaving a field sword, not duplicating
-            // itself beside an unchanged monument.
-            for (UnlimitedBladeWorksVfx.SwordView launched : activeSwords.values()) {
-                if (launched.ownerEntityId != fx.entityId || launched.sourceMonumentIndex != i
-                        || launched.removing()) continue;
-                double separation = launched.currentPosition().distanceTo(sourceWorld);
-                sourceAlpha = Math.min(sourceAlpha, smooth((float)(separation / 4.2D)));
-            }
-            if (sourceAlpha <= 0.015F) continue;
             drawDecorativeSword(b, m, new Vec3(x, y, z), yaw, lean,
                     5.4D + (i % 6) * 0.82D, i % 7, age,
-                    alpha * (0.74F + (i % 5) * 0.045F) * sourceAlpha);
+                    alpha * (0.74F + (i % 5) * 0.045F));
         }
 
-        // Each real projectile opens a gold-edged aperture at the exact decorative
-        // monument index carried by the server packet. The portal is time-locked to
-        // the original spawn clock, not the repeating position-correction packets.
+        // One gate per attack blade, anchored where the server spawned it.
         for (UnlimitedBladeWorksVfx.SwordView launched : activeSwords.values()) {
             if (launched.ownerEntityId != fx.entityId || launched.removing()) continue;
-            int sourceIndex = launched.sourceMonumentIndex;
             float portalAge = launched.portalAgeTicks();
-            if (sourceIndex < 0 || sourceIndex >= SWORD_COUNT || portalAge < 0.0F || portalAge > 18.0F) continue;
-            double sourceAngle = sourceIndex * 2.399963229728653D;
-            double sourceRadius = 13.0D + (sourceIndex % 9) * 7.15D + (sourceIndex % 4) * 1.2D;
-            double sourceX = Math.cos(sourceAngle) * sourceRadius;
-            double sourceZ = Math.sin(sourceAngle) * sourceRadius;
-            double sourceY = cache != null && cache.swordHeightValid[sourceIndex]
-                    ? cache.swordHeights[sourceIndex] : -0.15D;
-            Vec3 direction = launched.currentVelocity().normalize();
-            drawGoldenSwordPortal(b, m, new Vec3(sourceX, sourceY + 1.42D, sourceZ),
-                    direction, portalAge, alpha);
+            if (portalAge < 0.0F || portalAge > 24.0F) continue;
+            Vec3 gate = launched.spawnPosition.subtract(fx.x, fx.y, fx.z); // field-local space
+            drawGoldenSwordPortal(b, m, gate, launched.currentVelocity().normalize(), portalAge, alpha);
         }
     }
 
@@ -478,7 +456,7 @@ public final class UnlimitedBladeWorksRenderer {
     private static void drawGoldenSwordPortal(BufferBuilder b, Matrix4f m, Vec3 center,
                                               Vec3 travelDirection, float age, float fieldAlpha) {
         float open = smooth(age / 2.8F);
-        float close = 1.0F - smooth((age - 11.0F) / 6.5F);
+        float close = 1.0F - smooth((age - 17.0F) / 6.5F);
         float reveal = Math.max(0.0F, Math.min(1.0F, open * close));
         if (reveal <= 0.008F) return;
 
@@ -557,7 +535,7 @@ public final class UnlimitedBladeWorksRenderer {
                                         Vec3 right, Vec3 up, Vec3 normal,
                                         double rx, double ry, float age, float alpha) {
         float emergence = 1.0F - smooth((age - 1.2F) / 4.8F);
-        float close = smooth((age - 10.5F) / 6.5F);
+        float close = smooth((age - 16.5F) / 6.5F);
         float flare = Math.max(0.0F, emergence) * (1.0F - close);
         // Two inner ellipses rotate opposite ways to create depth behind the outer gate rim.
         drawEllipticPortalTorus(b, m, front.add(normal.scale(0.035D)), right, up, normal,
@@ -566,6 +544,22 @@ public final class UnlimitedBladeWorksRenderer {
         drawEllipticPortalTorus(b, m, center.subtract(normal.scale(0.055D)), right, up, normal,
                 rx * 0.43D, ry * 0.46D, 0.020D, 0.91F, 0.56F, 0.19F,
                 alpha * 0.38F, -age * 0.12D);
+
+        // Rotating rune band: each glyph is three strokes picked from a fixed stroke table.
+        double[][] strokes = {{0, -1, 0, 1}, {-1, 1, 1, 1}, {-1, -1, 1, 0}, {1, -1, -1, 0}, {-1, 0, 1, 0}, {-1, -1, -1, 1}, {1, 0, 1, 1}};
+        for (int rune = 0; rune < 14; rune++) {
+            double a = rune * Math.PI / 7.0D - age * 0.05D;
+            Vec3 radial = right.scale(Math.cos(a) * rx).add(up.scale(Math.sin(a) * ry));
+            Vec3 tangent = right.scale(-Math.sin(a)).add(up.scale(Math.cos(a)));
+            Vec3 middle = center.add(radial.scale(1.19D)).add(normal.scale(0.05D));
+            float flicker = 0.65F + 0.35F * (float) Math.sin(age * 0.9D + rune * 2.3D);
+            for (int k = 0; k < 3; k++) {
+                double[] st = strokes[(rune * 3 + k * 5) % strokes.length];
+                Vec3 from = middle.add(tangent.scale(st[0] * 0.065D)).add(radial.normalize().scale(st[1] * 0.095D));
+                Vec3 to = middle.add(tangent.scale(st[2] * 0.065D)).add(radial.normalize().scale(st[3] * 0.095D));
+                segment(b, m, from, to, 0.012D, 1.0F, 0.80F, 0.36F, alpha * 0.85F * flicker);
+            }
+        }
 
         // A short, bright opening flash points down the actual server projectile direction.
         if (flare > 0.01F) {

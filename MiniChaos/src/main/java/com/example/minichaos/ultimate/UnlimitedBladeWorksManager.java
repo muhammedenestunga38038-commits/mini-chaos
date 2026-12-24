@@ -49,9 +49,9 @@ public final class UnlimitedBladeWorksManager {
     private static final int VOLLEY_START = OPENING_TICKS + 8;
     private static final int VOLLEY_INTERVAL = 78;
     private static final int TOTAL_VOLLEYS = 5;
-    private static final int SWORDS_PER_VOLLEY = 5;
-    // Five coordinated waves of five swords each create a denser barrage without
-    // turning it into an instantaneous wall of projectiles.
+    private static final int HOLD_TICKS = 10;
+    private static final int SWORDS_PER_VOLLEY = 3; // 5 salvos x 3 = 15; total damage unchanged
+    // Five waves of three; the fixed total damage budget is split across all fifteen.
     private static final int TOTAL_ATTACK_SWORDS = TOTAL_VOLLEYS * SWORDS_PER_VOLLEY;
     private static final int TOTAL_DAMAGE_MILLI = 1_850_000;
     private static final int DAMAGE_PER_SWORD_MILLI = TOTAL_DAMAGE_MILLI / TOTAL_ATTACK_SWORDS;
@@ -96,10 +96,10 @@ public final class UnlimitedBladeWorksManager {
         }
     }
 
-    private record SwordOrigin(Vec3 position, int modelStyle, int monumentIndex) {}
     private record SwordContact(Vec3 point, double tickFraction) {}
 
     private static final class State {
+        final int activation = com.example.minichaos.ability.Activations.next();
         final Vec3 origin;
         final float yaw;
         final float pitch;
@@ -208,25 +208,26 @@ public final class UnlimitedBladeWorksManager {
                     target -> AbilityTargeting.canDamage(owner, target));
         }
         targets.sort(Comparator.comparingDouble(target -> target.distanceToSqr(owner)));
-        List<SwordOrigin> monumentSources = findNearbySwordMonuments(level, owner, state);
-        if (monumentSources.size() < SWORDS_PER_VOLLEY) return;
-
         int salvo = state.volleyIndex;
         for (int slot = 0; slot < SWORDS_PER_VOLLEY; slot++) {
             int globalIndex = state.launchedSwordCount++;
             LivingEntity target = targets.isEmpty() ? null
                     : targets.get((salvo * SWORDS_PER_VOLLEY + slot) % targets.size());
 
-            // Step 17 is coprime to 42, so all 25 launch points are unique and
-            // distributed around the complete decorative sword field.
-            int sourceIndex = Math.floorMod(globalIndex * 17 + 3, monumentSources.size());
-            SwordOrigin source = monumentSources.get(sourceIndex);
-            Vec3 launch = source.position().add(0.0D, 1.42D, 0.0D);
+            // Every attack blade gets its own golden gate, fanned out above and behind the caster.
+            Vec3 flat = new Vec3(forward.x, 0.0D, forward.z);
+            flat = flat.lengthSqr() < 1.0E-5D ? new Vec3(0.0D, 0.0D, 1.0D) : flat.normalize();
+            double fan = Math.toRadians((slot - 1) * 42.0D + (salvo % 2 == 0 ? -9.0D : 9.0D));
+            double reach = 4.4D + (salvo % 3) * 0.7D;
+            Vec3 launch = owner.position()
+                    .add(flat.scale(-Math.cos(fan) * reach))
+                    .add(right.scale(Math.sin(fan) * reach))
+                    .add(0.0D, 3.0D + (salvo % 3) * 1.15D + (slot == 1 ? 0.9D : 0.0D), 0.0D);
 
             Vec3 aimPoint;
             if (target == null) {
                 aimPoint = owner.position().add(forward.scale(34.0D))
-                        .add(right.scale((slot - 2) * 2.5D)).add(0.0D, 1.0D, 0.0D);
+                        .add(right.scale((slot - 1) * 2.5D)).add(0.0D, 1.0D, 0.0D);
             } else {
                 // A short lead aims at the mob's predicted centre instead of where it
                 // happened to stand when the salvo was created.
@@ -246,7 +247,7 @@ public final class UnlimitedBladeWorksManager {
             int staggerTicks = slot * 4 + (salvo & 1);
             SwordFlight sword = new SwordFlight(NEXT_PROJECTILE_ID.getAndIncrement(),
                     target == null ? -1 : target.getId(), launch, varied.scale(speed),
-                    DAMAGE_PER_SWORD_MILLI, speed, source.modelStyle(), source.monumentIndex(), staggerTicks);
+                    DAMAGE_PER_SWORD_MILLI, speed, globalIndex % 7, globalIndex % 42, staggerTicks);
             state.swords.add(sword);
         }
         state.volleyIndex++;
@@ -254,45 +255,6 @@ public final class UnlimitedBladeWorksManager {
                 ModSounds.UBW_GEAR_RESONANCE.get(), 0.72F, 1.08F + (salvo % 3) * 0.06F);
     }
 
-    /**
-     * Picks already-loaded environmental sword monuments as launch points. The floor swords
-     * remain visible scenery; attack swords rise from those same positions rather than appearing
-     * as unrelated objects at the caster's hands.
-     */
-    private static List<SwordOrigin> findNearbySwordMonuments(ServerLevel level, ServerPlayer owner, State state) {
-        List<SwordOrigin> sources = new ArrayList<>();
-        // Match the renderer's exact golden-angle layout and local y offset. The source list
-        // remains in monument index order; sorting it by distance previously made the
-        // server select a different decorative sword than the player saw. All 42 sources
-        // now remain eligible when their chunks are already loaded.
-        for (int i = 0; i < 42; i++) {
-            double angle = i * 2.399963229728653D;
-            double radius = 13.0D + (i % 9) * 7.15D + (i % 4) * 1.2D;
-            double localX = Math.cos(angle) * radius;
-            double localZ = Math.sin(angle) * radius;
-            int blockX = net.minecraft.util.Mth.floor(state.origin.x + localX);
-            int blockZ = net.minecraft.util.Mth.floor(state.origin.z + localZ);
-            BlockPos sample = new BlockPos(blockX, owner.blockPosition().getY(), blockZ);
-            // When the distant virtual-field chunk is not loaded, the client renderer uses
-            // its identical -0.15 local fallback height. Do not skip that decorative source
-            // and do not force-load a chunk merely to launch an attack sword.
-            double sourceY;
-            if (level.hasChunkAt(sample)) {
-                int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
-                sourceY = surfaceY - 0.10D; // same heightmap offset as the client field cache
-            } else {
-                sourceY = state.origin.y - 0.15D;
-            }
-            Vec3 point = new Vec3(state.origin.x + localX, sourceY,
-                    state.origin.z + localZ);
-            // The actual monument may sit beyond 48 blocks; it is still part of the visible
-            // Reality Marble and the 145-block projectile range is sized for these sources.
-            sources.add(new SwordOrigin(point, i % 7, i));
-        }
-        return sources;
-    }
-
-    /** Advances every sword and resolves its swept path against real entity bounding boxes. */
     private static void tickSwordProjectiles(ServerLevel level, ServerPlayer owner, State state) {
         Iterator<SwordFlight> iterator = state.swords.iterator();
         while (iterator.hasNext()) {
@@ -302,6 +264,7 @@ public final class UnlimitedBladeWorksManager {
                 if (sword.launchDelay == 0) {
                     syncSword(owner, sword, false);
                     sword.spawned = true;
+                    play(level, sword.position, ModSounds.UBW_PORTAL_OPEN.get(), 0.35F, 1.0F);
                 }
                 continue;
             }
@@ -309,13 +272,19 @@ public final class UnlimitedBladeWorksManager {
                 syncSword(owner, sword, false);
                 sword.spawned = true;
             }
-            // The blade first lifts clear of the sword monument, then accelerates into
-            // its assigned crossfire trajectory. This short emergence is server-timed.
-            if (sword.emergenceTicks < 2) {
-                sword.position = sword.position.add(0.0D, 0.34D, 0.0D);
+            // Hold inside the gate while sliding out of it, then accelerate. The slow velocity is
+            // what clients extrapolate with during the hold, so the blade does not run ahead.
+            if (sword.emergenceTicks < HOLD_TICKS) {
+                Vec3 flightVelocity = sword.velocity;
+                Vec3 slide = flightVelocity.normalize().scale(0.07D);
+                sword.position = sword.position.add(slide);
                 sword.emergenceTicks++;
-                sword.age++;
+                sword.velocity = slide;
                 syncSword(owner, sword, false);
+                sword.velocity = flightVelocity;
+                if (sword.emergenceTicks == HOLD_TICKS) {
+                    play(level, sword.position, ModSounds.UBW_SWORD_LAUNCH.get(), 0.45F, 0.95F + (sword.id % 3) * 0.05F);
+                }
                 continue;
             }
             Vec3 previous = sword.position;
@@ -405,6 +374,7 @@ public final class UnlimitedBladeWorksManager {
                     firstHit.hurtMarked = true;
                     play(level, firstContact.point(), ModSounds.UBW_GEAR_RESONANCE.get(), 0.40F, 1.52F);
                     sword.position = firstContact.point();
+                    play(level, sword.position, ModSounds.UBW_SWORD_IMPACT.get(), 0.5F, 0.9F + (sword.id % 4) * 0.06F);
                     syncSword(owner, sword, true);
                     iterator.remove();
                     continue;
@@ -415,6 +385,7 @@ public final class UnlimitedBladeWorksManager {
                 // Stop at the earliest contact across the sampled blade stations. This prevents
                 // the visible blade body from crossing a wall even if its tip remains clear.
                 sword.position = previous.add(next.subtract(previous).scale(blockFraction));
+                play(level, sword.position, ModSounds.UBW_SWORD_IMPACT.get(), 0.5F, 0.9F + (sword.id % 4) * 0.06F);
                 syncSword(owner, sword, true);
                 iterator.remove();
                 continue;
@@ -506,7 +477,7 @@ public final class UnlimitedBladeWorksManager {
     private static void sync(ServerPlayer player, State state, boolean stop) {
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
                 new UnlimitedBladeWorksFxPacket(player.getId(), state.origin.x, state.origin.y, state.origin.z,
-                        state.yaw, state.pitch, state.elapsed, stop));
+                        state.yaw, state.pitch, state.elapsed, stop, state.activation));
     }
 
     private static void finish(ServerPlayer player, State state) {
@@ -534,7 +505,7 @@ public final class UnlimitedBladeWorksManager {
         }
         ModNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(() -> state.dimension),
                 new UnlimitedBladeWorksFxPacket(player.getId(), state.origin.x, state.origin.y, state.origin.z,
-                        state.yaw, state.pitch, state.elapsed, true));
+                        state.yaw, state.pitch, state.elapsed, true, state.activation));
     }
 
     @SubscribeEvent

@@ -253,10 +253,6 @@ def front_z(f, x, y, lo=.5, hi=8.0):
     return lo
 
 
-BUNNY_P, BUNNY_A = V3(5.05, 12.7, 4.6), np.radians(30)
-BR = np.array([[np.cos(BUNNY_A), 0, np.sin(BUNNY_A)], [0, 1, 0], [-np.sin(BUNNY_A), 0, np.cos(BUNNY_A)]])
-bun = lambda f: (lambda p: f((p - BUNNY_P) @ BR))
-
 # (ad, malzeme kutusu, sdf, alt, üst, hücre, tüy)
 SHAPES = [
     ('head_skin', 'face', head, (-5.8, 5.4, -4.6), (5.8, 14.9, 5.4), .33, False),
@@ -277,26 +273,31 @@ for s, t in ((-1, 'l'), (1, 'r')):
         (f'body_hand_{t}', 'skin', union(ellipsoid((s*4.38, 2.55, 1.85), (.82, .85, .85)), ellipsoid((s*3.85, 2.6, 2.35), (.4, .45, .4)), k=.3),
          (s*4.38 - 1.3, 1.5, .8), (s*4.38 + 1.3, 3.6, 3.1), .2, False),
         (f'body_cuff_{t}', 'teal', torus((s*4.13, 3.14, 1.4), (s*.45, -.82, .5), .98, .3), (s*4.13 - 1.6, 1.8, 0), (s*4.13 + 1.6, 4.4, 2.8), .18, False),
-        (f'leg_sole_{t}', 'cream', ellipsoid((s*2.65, 1.65, 5.2), (1.2, 1.2, .3)), (s*2.65 - 1.4, .3, 4.7), (s*2.65 + 1.4, 3.0, 5.7), .19, False),
     ]
 for y in (3.55, 2.75):
     z = front_z(jacket, 0, y) + .08
     SHAPES.append(('body_button', 'gold', ellipsoid((0, y, z), (.33, .33, .22)), (-.5, y - .5, z - .4), (.5, y + .5, z + .4), .13, False))
-bunny = union(ellipsoid((0, 0, 0), (1.02, .82, .55)),
-              cone((-.42, .5, -.05), (-.68, 1.95, -.1), .32, .28),
-              tube([(.4, .5, -.05), (.62, 1.5, -.05), (.85, 2.0, 0), (1.55, 1.6, .15)], [.32, .3, .27], 1.3), k=.18)
+# iki küçük turkuaz çiçek toka
+for sx, deg in ((5.05, 30), (-5.05, -30)):
+    ang = np.radians(deg)
+    R = np.array([[np.cos(ang), 0, np.sin(ang)], [0, 1, 0], [-np.sin(ang), 0, np.cos(ang)]])
+    c = V3(sx, 12.7, 4.55)
+    place = lambda f, c=c, R=R: (lambda p: f((p - c) @ R))
+    petals = union(*[ellipsoid((.62 * np.sin(k * 2 * PI / 5), .62 * np.cos(k * 2 * PI / 5), 0), (.42, .56, .24), -k * 72)
+                     for k in range(5)], k=.08)
+    SHAPES.append(('head_flower', 'teal', place(petals), tuple(c - 1.6), tuple(c + 1.6), .11, False))
+    SHAPES.append(('head_flower_core', 'gold', place(ellipsoid((0, 0, .26), (.34, .34, .2))), tuple(c - .8), tuple(c + .8), .09, False))
 
-
-def box(c, r):
-    pts = BUNNY_P + BR @ V3(*c)
-    return tuple(pts - r), tuple(pts + r)
-
-
-SHAPES.append(('head_bunny', 'bunny', bun(bunny), *box((.2, .7, 0), 2.4), .12, False))
-for c, r, m in (((-.36, .06, .5), (.14, .17, .1), 'black'), ((.36, .06, .5), (.14, .17, .1), 'black'), ((0, -.2, .54), (.12, .08, .07), 'pink'),
-                ((-.62, -.17, .45), (.19, .11, .06), 'pink'), ((.62, -.17, .45), (.19, .11, .06), 'pink')):
-    SHAPES.append(('head_bunny_face', m, bun(ellipsoid(c, r)), *box(c, .35), .08, False))
-SHAPES.append(('head_bunny_ear', 'pink', bun(ellipsoid((-.57, 1.3, .2), (.13, .55, .09), 10)), *box((-.57, 1.3, .2), .7), .09, False))
+# tavşan terlikler: ayak ucunu saran krem pati ve iki kulak
+for s_, t_ in ((-1, 'l'), (1, 'r')):
+    cx = s_ * 2.65
+    shoe = ellipsoid((cx, 1.7, 4.85), (1.78, 1.68, 1.35))
+    SHAPES.append((f'leg_slipper_{t_}', 'cream', (lambda p, f=shoe: np.maximum(f(p), -p[..., 1])),
+                   (cx - 2.2, -.3, 3.2), (cx + 2.2, 3.8, 6.6), .2, True))
+    for e in (-1, 1):
+        ear = tube([(cx + e * .55, 3.0, 4.9), (cx + e * .75, 3.8, 5.0), (cx + e * .95, 4.3, 5.1), (cx + e * 1.05, 4.7, 5.3)],
+                   [.36, .42, .34, .24], 1.5)
+        SHAPES.append((f'leg_slipper_ear_{t_}', 'cream', ear, (cx - 1.9, 2.4, 4.2), (cx + 1.9, 5.3, 6.0), .13, False))
 
 parts = []   # ad, malzeme, P, Q, N, köşe UV (dörtgen x 4 x 2)
 
@@ -394,7 +395,7 @@ def dot(name, c, r, tile):
 
 def build_eyes():
     v = np.linspace(-1, 1, 19)
-    for s in (-1, 1):
+    for s in (-1,):   # diğer göz göz kırpışla kapalı (yüz dokusunda)
         cx, cy = s * EX, EY
         r, a = np.linspace(0, 1, 7)[:, None], np.linspace(0, 2 * PI, 33)[None]
         X, Y = cx + 1.34 * r * np.cos(a), cy + 1.48 * r * np.sin(a)
@@ -423,16 +424,14 @@ def build_eyes():
             ridge(f'head_lid_{f}_lash', xs, ly, lift, .14, .08)
 
 
-def build_stitches():
-    for s in (-1, 1):
-        c = V3(s * 2.65, 1.65, 5.2)
-        for a in np.linspace(0, 2 * PI, 21)[:-1]:
-            t = V3(-np.sin(a), np.cos(a), 0)
-            p = c + V3(np.cos(a) * .93, np.sin(a) * .93, .24)
-            dot('leg_stitch', p, np.abs(t) * .09 + .045, 'thread')
-        dot('leg_stitch', c + V3(0, -.18, .32), (.45, .34, .08), 'teal')   # tabanda tavşan nakışı
+def build_slipper_faces():
+    for side in (-1, 1):
+        x = side * 2.65
         for e in (-1, 1):
-            dot('leg_stitch', c + V3(e * .22, .36, .31), (.13, .36, .07), 'teal')
+            dot('leg_slipper_face', (x + e * .55, 2.0, 6.12), (.17, .2, .1), 'black')
+            dot('leg_slipper_face', (x + e * .92, 1.55, 5.98), (.26, .17, .1), 'pink')
+            dot('leg_slipper_face', (x + e * .84, 3.95, 5.42), (.13, .44, .09), 'pink')
+        dot('leg_slipper_face', (x, 1.62, 6.22), (.15, .11, .1), 'pink')
 
 
 # ---------------- DOKULAR ----------------
@@ -513,6 +512,11 @@ def face(kind):
             line([(s*3.35 + i*.3 - .08, 7.18), (s*3.35 + i*.3 + .08, 7.52)], .075, (224, 104, 122))
         line([(cx + .6*v, 11.0 - .12*v*v - .03*s*v) for v in t], .11, (60, 52, 76))
         if kind == 'lid':
+            continue
+        if s == 1:   # wink: yukarı kavisli kapalı kirpik
+            line([(cx + 1.3 * v, cy + .12 - .55 * v * v) for v in t], .3, (22, 20, 34))
+            line([(cx + 1.22, cy - .36), (cx + 1.62, cy - .2)], .17, (22, 20, 34))
+            line([(cx + 1.1, cy - .5), (cx + 1.36, cy - .72)], .13, (22, 20, 34))
             continue
         d.ellipse(box(cx, cy, 1.33, 1.47), fill=(255, 253, 250))
         mask = Image.new('L', img.size, 0)
@@ -608,7 +612,7 @@ def export():
 
 build_shapes()
 build_eyes()
-build_stitches()
+build_slipper_faces()
 textures()
 for k in ('open', 'lid', 'smile'):
     face(k)

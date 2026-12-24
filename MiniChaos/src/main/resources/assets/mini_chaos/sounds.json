@@ -188,5 +188,23 @@
         "pitch": 1.0
       }
     ]
+  },
+  "ubw_portal_open": {
+    "subtitle": "subtitles.mini_chaos.ubw_portal_open",
+    "sounds": [
+      "mini_chaos:ubw_portal_open"
+    ]
+  },
+  "ubw_sword_launch": {
+    "subtitle": "subtitles.mini_chaos.ubw_sword_launch",
+    "sounds": [
+      "mini_chaos:ubw_sword_launch"
+    ]
+  },
+  "ubw_sword_impact": {
+    "subtitle": "subtitles.mini_chaos.ubw_sword_impact",
+    "sounds": [
+      "mini_chaos:ubw_sword_impact"
+    ]
   }
 }

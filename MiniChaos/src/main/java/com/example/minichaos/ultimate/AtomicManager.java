@@ -69,6 +69,9 @@ public final class AtomicManager {
     private static final class TerrainJob {
         final ServerLevel level;
         final BlockPos center;
+        final UUID owner;
+        final int radius;
+        int removed;
         int columnCursor;
         int x, z, nextY, bottomY;
         boolean columnActive;
@@ -78,7 +81,9 @@ public final class AtomicManager {
         boolean retryPass;
         long nextRetryTick;
         final long createdAtTick;
-        TerrainJob(ServerLevel level, BlockPos center) {
+        TerrainJob(ServerLevel level, BlockPos center, UUID owner, int radius) {
+            this.owner = owner;
+            this.radius = radius;
             this.level = level;
             this.center = center.immutable();
             this.createdAtTick = level.getGameTime();
@@ -86,6 +91,7 @@ public final class AtomicManager {
     }
 
     private static final class State {
+        final int activation = com.example.minichaos.ability.Activations.next();
         final Vec3 origin;
         final float yaw, pitch;
         final ResourceKey<Level> dimension;
@@ -147,7 +153,7 @@ public final class AtomicManager {
             if (s.ticks == 12) player.swing(InteractionHand.OFF_HAND);
             if (s.ticks == 2) {
                 play((ServerLevel) player.level(), s.origin, ModSounds.ATOMIC_RELEASE.get(), 2.8F, 0.62F);
-                startAtomicTerrain((ServerLevel) player.level(), s);
+                startAtomicTerrain((ServerLevel) player.level(), s, player.getUUID());
             }
             // A sustained damage field follows the visible 10-second release. Each pulse
             // applies one twentieth of the configured total damage to targets currently
@@ -176,12 +182,13 @@ public final class AtomicManager {
     }
 
     /** Schedule the crater once; terrain work is deliberately independent of damage pulses. */
-    private static void startAtomicTerrain(ServerLevel level, State s) {
+    private static void startAtomicTerrain(ServerLevel level, State s, UUID ownerId) {
         Vec3 center = s.origin.add(s.forward.scale(8.0D)).add(0, 1.0D, 0);
         if (MiniChaosConfig.ATOMIC_TERRAIN_ENABLED.get()) {
             preloadTerrainOffsets();
             BlockPos terrainCenter = BlockPos.containing(center.x, s.origin.y, center.z);
-            TERRAIN_JOBS.put(UUID.randomUUID(), new TerrainJob(level, terrainCenter));
+            TERRAIN_JOBS.put(UUID.randomUUID(), new TerrainJob(level, terrainCenter, ownerId,
+                    MiniChaosConfig.ATOMIC_CRATER_RADIUS.get()));
         }
     }
 
@@ -246,7 +253,7 @@ public final class AtomicManager {
         if (event.phase != TickEvent.Phase.END || TERRAIN_JOBS.isEmpty()) return;
         // One shared budget for the whole server tick. Dividing with max(1, ...) alone
         // would exceed the cap when many players detonate in the same tick.
-        int remainingBudget = TERRAIN_BLOCKS_PER_TICK;
+        int remainingBudget = MiniChaosConfig.ATOMIC_BLOCKS_PER_TICK.get();
         int remainingJobs = TERRAIN_JOBS.size();
         for (Map.Entry<UUID, TerrainJob> entry : TERRAIN_JOBS.entrySet()) {
             if (remainingBudget <= 0) break;
@@ -260,6 +267,12 @@ public final class AtomicManager {
         }
     }
 
+    /** Drop queued craters when their world goes away. */
+    @SubscribeEvent
+    public static void onLevelUnload(net.minecraftforge.event.level.LevelEvent.Unload event) {
+        TERRAIN_JOBS.values().removeIf(job -> job.level == event.getLevel());
+    }
+
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         TERRAIN_JOBS.clear();
@@ -267,7 +280,7 @@ public final class AtomicManager {
         TERRAIN_OFFSETS.set(null);
     }
 
-    /** @return true once every loaded column in the 100-block circle has been considered or its chunk retry window expires. */
+    /** @return true once every loaded column inside the configured radius has been considered or its chunk retry window expires. */
     private static boolean processTerrainBatch(TerrainJob job, int budget) {
         CompletableFuture<List<BlockPos>> future = TERRAIN_OFFSETS.get();
         if (future == null || !future.isDone()) return false;
@@ -316,7 +329,18 @@ public final class AtomicManager {
                         job.retryPass = true;
                         continue;
                     }
-                    offset = columns.get(job.columnCursor++);
+                    offset = columns.get(job.columnCursor);
+                    // Columns are sorted by distance: wait for the visible shockwave to reach this one.
+                    // Same curve as the client shader (release tick = job age + 2, wave starts at 18).
+                    double waveTicks = Math.max(0.0D, now - job.createdAtTick + 2.0D - 18.0D);
+                    double waveRadius = 100.0D * (1.0D - Math.exp(-waveTicks / 55.0D));
+                    double reach = Math.sqrt(offset.getX() * (double) offset.getX() + offset.getZ() * (double) offset.getZ());
+                    if (reach > job.radius) {
+                        job.columnCursor = columns.size(); // everything left is outside the radius
+                        continue;
+                    }
+                    if (reach > waveRadius + 1.0D) return false;
+                    job.columnCursor++;
                 }
                 processed++; // Count empty/unloaded columns to keep server-tick work bounded.
                 job.x = job.center.getX() + offset.getX();
@@ -332,11 +356,11 @@ public final class AtomicManager {
                 if (surfaceY < level.getMinBuildHeight()) continue;
                 double radius = Math.sqrt(offset.getX() * (double) offset.getX()
                         + offset.getZ() * (double) offset.getZ());
-                double radial = Math.max(0.0D, 1.0D - radius / TERRAIN_RADIUS);
+                double radial = Math.max(0.0D, 1.0D - radius / job.radius);
                 // Deep central bowl, broad sloped walls and a clean taper at the 100-block rim.
                 double subtleRim = 1.0D + 0.045D * Math.sin(job.x * 0.031D) * Math.cos(job.z * 0.027D);
                 int depth = Math.max(1, Math.min(MAX_CRATER_DEPTH,
-                        (int)Math.ceil(MAX_CRATER_DEPTH * Math.pow(radial, 1.42D) * subtleRim)));
+                        (int)Math.ceil(MAX_CRATER_DEPTH * job.radius / (double) TERRAIN_RADIUS * Math.pow(radial, 1.42D) * subtleRim)));
                 job.nextY = Math.min(surfaceY, level.getMaxBuildHeight() - 1);
                 job.bottomY = Math.max(level.getMinBuildHeight(), surfaceY - depth + 1);
                 job.columnActive = job.nextY >= job.bottomY;
@@ -359,9 +383,19 @@ public final class AtomicManager {
             }
             BlockState state = level.getBlockState(pos);
             if (!state.isAir()) {
-                // This is a deliberate ultimate terrain clear: include block entities and
-                // otherwise-unbreakable states in the crater volume. No loot/drop path is run.
+                // Unbreakable blocks, containers and very hard materials shield what is below them.
+                if (state.getDestroySpeed(level, pos) < 0.0F || state.hasBlockEntity()
+                        || state.getBlock().getExplosionResistance() >= 1000.0F) {
+                    job.columnActive = false;
+                    continue;
+                }
+                net.minecraft.world.entity.player.Player owner = level.getPlayerByUUID(job.owner);
+                if (owner != null && !level.mayInteract(owner, pos)) { // spawn protection
+                    job.columnActive = false;
+                    continue;
+                }
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                if (++job.removed >= MiniChaosConfig.ATOMIC_MAX_BLOCKS.get()) return true;
             }
             if (job.nextY < job.bottomY) job.columnActive = false;
         }
@@ -370,13 +404,13 @@ public final class AtomicManager {
 
     private static void sync(ServerPlayer player, State s) {
         AtomicFxPacket packet = new AtomicFxPacket(player.getId(), s.stage,
-                s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks);
+                s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks, s.activation);
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), packet);
     }
     private static void finish(ServerPlayer p, State s) {
         if (ACTIVE.remove(p.getUUID(), s)) {
             AtomicFxPacket packet = new AtomicFxPacket(p.getId(), -1,
-                    s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks);
+                    s.origin.x, s.origin.y, s.origin.z, s.yaw, s.ticks, s.activation);
             ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p), packet);
             if (p.isAlive()) p.displayClientMessage(
                     net.minecraft.network.chat.Component.literal("§5✦ COSMIC ATOMIC"), true);

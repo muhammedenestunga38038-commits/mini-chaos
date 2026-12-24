@@ -131,42 +131,98 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
         return false;
     }
 
-    /** Original 3D dark-violet fantasy sword mesh, rendered only during Cosmic Atomic. */
+    /** Curved diamond-section blade, winged guard, wrapped grip and energy that climbs the fuller. */
     private static void drawAtomicSword(PoseStack pose, MultiBufferSource buffers, float time,
                                         int light, int overlay) {
         pose.mulPose(Axis.ZP.rotationDegrees(-8.0F + (float)Math.sin(time * 0.035F) * 1.2F));
         pose.mulPose(Axis.YP.rotationDegrees(-18.0F));
         pose.scale(0.92F, 0.92F, 0.92F);
-        VertexConsumer blade = buffers.getBuffer(RenderType.entityTranslucentEmissive(DETAIL_WHITE));
-        VertexConsumer core = buffers.getBuffer(RenderType.entityTranslucentEmissive(CORE_WHITE));
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(CORE_WHITE));
+        int glow = 15728880;
+        float pulse = 0.5F + 0.5F * (float)Math.sin(time * 0.12F);
 
-        // Long, tapered, double-edged blade with a raised central ridge.
-        drawSwordPrism(blade, pose, -0.075F, 0.035F, 0.015F, 0.075F,
-                -0.10F, 0.47F, 0.018F, 0.012F, 31, 12, 62, light, overlay);
-        drawSwordPrism(blade, pose, -0.052F, 0.020F, 0.032F, 0.052F,
-                -0.10F, 0.43F, 0.010F, 0.008F, 72, 24, 116, light, overlay);
-        // Narrow luminous fuller and pointed tip.
-        drawSwordBox(core, pose, -0.010F, 0.010F, 0.040F, 0.010F,
-                -0.045F, 0.385F, 0.003F, 0.003F, 174, 83, 255, 235, light, overlay);
-        drawSwordPrism(core, pose, -0.024F, 0.024F, 0.012F, 0.012F,
-                0.365F, 0.505F, 0.001F, 0.001F, 215, 177, 255, light, overlay);
-
-        // Angular guard, dark metal grip and pommel.
-        drawSwordBox(blade, pose, -0.205F, 0.205F, -0.045F, 0.045F,
-                -0.145F, -0.095F, 0.035F, 0.035F, 24, 12, 45, 255, light, overlay);
-        drawSwordBox(core, pose, -0.190F, 0.190F, -0.020F, 0.020F,
-                -0.126F, -0.112F, 0.040F, 0.040F, 135, 48, 220, 255, light, overlay);
-        drawSwordBox(blade, pose, -0.047F, 0.047F, -0.042F, 0.042F,
-                -0.405F, -0.145F, 0.040F, 0.040F, 19, 10, 34, 255, light, overlay);
-        for (int i = 0; i < 4; i++) {
-            float y = -0.355F + i * 0.052F;
-            drawSwordBox(core, pose, -0.052F, 0.052F, -0.047F, 0.047F,
-                    y, y + 0.010F, 0.043F, 0.043F, 100, 42, 164, 225, light, overlay);
+        float[] ys = {-0.095F, -0.03F, 0.08F, 0.20F, 0.31F, 0.40F, 0.48F, 0.54F, 0.60F};
+        float[] ws = {0.082F, 0.060F, 0.054F, 0.060F, 0.072F, 0.070F, 0.052F, 0.030F, 0.001F};
+        for (int i = 0; i < ys.length - 1; i++) {
+            bladeSection(out, pose, ys[i], ys[i + 1], ws[i], ws[i + 1], 0.020F, i == 7 ? 0.002F : 0.019F,
+                    26, 14, 58, 255, light, overlay);
+            // bright cutting edges
+            for (int side = -1; side <= 1; side += 2) {
+                edge(out, pose, side * ws[i], ys[i], side * ws[i + 1], ys[i + 1], 0.007F, 130, 185, 255, glow, overlay);
+            }
         }
-        drawSwordBox(blade, pose, -0.075F, 0.075F, -0.060F, 0.060F,
-                -0.455F, -0.395F, 0.055F, 0.055F, 37, 15, 61, 255, light, overlay);
-        drawSwordBox(core, pose, -0.022F, 0.022F, -0.018F, 0.018F,
-                -0.455F, -0.395F, 0.060F, 0.060F, 180, 91, 255, 255, light, overlay);
+        // white-violet fuller with pulses of energy travelling towards the tip
+        bladeSection(out, pose, -0.07F, 0.50F, 0.011F, 0.002F, 0.024F, 0.021F, 186, 120, 255, 255, glow, overlay);
+        for (int i = 0; i < 4; i++) {
+            float p = (time * 0.022F + i * 0.25F) % 1.0F;
+            float y = -0.07F + p * 0.55F, s = (float)Math.sin(p * Math.PI);
+            bladeSection(out, pose, y - 0.022F, y, 0.002F, 0.024F * s, 0.022F, 0.030F, 240, 225, 255, 230, glow, overlay);
+            bladeSection(out, pose, y, y + 0.022F, 0.024F * s, 0.002F, 0.030F, 0.022F, 240, 225, 255, 230, glow, overlay);
+        }
+
+        // swept, winged guard around a glowing star core
+        for (int side = -1; side <= 1; side += 2) {
+            edge(out, pose, side * 0.03F, -0.115F, side * 0.15F, -0.105F, 0.026F, 44, 28, 92, light, overlay);
+            edge(out, pose, side * 0.15F, -0.105F, side * 0.215F, -0.045F, 0.018F, 60, 40, 130, light, overlay);
+            edge(out, pose, side * 0.215F, -0.045F, side * 0.225F, 0.025F, 0.008F, 150, 200, 255, glow, overlay);
+            edge(out, pose, side * 0.06F, -0.128F, side * 0.14F, -0.165F, 0.010F, 150, 90, 240, glow, overlay);
+        }
+        float core = 0.030F + 0.006F * pulse;
+        drawSwordBox(out, pose, -core, core, -0.045F, 0.045F, -0.115F - core, -0.115F + core,
+                0.0F, 0.0F, 215, 190, 255, 255, glow, overlay);
+
+        // grip with alternating wraps, faceted pommel gem
+        drawSwordBox(out, pose, -0.030F, 0.030F, -0.028F, 0.028F, -0.385F, -0.145F,
+                0.0F, 0.0F, 18, 12, 36, 255, light, overlay);
+        for (int i = 0; i < 6; i++) {
+            float y = -0.37F + i * 0.038F, lean = (i % 2 == 0) ? 0.018F : -0.018F;
+            edge(out, pose, -0.032F, y - lean, 0.032F, y + lean, 0.006F, 96, 60, 180, light, overlay);
+        }
+        bladeSection(out, pose, -0.475F, -0.43F, 0.004F, 0.060F, 0.004F, 0.045F, 70, 45, 140, 255, light, overlay);
+        bladeSection(out, pose, -0.43F, -0.385F, 0.060F, 0.030F, 0.045F, 0.030F, 120, 190, 255, 255, glow, overlay);
+
+        // cosmic motes orbiting the blade
+        for (int i = 0; i < 9; i++) {
+            float a = time * 0.07F + i * 2.4F, y = -0.05F + ((i * 0.113F + time * 0.004F) % 0.62F);
+            float x = (float)Math.cos(a) * 0.12F, z = (float)Math.sin(a) * 0.12F, r = 0.006F + 0.004F * (i % 3);
+            drawSwordBox(out, pose, x - r, x + r, z - r, z + r, y - r, y + r,
+                    0.0F, 0.0F, 190, 215, 255, 220, glow, overlay);
+        }
+    }
+
+    private static void bladeSection(VertexConsumer out, PoseStack pose, float y0, float y1, float w0, float w1,
+                                     float t0, float t1, int r, int g, int b, int a, int light, int overlay) {
+        float[][] low = {{-w0, y0, 0}, {0, y0, t0}, {w0, y0, 0}, {0, y0, -t0}};
+        float[][] high = {{-w1, y1, 0}, {0, y1, t1}, {w1, y1, 0}, {0, y1, -t1}};
+        float[][] normals = {{-0.5F, 0, 0.87F}, {0.5F, 0, 0.87F}, {0.5F, 0, -0.87F}, {-0.5F, 0, -0.87F}};
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            swordQuad(out, pose, new float[][]{low[i], low[j], high[j], high[i]}, normals[i], r, g, b, a, light, overlay);
+        }
+    }
+
+    /** Thick ribbon between two points in the sword's flat plane, visible from both faces. */
+    private static void edge(VertexConsumer out, PoseStack pose, float x0, float y0, float x1, float y1, float half,
+                             int r, int g, int b, int light, int overlay) {
+        float dx = x1 - x0, dy = y1 - y0, length = (float)Math.sqrt(dx * dx + dy * dy);
+        if (length < 1.0E-5F) return;
+        float px = -dy / length * half, py = dx / length * half;
+        for (int side = -1; side <= 1; side += 2) {
+            float z = side * Math.max(0.006F, half);
+            swordQuad(out, pose, new float[][]{{x0 - px, y0 - py, z}, {x1 - px, y1 - py, z},
+                    {x1 + px, y1 + py, z}, {x0 + px, y0 + py, z}}, new float[]{0, 0, side}, r, g, b, 255, light, overlay);
+        }
+    }
+
+    private static void swordQuad(VertexConsumer out, PoseStack pose, float[][] q, float[] n,
+                                  int r, int g, int b, int a, int light, int overlay) {
+        Matrix4f matrix = pose.last().pose();
+        Matrix3f normal = pose.last().normal();
+        for (int k = 0; k < 4; k++) {
+            out.vertex(matrix, q[k][0], q[k][1], q[k][2]).color(r, g, b, a)
+                    .uv((k == 1 || k == 2) ? 1 : 0, k >= 2 ? 1 : 0).overlayCoords(overlay).uv2(light)
+                    .normal(normal, n[0], n[1], n[2]).endVertex();
+        }
     }
 
     private static void drawSwordBox(VertexConsumer out, PoseStack pose,
@@ -185,25 +241,6 @@ public final class ChaosOrbRenderer extends BlockEntityWithoutLevelRenderer {
                 out.vertex(matrix,q[0],q[1],q[2]).color(r,g,b,a)
                         .uv((j==1||j==2)?1:0,(j>=2)?1:0).overlayCoords(overlay).uv2(light)
                         .normal(normal,normals[f][0],normals[f][1],normals[f][2]).endVertex();
-            }
-        }
-    }
-
-    private static void drawSwordPrism(VertexConsumer out, PoseStack pose,
-                                       float x0, float x1, float z0, float z1,
-                                       float y0, float yTip, float tipX, float tipZ,
-                                       int r, int g, int b, int light, int overlay) {
-        Matrix4f m=pose.last().pose(); Matrix3f n=pose.last().normal();
-        float[][] p={{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1},
-                {tipX,yTip,tipZ}};
-        int[][] faces={{0,1,4},{1,2,4},{2,3,4},{3,0,4},{0,3,2,1}};
-        for (int[] face:faces) {
-            // QUADS buffer: triangular faces repeat their last corner.
-            for (int k=0; k<4; k++) {
-                float[] q=p[face[Math.min(k, face.length-1)]];
-                out.vertex(m,q[0],q[1],q[2]).color(r,g,b,255)
-                        .uv((q[0]+0.5F),(q[1]+0.5F)).overlayCoords(overlay).uv2(light)
-                        .normal(n,0.0F,0.0F,1.0F).endVertex();
             }
         }
     }

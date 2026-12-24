@@ -31,6 +31,9 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> UBW_GEAR_RESONANCE = register("ubw_gear_resonance");
     public static final RegistryObject<SoundEvent> UBW_FIELD_STABILIZE = register("ubw_field_stabilize");
     public static final RegistryObject<SoundEvent> UBW_REALITY_CLOSE = register("ubw_reality_close");
+    public static final RegistryObject<SoundEvent> UBW_PORTAL_OPEN = register("ubw_portal_open");
+    public static final RegistryObject<SoundEvent> UBW_SWORD_LAUNCH = register("ubw_sword_launch");
+    public static final RegistryObject<SoundEvent> UBW_SWORD_IMPACT = register("ubw_sword_impact");
 
     private static RegistryObject<SoundEvent> register(String name) {
         ResourceLocation id = new ResourceLocation(MiniChaos.MOD_ID, name);

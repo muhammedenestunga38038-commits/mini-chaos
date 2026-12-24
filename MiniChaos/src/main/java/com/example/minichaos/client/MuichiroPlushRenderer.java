@@ -15,7 +15,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** Renders the external, UV-mapped articulated OBJ mesh in world and item contexts. */
 public final class MuichiroPlushRenderer implements BlockEntityRenderer<MuichiroPlushBlockEntity> {
-    private static final float WORLD_SCALE = 0.5588F; // model is 18.61 units tall -> exactly 0.65 block
+    private static final float WORLD_SCALE = 1.0746F; // model is 18.61 units tall -> exactly 1.25 blocks
+    /** Held, inventory and dropped views keep their own smaller size; display transforms assume it. */
+    private static final float ITEM_SCALE = 0.5588F;
 
     public MuichiroPlushRenderer(BlockEntityRendererProvider.Context context) {
         this();
@@ -55,7 +57,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
         try {
             // OBJ local origin is the plush's feet plane. The positive minimum Y keeps the base just above the block top.
             // The widened cheeks/shorter limbs remain inside the matching selection silhouette.
-            pose.translate(0.5D, 0.002D, 0.5D);
+            pose.translate(0.5D, 0.004D, 0.5D);
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.scale(WORLD_SCALE, WORLD_SCALE, WORLD_SCALE);
             boolean fuzz = camera.distanceToSqr(Vec3.atCenterOf(entity.getBlockPos())) < 10.0D * 10.0D;
@@ -93,7 +95,7 @@ public final class MuichiroPlushRenderer implements BlockEntityRenderer<Muichiro
             // Item renderers start at the corner of the item cube, so centre the plush first.
             // Per-context posing lives in models/item/muichiro_plush.json.
             pose.translate(0.5D, 0.0D, 0.5D);
-            pose.scale(WORLD_SCALE, WORLD_SCALE, WORLD_SCALE);
+            pose.scale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE);
             boolean fuzz = context != ItemDisplayContext.GUI && context != ItemDisplayContext.GROUND;
             model.render(pose, buffers, light, blink, smile, tick + partial, fuzz);
         } finally {

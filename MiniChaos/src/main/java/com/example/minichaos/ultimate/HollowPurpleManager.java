@@ -1,6 +1,7 @@
 package com.example.minichaos.ultimate;
 
 import com.example.minichaos.MiniChaos;
+import com.example.minichaos.ability.HollowPurpleTimeline;
 import com.example.minichaos.network.HollowPurpleFxPacket;
 import com.example.minichaos.network.ModNetwork;
 import com.example.minichaos.registry.ModItems;
@@ -38,19 +39,14 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 35-second Hollow Purple cinematic. The server owns sphere movement, damage and terrain changes;
+ * Eight-phase Hollow Purple cast (see HollowPurpleTimeline). The server owns sphere movement, damage and terrain changes;
  * clients render only the synchronized visual presentation.
  */
 @Mod.EventBusSubscriber(modid=MiniChaos.MOD_ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
 public final class HollowPurpleManager {
-    private static final int TOTAL=700; // 35 seconds; six distinct visual phases
-    // Blue, Red, convergence, formed orb, travelling orb, impact/aftermath.
-    private static final int[] STAGE_END={90,180,280,420,560,700};
     // Hollow Purple is simulated as a moving 3D sphere, not a corridor-shaped laser.
     private static final double PROJECTILE_RANGE = 66.0D;
     private static final double PROJECTILE_RADIUS = 2.42D;
-    // Slow enough for the entire 66-block sphere travel to read clearly on screen.
-    private static final int PROJECTILE_TRAVEL_TICKS = 139;
     private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
     private static final List<BlockPos> SPHERE_SWEEP_OFFSETS = buildSphereSweepOffsets();
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
@@ -81,6 +77,7 @@ public final class HollowPurpleManager {
     private static final class State {
         final Vec3 origin; final float yaw,pitch; final ResourceKey<Level> dimension;
         final Vec3 forward, right, up;
+        final int activation = com.example.minichaos.ability.Activations.next();
         int elapsed; int stage;
         double projectileDistance = 3.0D;
         boolean projectileStopped;
@@ -111,74 +108,46 @@ public final class HollowPurpleManager {
         if(!p.isAlive()||p.isRemoved()||!p.level().dimension().equals(s.dimension)||!p.getMainHandItem().is(ModItems.CHAOS_ORB.get())){finish(p,s);return;}
         p.setPos(s.origin.x,s.origin.y,s.origin.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;p.setSprinting(false);p.setYRot(s.yaw);p.setXRot(s.pitch);p.yRotO=s.yaw;p.xRotO=s.pitch;p.hurtMarked=true;
         s.elapsed++;
-        int next = s.elapsed < STAGE_END[0] ? 0
-                : s.elapsed < STAGE_END[1] ? 1
-                : s.elapsed < STAGE_END[2] ? 2
-                : s.elapsed < STAGE_END[3] ? 3
-                : s.elapsed < STAGE_END[4] ? 4 : 5;
-        if(next!=s.stage){s.stage=next;
-            if(next==1)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_RED.get(),1.15F,0.92F);
-            if(next==2)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_MERGE.get(),1.28F,0.88F);
-            if(next==3)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_PEAK.get(),1.45F,1.0F);
-            if(next==4)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_FIRE.get(),1.55F,0.92F);
-            if(next==5)play((ServerLevel)p.level(),s.origin,ModSounds.HOLLOW_FADE.get(),0.95F,0.9F);
-            sync(p,s);
-        }
-        // Audio accents line up with the visible six-panel design rather than firing
-        // all source sounds during one long, visually ambiguous formation phase.
-        if (s.stage == 0 && s.elapsed == 12) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_BLUE.get(), 1.05F, 0.96F);
-        if (s.stage == 1 && s.elapsed == STAGE_END[0] + 12) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_PULSE.get(), 0.82F, 0.98F);
-        if (s.stage == 2 && s.elapsed == STAGE_END[1] + 48) play((ServerLevel)p.level(), s.origin, ModSounds.HOLLOW_PULSE.get(), 0.92F, 1.08F);
-        // The sphere moves through the same 66-block range shown by the renderer. The
-        // server checks only the newly travelled segment each tick, so targets cannot be
-        // hit merely because they happen to lie somewhere along a future path.
-        int projectionAge = s.elapsed - STAGE_END[3];
-        if (s.stage == 4) {
+        ServerLevel level = (ServerLevel) p.level();
+        int phase = HollowPurpleTimeline.phase(s.elapsed);
+        boolean phaseChanged = phase != s.stage;
+        s.stage = phase;
+        // One cue per visible event.
+        if (s.elapsed == HollowPurpleTimeline.BLUE_START) play(level, s.origin, ModSounds.HOLLOW_BLUE.get(), 1.1F, 0.96F);
+        if (s.elapsed == HollowPurpleTimeline.RED_START) play(level, s.origin, ModSounds.HOLLOW_RED.get(), 1.15F, 0.92F);
+        if (s.elapsed == HollowPurpleTimeline.CONVERGE_START) play(level, s.origin, ModSounds.HOLLOW_MERGE.get(), 1.28F, 0.88F);
+        if (s.elapsed == HollowPurpleTimeline.CONVERGE_START + 40) play(level, s.origin, ModSounds.HOLLOW_PULSE.get(), 0.92F, 1.08F);
+        if (s.elapsed == HollowPurpleTimeline.FUSION_START) play(level, s.origin, ModSounds.HOLLOW_PEAK.get(), 1.45F, 1.0F);
+        if (s.elapsed == HollowPurpleTimeline.ANTICIPATION_START + 2) play(level, s.origin, ModSounds.HOLLOW_PULSE.get(), 1.0F, 0.7F);
+        if (s.elapsed == HollowPurpleTimeline.RELEASE) play(level, s.origin, ModSounds.HOLLOW_FIRE.get(), 1.55F, 0.92F);
+        boolean flying = false;
+        if (s.elapsed >= HollowPurpleTimeline.RELEASE) {
+            int travel = s.elapsed - HollowPurpleTimeline.RELEASE;
             if (!s.projectileStopped) {
-                double desiredDistance = 3.0D + (PROJECTILE_RANGE - 3.0D)
-                        * smooth(projectionAge / (double) PROJECTILE_TRAVEL_TICKS);
-                boolean hitWall = advanceProjectile((ServerLevel) p.level(), p, s,
-                        s.projectileDistance, Math.max(s.projectileDistance, desiredDistance));
-                if (hitWall) {
-                    s.projectileStopped = true;
-                    s.impactAge = 0;
-                } else if (projectionAge >= PROJECTILE_TRAVEL_TICKS) {
-                    s.projectileDistance = PROJECTILE_RANGE;
+                flying = true;
+                double desired = HollowPurpleTimeline.distance(travel);
+                boolean hitWall = advanceProjectile(level, p, s, s.projectileDistance,
+                        Math.max(s.projectileDistance, desired));
+                if (hitWall || travel >= HollowPurpleTimeline.TRAVEL_TICKS) {
+                    if (!hitWall) s.projectileDistance = PROJECTILE_RANGE;
                     s.projectileStopped = true;
                     s.impactAge = 0;
                 }
             } else if (s.impactAge >= 0) {
-                // If a wall is reached early, impact begins at the real collision point
-                // and continues through the remainder of the travel/aftermath presentation.
                 s.impactAge++;
             }
-            updateHollowTerrainFront((ServerLevel) p.level(), s, s.projectileDistance);
-            if (s.projectileStopped && !s.impactDamageApplied) {
-                applyImpactBurstDamage((ServerLevel) p.level(), p, s);
-            }
+            updateHollowTerrainFront(level, s, s.projectileDistance);
+            if (s.projectileStopped && !s.impactDamageApplied) applyImpactBurstDamage(level, p, s);
+            Vec3 impactPoint = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D + s.projectileDistance));
             if (s.projectileStopped && !s.finalImpactSoundPlayed) {
-                Vec3 projectileStart = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D));
-                Vec3 impactPoint = projectileStart.add(s.forward.scale(s.projectileDistance));
-                play((ServerLevel) p.level(), impactPoint, ModSounds.HOLLOW_IMPACT.get(), 1.38F, 0.84F);
-                play((ServerLevel) p.level(), impactPoint, ModSounds.HOLLOW_SHOCKWAVE.get(), 0.92F, 0.96F);
+                play(level, impactPoint, ModSounds.HOLLOW_IMPACT.get(), 1.38F, 0.84F);
+                play(level, impactPoint, ModSounds.HOLLOW_SHOCKWAVE.get(), 0.92F, 0.96F);
                 s.finalImpactSoundPlayed = true;
             }
+            if (s.impactAge == 50) play(level, impactPoint, ModSounds.HOLLOW_FADE.get(), 0.95F, 0.9F);
         }
-        if (s.stage == 5) {
-            // Continue the same impact clock into the aftermath phase; do not reset it
-            // when the six-stage timeline crosses from flight into the final scene.
-            if (!s.projectileStopped) {
-                s.projectileStopped = true;
-                s.impactAge = 0;
-                applyImpactBurstDamage((ServerLevel) p.level(), p, s);
-            } else if (s.impactAge >= 0) {
-                s.impactAge++;
-            }
-        }
-        if(s.elapsed>=TOTAL){finish(p,s);return;}
-        // Stage 4 is the moving projectile; syncing each tick avoids a visible position
-        // correction when it collides with a wall or entity between ordinary timeline packets.
-        if (s.stage == 4 || s.elapsed % 5 == 0) sync(p,s);
+        if(s.elapsed>=HollowPurpleTimeline.TOTAL){finish(p,s);return;}
+        if (flying || phaseChanged || s.elapsed % 5 == 0) sync(p,s);
     }
 
     /**
@@ -441,20 +410,12 @@ public final class HollowPurpleManager {
     }
 
     private static void sync(ServerPlayer p,State s){
-        int stageStart = switch (s.stage) {
-            case 0 -> 0;
-            case 1 -> STAGE_END[0];
-            case 2 -> STAGE_END[1];
-            case 3 -> STAGE_END[2];
-            case 4 -> STAGE_END[3];
-            default -> STAGE_END[4];
-        };
         HollowPurpleFxPacket packet=new HollowPurpleFxPacket(p.getId(),s.stage,s.origin.x,s.origin.y,s.origin.z,
-                s.yaw,s.pitch,s.elapsed-stageStart,s.projectileDistance,s.projectileStopped,s.impactAge);
+                s.yaw,s.pitch,s.elapsed,s.projectileDistance,s.projectileStopped,s.impactAge,s.activation);
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),packet);
     }
     private static void finish(ServerPlayer p,State s){if(ACTIVE.remove(p.getUUID(),s)){ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->p),new HollowPurpleFxPacket(p.getId(),-1,s.origin.x,s.origin.y,s.origin.z,s.yaw,s.pitch,s.elapsed,
-                    s.projectileDistance,s.projectileStopped,s.impactAge));}}
+                    s.projectileDistance,s.projectileStopped,s.impactAge,s.activation));}}
     private static void play(ServerLevel l,Vec3 p,net.minecraft.sounds.SoundEvent sound,float volume,float pitch){l.playSound(null,p.x,p.y,p.z,sound,net.minecraft.sounds.SoundSource.PLAYERS,volume,pitch);}
     @SubscribeEvent public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer player) {

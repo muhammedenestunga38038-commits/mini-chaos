@@ -1,0 +1,26 @@
+{
+  "vertex": "mini_chaos:vfx_fullscreen",
+  "fragment": "mini_chaos:vfx_up",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "SourceSampler"
+    },
+    {
+      "name": "BaseSampler"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "Texel",
+      "type": "float",
+      "count": 2,
+      "values": [
+        0.0,
+        0.0
+      ]
+    }
+  ]
+}

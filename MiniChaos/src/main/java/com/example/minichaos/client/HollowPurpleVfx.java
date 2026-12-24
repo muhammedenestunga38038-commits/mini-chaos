@@ -23,29 +23,17 @@ public final class HollowPurpleVfx {
             this.projectileStopped = projectileStopped; this.impactAge = impactAge;
         }
 
-        /** Stage-local clock, interpolated between packets. The server packet already subtracts
-         * the phase start before sending elapsedTicks; subtracting it again froze every phase at 0. */
+        /** Ticks since the cast began, interpolated between server packets. */
         public float ageTicks() {
             return elapsed + (System.nanoTime() - receivedNanos) / 50_000_000.0F;
         }
 
-        public float stageAgeTicks() {
-            return Math.max(0.0F, ageTicks());
-        }
-
-        /**
-         * The server sends an authoritative projectile distance every projectile tick.
-         * When interpolating between packets, use the 139-tick stage-local clock. The previous
-         * implementation used the global elapsed counter (already ~420 at launch), teleporting
-         * the orb to the end of its path immediately.
-         */
         public double currentProjectileDistance() {
             if (projectileStopped) return projectileDistance;
-            float u = Math.max(0.0F, Math.min(1.0F, stageAgeTicks() / 139.0F));
-            float eased = u * u * (3.0F - 2.0F * u);
-            double predicted = 3.0D + 63.0D * eased;
-            // Never interpolate beyond the last server-confirmed point by more than one tick.
-            return Math.max(projectileDistance, Math.min(projectileDistance + 0.55D, predicted));
+            double predicted = com.example.minichaos.ability.HollowPurpleTimeline.distance(
+                    ageTicks() - com.example.minichaos.ability.HollowPurpleTimeline.RELEASE);
+            // Never run more than about one tick ahead of the server-confirmed position.
+            return Math.max(projectileDistance, Math.min(projectileDistance + 1.8D, predicted));
         }
 
         public float currentImpactAge() {
@@ -60,7 +48,7 @@ public final class HollowPurpleVfx {
                               float yaw, float pitch, int elapsed, double projectileDistance,
                               boolean projectileStopped, int impactAge) {
         if (stage < 0) { ACTIVE.remove(id); return; }
-        if (stage > 5 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+        if (stage > 7 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
                 || !Float.isFinite(yaw) || !Float.isFinite(pitch) || elapsed < 0
                 || !Double.isFinite(projectileDistance) || projectileDistance < 0.0D
                 || projectileDistance > 80.0D || impactAge < -1) return;
@@ -69,10 +57,10 @@ public final class HollowPurpleVfx {
     }
 
     public static Map<Integer, Effect> active() {
-        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 760.0F);
+        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 520.0F);
         return ACTIVE;
     }
     public static boolean isActive(int id) { return ACTIVE.containsKey(id); }
-    public static void clearAll() { ACTIVE.clear(); }
+    public static void clearAll() { ACTIVE.clear(); ActivationGuard.reset(); }
     private HollowPurpleVfx() {}
 }

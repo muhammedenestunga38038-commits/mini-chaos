@@ -26,6 +26,6 @@ public final class AtomicVfx {
         ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 1_000);
         return ACTIVE;
     }
-    public static void clearAll() { ACTIVE.clear(); }
+    public static void clearAll() { ACTIVE.clear(); ActivationGuard.reset(); }
     private AtomicVfx() {}
 }
