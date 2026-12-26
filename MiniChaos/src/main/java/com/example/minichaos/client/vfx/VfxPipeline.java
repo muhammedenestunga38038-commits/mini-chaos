@@ -52,79 +52,100 @@ public final class VfxPipeline {
         }
     }
 
-    public static boolean shadersReady() {
-        return VfxShaders.postReady();
+    /** True when the Reality Marble environment is drawn by the shader. */
+    public static boolean environmentReady() {
+        return VfxShaders.postReady() && VfxShaders.blade != null;
     }
+
+    private static long lastUsed;
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER || !VfxShaders.postReady()) return;
+        // The environment runs before particles so swords and portals draw on top of it;
+        // energy effects run last, over everything except the hand.
+        boolean environment = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
+        if (!environment && event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) return;
+        if (mc.level == null || !VfxShaders.postReady()) return;
 
         VfxFrame frame = new VfxFrame(event.getCamera().getPosition());
-        VfxLayers.collect(frame);
-        if (frame.passes.isEmpty()) return;
+        if (environment) VfxLayers.environment(frame);
+        else VfxLayers.energy(frame);
+        if (frame.passes.isEmpty()) {
+            // Give the GPU memory back once nothing has used it for a while.
+            if (scene != null && System.nanoTime() - lastUsed > 10_000_000_000L) release();
+            return;
+        }
+        lastUsed = System.nanoTime();
 
         RenderTarget main = mc.getMainRenderTarget();
+        // Remember exactly what we touch, so nothing leaks into the next renderer or frame.
         int previous = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST), blend = GL11.glIsEnabled(GL11.GL_BLEND),
+                cull = GL11.glIsEnabled(GL11.GL_CULL_FACE), depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        ShaderInstance previousShader = RenderSystem.getShader();
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableBlend();
         RenderSystem.disableCull();
         try {
-            ensureTargets(main);
-            scene.copyDepthFrom(main);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
-            GlStateManager._glBlitFrameBuffer(0, 0, main.width, main.height, 0, 0, main.width, main.height,
-                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-
-            Matrix4f viewProjection = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
-            Matrix4f inverse = new Matrix4f(viewProjection).invert();
-            float time = (System.nanoTime() % 600_000_000_000L) / 1.0e9F;
-            float steps = switch (quality()) { case 0 -> 28.0F; case 2 -> 64.0F; default -> 44.0F; };
-
-            RenderTarget source = scene;
-            int index = 0;
-            for (VfxFrame.Pass pass : frame.passes.subList(0, Math.min(MAX_PASSES, frame.passes.size()))) {
-                ShaderInstance shader = pass.shader();
-                shader.setSampler("SceneSampler", source.getColorTextureId());
-                shader.setSampler("DepthSampler", scene.getDepthTextureId());
-                shader.safeGetUniform("InvViewProj").set(inverse);
-                shader.safeGetUniform("ViewProj").set(viewProjection);
-                VfxFrame.set(shader, "Time", time);
-                VfxFrame.set(shader, "Steps", steps);
-                VfxFrame.set(shader, "Aspect", main.width / (float) Math.max(1, main.height));
-                VfxFrame.set(shader, "ProjY", event.getProjectionMatrix().m11());
-                pass.uniforms().accept(shader);
-                draw(shader, HDR[index]);
-                source = HDR[index];
-                index ^= 1;
-            }
-
-            RenderTarget bloom = bloom(source);
-            ShaderInstance composite = VfxShaders.composite;
-            composite.setSampler("HdrSampler", source.getColorTextureId());
-            composite.setSampler("BloomSampler", bloom.getColorTextureId());
-            VfxFrame.set(composite, "BloomStrength", frame.bloom);
-            VfxFrame.set(composite, "Saturation", frame.saturation);
-            VfxFrame.set(composite, "Contrast", frame.contrast);
-            VfxFrame.set(composite, "Vignette", frame.vignette);
-            VfxFrame.set(composite, "Aberration", frame.aberration);
-            VfxFrame.set(composite, "Flash", frame.flash);
-            composite.safeGetUniform("FlashColor").set(1.0F, 0.92F, 1.0F);
-            VfxFrame.set(composite, "Bars", frame.bars);
-            draw(composite, main);
+            apply(event, frame, main, !environment);
         } finally {
             GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previous);
             RenderSystem.viewport(0, 0, main.viewWidth, main.viewHeight);
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableCull();
+            if (depthTest) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
+            RenderSystem.depthMask(depthMask);
             RenderSystem.defaultBlendFunc();
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            RenderSystem.setShader(() -> previousShader);
         }
+    }
+
+    private static void apply(RenderLevelStageEvent event, VfxFrame frame, RenderTarget main, boolean useBloom) {
+        ensureTargets(main);
+        scene.copyDepthFrom(main);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
+        GlStateManager._glBlitFrameBuffer(0, 0, main.width, main.height, 0, 0, main.width, main.height,
+                GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+
+        Matrix4f viewProjection = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
+        Matrix4f inverse = new Matrix4f(viewProjection).invert();
+        float time = (System.nanoTime() % 600_000_000_000L) / 1.0e9F;
+        float steps = switch (quality()) { case 0 -> 28.0F; case 2 -> 64.0F; default -> 44.0F; };
+
+        RenderTarget source = scene;
+        int index = 0;
+        for (VfxFrame.Pass pass : frame.passes.subList(0, Math.min(MAX_PASSES, frame.passes.size()))) {
+            ShaderInstance shader = pass.shader();
+            shader.setSampler("SceneSampler", source.getColorTextureId());
+            shader.setSampler("DepthSampler", scene.getDepthTextureId());
+            shader.safeGetUniform("InvViewProj").set(inverse);
+            shader.safeGetUniform("ViewProj").set(viewProjection);
+            VfxFrame.set(shader, "Time", time);
+            VfxFrame.set(shader, "Steps", steps);
+            VfxFrame.set(shader, "Aspect", main.width / (float) Math.max(1, main.height));
+            VfxFrame.set(shader, "ProjY", event.getProjectionMatrix().m11());
+            pass.uniforms().accept(shader);
+            draw(shader, HDR[index]);
+            source = HDR[index];
+            index ^= 1;
+        }
+
+        RenderTarget glow = useBloom ? bloom(source) : source;
+        ShaderInstance composite = VfxShaders.composite;
+        composite.setSampler("HdrSampler", source.getColorTextureId());
+        composite.setSampler("BloomSampler", glow.getColorTextureId());
+        VfxFrame.set(composite, "BloomStrength", useBloom ? frame.bloom : 0.0F);
+        VfxFrame.set(composite, "Saturation", frame.saturation);
+        VfxFrame.set(composite, "Contrast", frame.contrast);
+        VfxFrame.set(composite, "Vignette", frame.vignette);
+        VfxFrame.set(composite, "Aberration", frame.aberration);
+        VfxFrame.set(composite, "Flash", Math.min(0.55F, frame.flash)); // never a blank white screen
+        composite.safeGetUniform("FlashColor").set(0.82F, 0.72F, 0.95F);
+        VfxFrame.set(composite, "Bars", frame.bars);
+        draw(composite, main);
     }
 
     private static RenderTarget bloom(RenderTarget hdr) {
@@ -178,7 +199,8 @@ public final class VfxPipeline {
         if (main.isStencilEnabled() && !scene.isStencilEnabled()) scene.enableStencil();
     }
 
-    private static void release() {
+    /** Safe to call repeatedly, for example on every tick without a world. */
+    public static void release() {
         if (scene == null) return;
         scene.destroyBuffers();
         for (RenderTarget target : HDR) target.destroyBuffers();

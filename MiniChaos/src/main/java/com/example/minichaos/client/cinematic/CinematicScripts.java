@@ -4,6 +4,7 @@ import com.example.minichaos.ability.HollowPurpleTimeline;
 import com.example.minichaos.client.AtomicVfx;
 import com.example.minichaos.client.HollowPurpleVfx;
 import com.example.minichaos.client.UnlimitedBladeWorksVfx;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
@@ -11,6 +12,8 @@ import static com.example.minichaos.client.cinematic.AbilityTimelines.ss;
 
 /** Shot lists. A new shot id is a hard cut; the same id glides. */
 final class CinematicScripts {
+    private static boolean released;
+
     record Shot(int id, Vec3 eye, Vec3 look, float fov, float follow, float shake) {}
 
     static Shot current(LocalPlayer player) {
@@ -19,8 +22,13 @@ final class CinematicScripts {
         AtomicVfx.Effect atomic = AtomicVfx.active().get(player.getId());
         if (atomic != null) return atomic(atomic);
         UnlimitedBladeWorksVfx.Effect blades = UnlimitedBladeWorksVfx.active().get(player.getId());
-        // Only the transformation and first salvo are staged; control returns afterwards.
-        if (blades != null && blades.ageTicks() < 170.0F) return blades(blades);
+        if (blades == null) {
+            released = false;
+        } else {
+            // The sequence lasts as long as the Marble; sneaking after the reveal hands control back.
+            if (blades.ageTicks() > 124.0F && Minecraft.getInstance().options.keyShift.isDown()) released = true;
+            if (!released && blades.ageTicks() < 599.0F) return blades(blades, player);
+        }
         return null;
     }
 
@@ -112,20 +120,45 @@ final class CinematicScripts {
                 (float) mix(1.1D, 1.0D, home), 0.3F, 2.6F * (float) Math.exp(-Math.abs(t - 220.0F) / 40.0F));
     }
 
-    private static Shot blades(UnlimitedBladeWorksVfx.Effect fx) {
+    /** Launch ticks of the five salvos on the server. */
+    private static final float[] SALVOS = {124.0F, 202.0F, 280.0F, 358.0F, 436.0F};
+
+    private static Shot blades(UnlimitedBladeWorksVfx.Effect fx, LocalPlayer player) {
         float t = fx.ageTicks();
         AbilityTimelines.Frame c = AbilityTimelines.frame(fx.x, fx.y, fx.z, fx.yaw, 0.0F);
-        if (t < 60.0F) {
+        // Follow where the caster actually stands during the battle.
+        AbilityTimelines.Frame live = AbilityTimelines.frame(player.getX(), player.getY(), player.getZ(), fx.yaw, 0.0F);
+        if (t < 60.0F) {                 // activation
             float k = ss(0.0F, 60.0F, t);
             return new Shot(21, orbit(c, mix(20.0D, 80.0D, k), mix(3.5D, 7.0D, k), mix(1.0D, 2.4D, k)),
                     c.at(0.0D, 1.6D, 0.0D), 0.95F, 0.3F, 0.15F);
         }
-        float k = ss(60.0F, 150.0F, t), home = ss(146.0F, 170.0F, t);
-        Vec3 eye = orbit(c, mix(150.0D, 192.0D, k), mix(9.0D, 17.0D, k), mix(3.0D, 7.5D, k));
-        Vec3 look = c.at(0.0D, mix(3.0D, 4.5D, k), 8.0D);
-        Vec3 own = c.at(0.0D, 1.62D, 0.0D);
-        return new Shot(22, eye.lerp(own, home), look.lerp(own.add(c.flat().scale(10.0D)), home),
-                (float) mix(1.1D, 1.0D, home), 0.3F, 0.0F);
+        if (t < 118.0F) {                // full reveal: climb and pull back over the sword field
+            float k = ss(60.0F, 118.0F, t);
+            return new Shot(22, orbit(c, mix(160.0D, 185.0D, k), mix(8.0D, 24.0D, k), mix(3.0D, 13.0D, k)),
+                    c.at(0.0D, mix(3.0D, 6.0D, k), mix(6.0D, 34.0D, k)), (float) mix(1.0D, 1.12D, k), 0.3F, 0.0F);
+        }
+        if (t >= 520.0F) {               // conclusion, then home
+            float k = ss(520.0F, 562.0F, t), home = ss(560.0F, 596.0F, t);
+            Vec3 eye = orbit(live, mix(150.0D, 200.0D, k), mix(10.0D, 20.0D, k), mix(4.0D, 11.0D, k));
+            Vec3 look = live.at(0.0D, mix(3.0D, 8.0D, k), 20.0D);
+            Vec3 own = live.at(0.0D, 1.62D, 0.0D);
+            return new Shot(40, eye.lerp(own, home), look.lerp(own.add(live.flat().scale(10.0D)), home),
+                    (float) mix(1.08D, 1.0D, home), 0.3F, 0.0F);
+        }
+        for (int i = 0; i < SALVOS.length; i++) {
+            float since = t - SALVOS[i];
+            if (since < -8.0F || since >= 40.0F) continue;
+            // Attack presentation: gates in the foreground, target beyond; alternate sides.
+            double side = i % 2 == 0 ? 1.0D : -1.0D;
+            float k = ss(-8.0F, 40.0F, since);
+            return new Shot(30 + i, live.at(side * mix(9.0D, 5.0D, k), mix(3.0D, 5.0D, k), mix(-11.0D, -9.0D, k)),
+                    live.at(0.0D, 3.2D, mix(0.0D, 9.0D, ss(10.0F, 30.0F, since))), 1.04F, 0.35F,
+                    0.5F * (float) Math.exp(-Math.abs(since - 12.0F) / 5.0F));
+        }
+        // Between salvos: a slow, wide orbit of the battlefield around the caster.
+        double angle = 70.0D + t * 0.42D;
+        return new Shot(23, orbit(live, angle, 13.0D, 4.6D), live.at(0.0D, 2.4D, 0.0D), 1.05F, 0.14F, 0.0F);
     }
 
     private CinematicScripts() {}

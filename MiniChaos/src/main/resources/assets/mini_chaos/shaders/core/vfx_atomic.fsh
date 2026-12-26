@@ -151,7 +151,7 @@ void main() {
             light = lightAt(pos, nrm, core, vec3(0.35, 0.65, 1.0), 2.6 * charge * (1.0 + 2.0 * squeeze), 6.0 + 6.0 * charge);
         } else {
             vec3 hot = mix(vec3(1.0, 0.82, 0.95), vec3(0.75, 0.2, 0.85), sat(a / 110.0));
-            light = lightAt(pos, nrm, ball, hot, 4.5 * exp(-a / 150.0) * fadeOut, 26.0);
+            light = lightAt(pos, nrm, ball, hot, 2.4 * exp(-a / 150.0) * fadeOut, 26.0);
         }
         col = col * (1.0 + light * 2.0) + light * 0.07;
 
@@ -177,7 +177,7 @@ void main() {
     }
 
     if (release < 0.5) {
-        col += vec3(0.25, 0.5, 1.0) * inscatter(rd, core, sceneT) * 0.09 * charge * (1.0 + 2.5 * squeeze);
+        col += vec3(0.25, 0.5, 1.0) * inscatter(rd, core, sceneT) * 0.045 * charge * (1.0 + 2.5 * squeeze);
         float boundR = 9.5;
         vec2 h = sphereHit(rd, core, boundR);
         float t0 = max(h.x, 0.0), t1 = min(h.y, sceneT);
@@ -198,11 +198,14 @@ void main() {
                 float tori = torusGlow(rotX(p, 0.5 + Time * 0.9), 4.2 * pull, 0.09)
                            + torusGlow(rotX(rotY(p, Time * 0.7), -1.1), 5.8 * pull, 0.08) * step(60.0, Age)
                            + torusGlow(rotY(rotX(p, 1.57), Time * 1.1), 7.6 * pull, 0.07) * step(110.0, Age);
-                vec3 e = vec3(0.75, 0.9, 1.0) * nucleus * (1.5 + 8.0 * squeeze)
-                       + vec3(0.12, 0.42, 1.0) * skin * 2.6 + vec3(0.55, 0.3, 1.0) * streams * 3.2
-                       + vec3(0.6, 0.85, 1.0) * tori * 4.0;
+                float heart = exp(-rn * rn * 22.0);
+                float veins = pow(sat(ridged(q * 2.6 - vec3(Time * 1.4)) * 1.2 - 0.15), 7.0) * exp(-sq((rn - 0.75) / 0.3));
+                vec3 e = vec3(0.7, 0.85, 1.0) * heart * (0.7 + 3.0 * squeeze)
+                       + vec3(0.55, 0.3, 1.0) * veins * (2.6 + 3.0 * squeeze)
+                       + vec3(0.06, 0.24, 0.9) * skin * 1.0 + vec3(0.55, 0.3, 1.0) * streams * 3.2
+                       + vec3(0.6, 0.85, 1.0) * tori * 2.6;
                 acc += tr * e * dt * 0.55;
-                tr *= exp(-(nucleus * 1.4 + skin * 0.6) * dt * 0.5);
+                tr *= exp(-(nucleus * 5.0 + skin * 0.8) * dt * 0.5);   // dense, dark body
                 t += dt;
             }
             col = col * tr + acc;
@@ -222,7 +225,7 @@ void main() {
         vec2 h = sphereHit(rd, bc, boundR);
         float t0 = max(h.x, 0.0), t1 = min(h.y, sceneT);
         col += mix(vec3(1.0, 0.7, 0.95), vec3(0.5, 0.15, 0.9), sat(a / 100.0))
-               * inscatter(rd, ball, sceneT) * (1.6 * exp(-a / 40.0) + 0.18 * fadeOut);
+               * inscatter(rd, ball, sceneT) * (0.55 * exp(-a / 40.0) + 0.1 * fadeOut);
         if (h.y > 0.0 && t1 > t0 && fadeOut > 0.001) {
             int N = int(Steps);
             float dt = (t1 - t0) / float(N), t = t0 + dt * dither(), tr = 1.0;
@@ -245,8 +248,8 @@ void main() {
                     float skyLit = sat(q.y / ballR * 0.75 + 0.45);
                     vec3 smoke = mix(vec3(0.075, 0.05, 0.12), vec3(0.42, 0.34, 0.52), sq(skyLit)) * (0.35 + 1.5 * smoothstep(0.34, 0.68, fbm(q * (11.0 / ballR) - vec3(0.0, a * 0.05, 0.0))));
                     vec3 e = mix(smoke, vec3(0.55, 0.09, 0.95), smoothstep(0.02, 0.28, heat));
-                    e = mix(e, vec3(2.3, 0.35, 1.05), smoothstep(0.28, 0.6, heat));
-                    e = mix(e, vec3(3.6, 2.7, 2.9), smoothstep(0.6, 0.95, heat));
+                    e = mix(e, vec3(1.35, 0.22, 0.85), smoothstep(0.28, 0.6, heat));
+                    e = mix(e, vec3(1.9, 1.35, 1.75), smoothstep(0.68, 1.0, heat));
                     float al = (1.0 - exp(-dens * dt * 0.75)) * fadeOut;
                     acc += tr * al * e;
                     tr *= 1.0 - al;

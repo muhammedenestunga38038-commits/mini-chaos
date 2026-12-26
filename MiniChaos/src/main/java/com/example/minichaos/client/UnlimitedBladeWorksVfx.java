@@ -157,6 +157,7 @@ public final class UnlimitedBladeWorksVfx {
     }
 
     public static void clearAll() {
+        RealityMarbleSwords.clear();
         ACTIVE.clear();
         SWORDS.clear();
         UnlimitedBladeWorksRenderer.clearTerrainCache();

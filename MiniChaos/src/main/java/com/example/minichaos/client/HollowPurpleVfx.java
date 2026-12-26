@@ -57,7 +57,8 @@ public final class HollowPurpleVfx {
     }
 
     public static Map<Integer, Effect> active() {
-        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 520.0F);
+        ACTIVE.entrySet().removeIf(e -> e.getValue().ageTicks() > 520.0F
+                || System.nanoTime() - e.getValue().receivedNanos > 10_000_000_000L);
         return ACTIVE;
     }
     public static boolean isActive(int id) { return ACTIVE.containsKey(id); }

@@ -18,6 +18,8 @@ void main() {
     vec3 c = vec3(sample3(uv - off).r, sample3(uv).g, sample3(uv + off).b);
     float peak = max(c.r, max(c.g, c.b));
     c = mix(c, vec3(peak), clamp((peak - 1.1) * 0.22, 0.0, 0.8));   // hot energy turns white
+    // filmic shoulder: values above 0.82 roll off instead of clipping to flat white
+    c = mix(c, 0.82 + 0.18 * (1.0 - exp(-max(c - 0.82, 0.0) / 0.55)), step(0.82, c));
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(lum), c, Saturation);
     c = (c - 0.5) * Contrast + 0.5;

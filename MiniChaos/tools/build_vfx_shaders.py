@@ -438,7 +438,7 @@ void main() {
             light = lightAt(pos, nrm, core, vec3(0.35, 0.65, 1.0), 2.6 * charge * (1.0 + 2.0 * squeeze), 6.0 + 6.0 * charge);
         } else {
             vec3 hot = mix(vec3(1.0, 0.82, 0.95), vec3(0.75, 0.2, 0.85), sat(a / 110.0));
-            light = lightAt(pos, nrm, ball, hot, 4.5 * exp(-a / 150.0) * fadeOut, 26.0);
+            light = lightAt(pos, nrm, ball, hot, 2.4 * exp(-a / 150.0) * fadeOut, 26.0);
         }
         col = col * (1.0 + light * 2.0) + light * 0.07;
 
@@ -464,7 +464,7 @@ void main() {
     }
 
     if (release < 0.5) {
-        col += vec3(0.25, 0.5, 1.0) * inscatter(rd, core, sceneT) * 0.09 * charge * (1.0 + 2.5 * squeeze);
+        col += vec3(0.25, 0.5, 1.0) * inscatter(rd, core, sceneT) * 0.045 * charge * (1.0 + 2.5 * squeeze);
         float boundR = 9.5;
         vec2 h = sphereHit(rd, core, boundR);
         float t0 = max(h.x, 0.0), t1 = min(h.y, sceneT);
@@ -485,11 +485,14 @@ void main() {
                 float tori = torusGlow(rotX(p, 0.5 + Time * 0.9), 4.2 * pull, 0.09)
                            + torusGlow(rotX(rotY(p, Time * 0.7), -1.1), 5.8 * pull, 0.08) * step(60.0, Age)
                            + torusGlow(rotY(rotX(p, 1.57), Time * 1.1), 7.6 * pull, 0.07) * step(110.0, Age);
-                vec3 e = vec3(0.75, 0.9, 1.0) * nucleus * (1.5 + 8.0 * squeeze)
-                       + vec3(0.12, 0.42, 1.0) * skin * 2.6 + vec3(0.55, 0.3, 1.0) * streams * 3.2
-                       + vec3(0.6, 0.85, 1.0) * tori * 4.0;
+                float heart = exp(-rn * rn * 22.0);
+                float veins = pow(sat(ridged(q * 2.6 - vec3(Time * 1.4)) * 1.2 - 0.15), 7.0) * exp(-sq((rn - 0.75) / 0.3));
+                vec3 e = vec3(0.7, 0.85, 1.0) * heart * (0.7 + 3.0 * squeeze)
+                       + vec3(0.55, 0.3, 1.0) * veins * (2.6 + 3.0 * squeeze)
+                       + vec3(0.06, 0.24, 0.9) * skin * 1.0 + vec3(0.55, 0.3, 1.0) * streams * 3.2
+                       + vec3(0.6, 0.85, 1.0) * tori * 2.6;
                 acc += tr * e * dt * 0.55;
-                tr *= exp(-(nucleus * 1.4 + skin * 0.6) * dt * 0.5);
+                tr *= exp(-(nucleus * 5.0 + skin * 0.8) * dt * 0.5);   // dense, dark body
                 t += dt;
             }
             col = col * tr + acc;
@@ -509,7 +512,7 @@ void main() {
         vec2 h = sphereHit(rd, bc, boundR);
         float t0 = max(h.x, 0.0), t1 = min(h.y, sceneT);
         col += mix(vec3(1.0, 0.7, 0.95), vec3(0.5, 0.15, 0.9), sat(a / 100.0))
-               * inscatter(rd, ball, sceneT) * (1.6 * exp(-a / 40.0) + 0.18 * fadeOut);
+               * inscatter(rd, ball, sceneT) * (0.55 * exp(-a / 40.0) + 0.1 * fadeOut);
         if (h.y > 0.0 && t1 > t0 && fadeOut > 0.001) {
             int N = int(Steps);
             float dt = (t1 - t0) / float(N), t = t0 + dt * dither(), tr = 1.0;
@@ -532,8 +535,8 @@ void main() {
                     float skyLit = sat(q.y / ballR * 0.75 + 0.45);
                     vec3 smoke = mix(vec3(0.075, 0.05, 0.12), vec3(0.42, 0.34, 0.52), sq(skyLit)) * (0.35 + 1.5 * smoothstep(0.34, 0.68, fbm(q * (11.0 / ballR) - vec3(0.0, a * 0.05, 0.0))));
                     vec3 e = mix(smoke, vec3(0.55, 0.09, 0.95), smoothstep(0.02, 0.28, heat));
-                    e = mix(e, vec3(2.3, 0.35, 1.05), smoothstep(0.28, 0.6, heat));
-                    e = mix(e, vec3(3.6, 2.7, 2.9), smoothstep(0.6, 0.95, heat));
+                    e = mix(e, vec3(1.35, 0.22, 0.85), smoothstep(0.28, 0.6, heat));
+                    e = mix(e, vec3(1.9, 1.35, 1.75), smoothstep(0.68, 1.0, heat));
                     float al = (1.0 - exp(-dens * dt * 0.75)) * fadeOut;
                     acc += tr * al * e;
                     tr *= 1.0 - al;
@@ -555,54 +558,219 @@ void main() {
 """
 
 BLADE = """
-uniform vec3 Center;
-uniform float Age;   // ticks, 0..600
+uniform vec3 Center;   // Marble origin at ground level, camera-relative
+uniform float Age;     // ticks, 0..600
+
+float hash21(vec2 p) { return hash13(vec3(p, 17.0)); }
+float cracks(vec2 p) {
+    // distance to the nearest Voronoi edge: dry, split earth
+    vec2 i = floor(p), f = fract(p);
+    float first = 9.0, second = 9.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 o = vec2(float(x), float(y));
+        float d = length(o + vec2(hash21(i + o), hash21(i + o + 31.7)) - f);
+        if (d < first) { second = first; first = d; } else if (d < second) second = d;
+    }
+    return 1.0 - smoothstep(0.0, 0.09, second - first);
+}
+vec3 earth(vec2 w, float footprint) {
+    float big = fbm(vec3(w * 0.045, 0.0)), fine = vnoise(vec3(w * 1.7, 3.0));
+    vec3 c = mix(vec3(0.17, 0.075, 0.042), vec3(0.42, 0.22, 0.11), big) * (0.82 + 0.36 * fine);
+    float near = 1.0 - smoothstep(0.04, 0.3, footprint);
+    c *= 1.0 - 0.42 * cracks(w * 0.95 + 0.35 * vec2(fine)) * near;
+    return c;
+}
+vec3 sky(vec3 rd) {
+    float h = sat(rd.y);
+    vec3 c = mix(vec3(0.93, 0.50, 0.19), vec3(0.62, 0.17, 0.05), smoothstep(0.0, 0.22, h));
+    c = mix(c, vec3(0.19, 0.035, 0.025), smoothstep(0.18, 0.75, h));
+    // long dust-laden cloud banks streaming sideways
+    vec2 p = rd.xz / (abs(rd.y) + 0.16);
+    float bank = fbm(vec3(p * vec2(0.55, 1.5) + vec2(Time * 0.035, 0.0), 1.0));
+    float wisp = fbm(vec3(p * vec2(1.6, 4.5) + vec2(Time * 0.09, 4.0), 7.0));
+    float body = smoothstep(0.46, 0.72, bank * 0.75 + wisp * 0.35);
+    c = mix(c, c * vec3(0.38, 0.27, 0.27), body * 0.85 * smoothstep(0.02, 0.12, h));
+    c += vec3(0.30, 0.13, 0.03) * smoothstep(0.36, 0.5, bank) * (1.0 - body) * (1.0 - h);
+    // low sun behind the haze (kept below white)
+    vec3 sun = normalize(vec3(-0.47, 0.16, -0.87));
+    float s = max(dot(rd, sun), 0.0);
+    c += vec3(0.42, 0.24, 0.08) * pow(s, 28.0) + vec3(0.2, 0.08, 0.02) * pow(s, 5.0);
+    return min(c, vec3(0.98, 0.78, 0.5));
+}
+float gearShape(vec2 q, float R, float teeth, float spin, float soft) {
+    float r = length(q), a = atan(q.y, q.x) + spin;
+    float tooth = smoothstep(-0.25, 0.25, cos(a * teeth));
+    float ring = max(r - R * (0.93 + 0.11 * tooth), R * 0.74 - r);
+    float inner = abs(r - R * 0.55) - R * 0.035;
+    float spoke = max(abs(sin(a * 3.0)) * r - R * 0.05, r - R * 0.76);
+    float hub = max(r - R * 0.19, R * 0.07 - r);
+    float d = min(min(ring, inner), min(spoke, hub));
+    return 1.0 - smoothstep(-soft, soft, d);
+}
+// Five colossal gears standing in the haze at real world distances (parallax and depth).
+void gears(inout vec3 col, vec3 rd, float maxT, float reveal) {
+    for (int i = 0; i < 5; i++) {
+        float k = float(i);
+        float bearing = k * 1.2566 + 0.55 + 0.2 * sin(k * 4.7);
+        float dist = 150.0 + 45.0 * fract(k * 0.618);
+        vec3 n = vec3(cos(bearing), 0.0, sin(bearing));
+        vec3 g = Center + n * dist + vec3(0.0, 26.0 + 34.0 * fract(k * 0.77 + 0.2), 0.0);
+        float facing = dot(rd, n);
+        if (facing < 0.15) continue;
+        float t = dot(g, n) / facing;
+        if (t <= 0.0 || t >= maxT) continue;
+        vec3 q = rd * t - g;
+        float R = 24.0 + 22.0 * fract(k * 0.41 + 0.3);
+        float u = dot(q, vec3(-n.z, 0.0, n.x));
+        float lean = 0.25 * sin(k * 2.3);
+        vec2 p = vec2(cos(lean) * u - sin(lean) * q.y, sin(lean) * u + cos(lean) * q.y);
+        if (length(p) > R * 1.1) continue;
+        float spin = Time * (mod(k, 2.0) < 1.0 ? 0.11 : -0.08) * (30.0 / R);
+        float a = gearShape(p, R, floor(R * 0.55), spin, t * 0.0022) * reveal;
+        float haze = sat((dist - 110.0) / 150.0);
+        vec3 metal = mix(vec3(0.13, 0.05, 0.03), vec3(0.5, 0.2, 0.08), 0.25 + haze * 0.6);
+        metal += vec3(0.25, 0.1, 0.02) * gearShape(p + vec2(0.7, -0.9), R, floor(R * 0.55), spin, t * 0.004) * 0.25;
+        col = mix(col, metal, a * (0.93 - 0.3 * haze));
+    }
+}
+// One planted sword seen in the plane facing the ray; returns coverage.
+float swordShape(float lat, float y, float H, float w, float px) {
+    float guard = H * 0.72;
+    float blade = max(abs(lat) - max(w * min(1.0, 0.25 + y / (H * 0.3)), px * 0.55), max(-y, y - guard));
+    float cross_ = max(abs(lat) - w * 3.6, abs(y - guard) - max(w * 0.45, px * 0.5));
+    float grip = max(abs(lat) - max(w * 0.45, px * 0.4), max(guard - y, y - H));
+    float pommel = length(vec2(lat, y - H)) - w * 0.95;
+    float d = min(min(blade, cross_), min(grip, pommel));
+    return 1.0 - smoothstep(-px * 0.6, px * 0.6, d);
+}
+// Endless field: a 2D grid walk along the ray, one hashed sword per cell (no geometry, no entities).
+float swordField(vec3 rd, float maxT, out float hitT) {
+    hitT = maxT;
+    float hl = length(rd.xz);
+    if (hl < 0.05) return 0.0;
+    vec2 dir = rd.xz / hl + vec2(0.00001);
+    float cell = 5.0;
+    vec2 origin = -Center.xz;
+    vec2 ic = floor(origin / cell);
+    vec2 stp = sign(dir);
+    vec2 delta = abs(cell / dir);
+    vec2 next = ((ic + max(stp, 0.0)) * cell - origin) / dir;
+    float alpha = 0.0;
+    for (int i = 0; i < 64; i++) {
+        vec2 sp = (ic + 0.15 + 0.7 * vec2(hash21(ic), hash21(ic + 7.3))) * cell;
+        float ring = length(sp);
+        if (ring > 56.0 || (ring > 30.0 && hash21(ic + 3.1) < 0.25)) {
+            float s = dot(sp - origin, dir);
+            if (s > 2.0) {
+                float t = s / hl;
+                if (t > maxT) break;
+                float y = rd.y * t - Center.y;
+                float H = 1.7 + 2.6 * hash21(ic + 11.0) * hash21(ic + 5.0) + step(0.97, hash21(ic + 13.0)) * 5.0;
+                if (y > -0.2 && y < H + 0.3) {
+                    float lean = (hash21(ic + 19.0) - 0.5) * 0.75;
+                    float lat = dot(origin + dir * s - sp, vec2(-dir.y, dir.x)) - lean * y;
+                    float a = swordShape(lat, y, H, 0.085 + 0.05 * hash21(ic + 23.0), t * 0.0017);
+                    if (a > 0.01) {
+                        if (alpha < 0.01) hitT = t;
+                        alpha += (1.0 - alpha) * a;
+                        if (alpha > 0.95) break;
+                    }
+                }
+            }
+        }
+        if (next.x < next.y) { next.x += delta.x; ic.x += stp.x; }
+        else { next.y += delta.y; ic.y += stp.y; }
+    }
+    return alpha;
+}
 
 void main() {
     float depth = texture(DepthSampler, uv).r;
     vec3 pos = worldAt(uv, depth);
-    bool sky = depth >= 0.99999;
-    float sceneT = sky ? 900.0 : length(pos);
+    vec3 nrm = normalize(cross(dFdx(pos), dFdy(pos)) + vec3(0.0000001));
+    bool isSky = depth >= 0.99999;
+    float sceneT = isSky ? 900.0 : length(pos);
     vec3 rd = normalize(pos);
-    float warm = smoothstep(10.0, 100.0, Age) * (1.0 - smoothstep(560.0, 600.0, Age));
+    if (dot(nrm, rd) > 0.0) nrm = -nrm;
 
-    vec2 haze = vec2(vnoise(vec3(uv * vec2(40.0 * Aspect, 26.0), Time * 2.4)) - 0.5,
-                     vnoise(vec3(uv * vec2(34.0 * Aspect, 30.0), Time * 2.1 + 9.0)) - 0.5);
-    vec3 col = texture(SceneSampler, clamp(uv + haze * 0.004 * warm * sat((sceneT - 8.0) / 30.0), vec2(0.001), vec2(0.999))).rgb;
+    // The world is rewritten outward from the caster, and folds back at the end.
+    float open = sat((Age - 6.0) / 110.0), shut = sat((Age - 556.0) / 40.0);
+    float radius = 130.0 * open * open * (3.0 - 2.0 * open) * (1.0 - shut * shut * (3.0 - 2.0 * shut));
+    float skyMix = smoothstep(0.0, 1.0, sat(radius / 85.0 * 1.35 - max(rd.y, 0.0) * 0.55));
+    vec2 rel = pos.xz - Center.xz;
+    float horiz = isSky ? 900.0 : length(rel);
+    float inside = 1.0 - smoothstep(radius - 4.0, radius, horiz);
+    bool beyond = isSky || horiz > 84.0;
 
-    col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))) * vec3(1.3, 0.78, 0.46), warm * 0.62);
-    float horizon = 1.0 - sat(abs(rd.y) * 2.6);
-    if (sky) {
-        float cloud = fbm(vec3(rd.x * 4.0 - Time * 0.04, rd.y * 14.0, rd.z * 4.0));
-        vec3 ember = mix(vec3(0.2, 0.07, 0.06), vec3(0.86, 0.4, 0.12), sq(horizon)) * (0.6 + 0.8 * cloud);
-        col = mix(col, ember, warm * 0.82);
-    } else col = mix(col, vec3(0.42, 0.17, 0.07), warm * 0.34 * (1.0 - exp(-sceneT / 48.0)));
+    vec2 haze = vec2(vnoise(vec3(uv * vec2(40.0 * Aspect, 26.0), Time * 2.2)) - 0.5,
+                     vnoise(vec3(uv * vec2(34.0 * Aspect, 30.0), Time * 1.9 + 9.0)) - 0.5);
+    float heat = smoothstep(10.0, 80.0, Age) * (1.0 - shut) * sat((sceneT - 16.0) / 40.0) * (1.0 - sat(abs(rd.y) * 5.0));
+    vec3 original = texture(SceneSampler, clamp(uv + haze * 0.0035 * heat, vec2(0.001), vec2(0.999))).rgb;
 
-    // reality opens outward, and folds back at the end
-    float opening = sat(Age / 116.0);
-    float R = Age < 116.0 ? 58.0 * (1.0 - sq(1.0 - opening)) : 58.0 * (1.0 - sat((Age - 556.0) / 40.0));
-    float edge = (Age < 130.0 ? 1.0 - smoothstep(104.0, 130.0, Age) : 0.0) + smoothstep(552.0, 562.0, Age) * (1.0 - smoothstep(590.0, 600.0, Age));
-    if (edge > 0.001) {
-        if (!sky) {
-            float gd = length(pos.xz - Center.xz);
-            float band = exp(-sq((gd - R) / 0.7)) + 0.35 * exp(-sq((gd - R + 2.5) / 2.2));
-            col += vec3(1.6, 0.75, 0.2) * band * edge * (0.65 + 0.7 * vnoise(pos * 3.0 + vec3(Time * 4.0)));
+    vec3 world;
+    float blend;
+    float solidT = sceneT;
+    vec3 horizonTint = vec3(0.80, 0.37, 0.13);
+    if (beyond) {
+        // another dimension: plain, gears and sky computed per pixel
+        float groundT = rd.y < -0.0005 ? Center.y / rd.y : 900.0;
+        if (groundT > 0.0 && groundT < 600.0) {
+            vec2 w = rd.xz * groundT - Center.xz;
+            world = earth(w, groundT * 0.0018 / max(-rd.y, 0.02));
+            world = mix(world, horizonTint, 1.0 - exp(-groundT / 190.0));
+            solidT = groundT;
+        } else {
+            world = sky(rd);
+            solidT = 600.0;
         }
-        float b = dot(rd, Center);
-        float d = length(Center - rd * max(b, 0.0));
-        if (b > 0.0 && b - R < sceneT) col += vec3(1.0, 0.5, 0.12) * exp(-sq((d - R) / 0.9)) * edge * 0.9;
+        gears(world, rd, solidT, smoothstep(40.0, 130.0, Age) * (1.0 - shut));
+        blend = skyMix;
+    } else {
+        // real terrain becomes scorched, barren ground; structures are re-lit by the red sky
+        float lum = dot(original, vec3(0.299, 0.587, 0.114));
+        if (nrm.y > 0.7 && abs(pos.y - Center.y) < 3.5) {
+            world = earth(rel, sceneT * 0.0018 / max(-rd.y, 0.08)) * (0.5 + 1.1 * lum);
+        } else {
+            world = vec3(lum) * vec3(1.05, 0.56, 0.32) * 0.95 + original * 0.06;
+        }
+        world = mix(world, horizonTint, 1.0 - exp(-sceneT / 210.0));
+        blend = inside;
     }
-    col += vec3(1.0, 0.42, 0.08) * inscatter(rd, Center + vec3(0.0, 1.0, 0.0), sceneT) * 0.09 * warm;
 
-    for (int i = 0; i < 70; i++) {
-        float k = float(i);
-        float life = fract(hash13(vec3(k, 1.0, 1.0)) + Time * (0.05 + 0.09 * hash13(vec3(k, 2.0, 2.0))));
-        float ang = hash13(vec3(k, 3.0, 3.0)) * 6.283;
-        float r = 2.5 + 22.0 * sqrt(hash13(vec3(k, 4.0, 4.0)));
-        vec3 p = Center + vec3(cos(ang) * r + sin(Time + k) * 0.6, life * 9.0, sin(ang) * r + cos(Time * 0.8 + k) * 0.6);
-        col += vec3(1.0, 0.45, 0.08) * spark(rd, sceneT, p, 0.075) * warm * sat(life * 6.0) * (1.0 - life) * 2.6;
+    float bladeT;
+    float sword = swordField(rd, solidT, bladeT);
+    if (sword > 0.0) {
+        float fog = 1.0 - exp(-bladeT / 170.0);
+        float glint = pow(vnoise(vec3((rd * bladeT) * 2.3)), 8.0);
+        vec3 steel = mix(vec3(0.065, 0.028, 0.022), horizonTint * 0.85, fog) + vec3(0.9, 0.55, 0.25) * glint * (1.0 - fog);
+        float rise = smoothstep(50.0, 140.0, Age) * (1.0 - shut);
+        world = mix(world, steel, sword * rise * (beyond ? 1.0 : inside));
     }
-    fragColor = vec4(col, 1.0);
+    vec3 col = mix(original, world, blend);
+
+    // wind-borne dust hugging the ground
+    float low = exp(-abs(rd.y) * 9.0);
+    float dust = fbm(vec3(rd.x * 6.0 - Time * 0.22, rd.y * 20.0, rd.z * 6.0 - Time * 0.05));
+    col = mix(col, vec3(0.72, 0.33, 0.12), low * smoothstep(0.42, 0.78, dust) * 0.38 * blend * sat((solidT - 14.0) / 50.0));
+
+    // the edge of the transforming world
+    float edge = (1.0 - smoothstep(96.0, 124.0, Age)) * step(6.0, Age) + smoothstep(554.0, 562.0, Age) * (1.0 - smoothstep(590.0, 600.0, Age));
+    if (edge > 0.001 && !isSky) {
+        float band = exp(-sq((horiz - radius) / 0.55)) + 0.3 * exp(-sq((horiz - radius + 2.6) / 2.0));
+        col += vec3(0.85, 0.36, 0.06) * band * edge * (0.6 + 0.7 * vnoise(pos * 3.0 + vec3(Time * 4.0)));
+    }
+
+    // embers on the wind
+    float alive = smoothstep(30.0, 90.0, Age) * (1.0 - shut);
+    for (int i = 0; i < 80; i++) {
+        float k = float(i);
+        float life = fract(hash13(vec3(k, 1.0, 1.0)) + Time * (0.045 + 0.08 * hash13(vec3(k, 2.0, 2.0))));
+        float ang = hash13(vec3(k, 3.0, 3.0)) * 6.283;
+        float r = 3.0 + 30.0 * sqrt(hash13(vec3(k, 4.0, 4.0)));
+        vec3 p = Center + vec3(cos(ang) * r + life * 7.0, life * 10.0, sin(ang) * r + sin(Time * 0.8 + k) * 0.7);
+        col += vec3(1.0, 0.45, 0.08) * spark(rd, sceneT, p, 0.06) * alive * sat(life * 6.0) * (1.0 - life) * 1.8;
+    }
+    fragColor = vec4(min(col, vec3(1.0)), 1.0);
 }
 """
 
@@ -662,6 +830,8 @@ void main() {
     vec3 c = vec3(sample3(uv - off).r, sample3(uv).g, sample3(uv + off).b);
     float peak = max(c.r, max(c.g, c.b));
     c = mix(c, vec3(peak), clamp((peak - 1.1) * 0.22, 0.0, 0.8));   // hot energy turns white
+    // filmic shoulder: values above 0.82 roll off instead of clipping to flat white
+    c = mix(c, 0.82 + 0.18 * (1.0 - exp(-max(c - 0.82, 0.0) / 0.55)), step(0.82, c));
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(lum), c, Saturation);
     c = (c - 0.5) * Contrast + 0.5;

@@ -13,6 +13,7 @@ public final class MiniChaosConfig {
     public static final ForgeConfigSpec.IntValue ATOMIC_CRATER_RADIUS;
     public static final ForgeConfigSpec.IntValue ATOMIC_BLOCKS_PER_TICK;
     public static final ForgeConfigSpec.IntValue ATOMIC_MAX_BLOCKS;
+    public static final ForgeConfigSpec.IntValue ATOMIC_TICK_MILLIS;
     public static final ForgeConfigSpec.DoubleValue UBW_PULSE_RADIUS;
 
     static {
@@ -24,8 +25,10 @@ public final class MiniChaosConfig {
                 .define("i_am_atomic.terrain_destruction", true);
         ATOMIC_CRATER_RADIUS = builder.comment("Cosmic Atomic block destruction radius. 100 is the hard maximum.")
                 .defineInRange("i_am_atomic.crater_radius", 100, 8, 100);
-        ATOMIC_BLOCKS_PER_TICK = builder.comment("Block operations per server tick, shared by all active craters.")
-                .defineInRange("i_am_atomic.blocks_per_tick", 256, 32, 4096);
+        ATOMIC_BLOCKS_PER_TICK = builder.comment("Most block positions processed per server tick, shared by all craters.")
+                .defineInRange("i_am_atomic.block_budget_per_tick", 6000, 256, 32768);
+        ATOMIC_TICK_MILLIS = builder.comment("Time limit per server tick for crater work, in milliseconds.")
+                .defineInRange("i_am_atomic.milliseconds_per_tick", 15, 2, 40);
         ATOMIC_MAX_BLOCKS = builder.comment("Most blocks one activation may remove before it stops.")
                 .defineInRange("i_am_atomic.max_blocks_per_activation", 600000, 1000, 2000000);
         HOLLOW_DAMAGE = builder.comment("Hollow Purple damage per target hit by the moving sphere.")

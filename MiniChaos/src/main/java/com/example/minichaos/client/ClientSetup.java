@@ -23,6 +23,7 @@ public final class ClientSetup {
             HollowPurpleVfx.clearAll();
             UnlimitedBladeWorksVfx.clearAll();
             com.example.minichaos.client.cinematic.CinematicDirector.restoreNow();
+            com.example.minichaos.client.vfx.VfxPipeline.release();
         }
 
         @SubscribeEvent

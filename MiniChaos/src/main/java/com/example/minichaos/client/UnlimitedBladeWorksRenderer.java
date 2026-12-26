@@ -68,8 +68,11 @@ public final class UnlimitedBladeWorksRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
+        // The shader environment replaces the old sky, gears, ground and horizon; those remain
+        // only as the fallback when the shader could not load.
+        boolean shaderWorld = com.example.minichaos.client.vfx.VfxPipeline.environmentReady();
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            renderSkyDome(event);
+            if (!shaderWorld) renderSkyDome(event);
             return;
         }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
@@ -97,7 +100,8 @@ public final class UnlimitedBladeWorksRenderer {
 
         // First pass: a translucent, terrain-conforming dark-red surface. It never edits
         // world blocks and only samples chunks that are already loaded on this client.
-        renderBattlefieldSurface(effects, cameraPos, pose, buffer);
+        if (!shaderWorld) renderBattlefieldSurface(effects, cameraPos, pose, buffer);
+        RealityMarbleSwords.render(effects.values(), cameraPos, pose.last().pose());
 
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
@@ -367,6 +371,7 @@ public final class UnlimitedBladeWorksRenderer {
         pose.translate(fx.x - camera.x, fx.y - camera.y, fx.z - camera.z);
         Matrix4f matrix = pose.last().pose();
 
+        if (!com.example.minichaos.client.vfx.VfxPipeline.environmentReady()) {
         // The ground seal is built from several independent rings and radial marks.
         float pulse = 1.0F + 0.025F * (float)Math.sin(age * 0.055F);
         ring(b, matrix, new Vec3(0, 0.045, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1),
@@ -402,8 +407,8 @@ public final class UnlimitedBladeWorksRenderer {
         drawGear(b, matrix, new Vec3(7.0D, 43.0D, 78.0D), 12.5D, age, alpha, 0.57D);
         drawGear(b, matrix, new Vec3(-86.0D, 38.0D, 18.0D), 10.0D, age, alpha, -0.68D);
 
+        }
         TerrainCache terrainCache = TERRAIN_CACHE.get(fx.entityId);
-        drawSwordField(b, matrix, fx, age, alpha, terrainCache);
         drawLaunchedSwords(b, matrix, fx, age, camera);
         drawFloatingRelics(b, matrix, age, alpha);
         drawCentralResonance(b, matrix, age, alpha);

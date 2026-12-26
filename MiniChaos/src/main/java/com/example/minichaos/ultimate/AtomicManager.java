@@ -254,6 +254,8 @@ public final class AtomicManager {
         // One shared budget for the whole server tick. Dividing with max(1, ...) alone
         // would exceed the cap when many players detonate in the same tick.
         int remainingBudget = MiniChaosConfig.ATOMIC_BLOCKS_PER_TICK.get();
+        // Both limits apply: positions per tick and wall-clock time, so a slow server is never stalled.
+        terrainDeadline = System.nanoTime() + MiniChaosConfig.ATOMIC_TICK_MILLIS.get() * 1_000_000L;
         int remainingJobs = TERRAIN_JOBS.size();
         for (Map.Entry<UUID, TerrainJob> entry : TERRAIN_JOBS.entrySet()) {
             if (remainingBudget <= 0) break;
@@ -281,6 +283,8 @@ public final class AtomicManager {
     }
 
     /** @return true once every loaded column inside the configured radius has been considered or its chunk retry window expires. */
+    private static long terrainDeadline;
+
     private static boolean processTerrainBatch(TerrainJob job, int budget) {
         CompletableFuture<List<BlockPos>> future = TERRAIN_OFFSETS.get();
         if (future == null || !future.isDone()) return false;
@@ -306,7 +310,7 @@ public final class AtomicManager {
 
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int processed = 0;
-        while (processed < budget) {
+        while (processed < budget && ((processed & 63) != 0 || System.nanoTime() < terrainDeadline)) {
             if (!job.columnActive) {
                 BlockPos offset;
                 if (job.retryPass) {

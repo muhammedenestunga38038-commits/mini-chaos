@@ -13,11 +13,13 @@ import static com.example.minichaos.client.vfx.VfxFrame.smooth;
 
 /** Turns each synchronised ability timeline into shader passes and grading. */
 final class VfxLayers {
-    static void collect(VfxFrame frame) {
+    static void environment(VfxFrame frame) {
+        if (VfxShaders.blade == null) return;
+        for (UnlimitedBladeWorksVfx.Effect fx : UnlimitedBladeWorksVfx.active().values()) blade(frame, fx);
+    }
+
+    static void energy(VfxFrame frame) {
         int self = Minecraft.getInstance().player == null ? Integer.MIN_VALUE : Minecraft.getInstance().player.getId();
-        if (VfxShaders.blade != null) {
-            for (UnlimitedBladeWorksVfx.Effect fx : UnlimitedBladeWorksVfx.active().values()) blade(frame, fx, fx.entityId == self);
-        }
         if (VfxShaders.atomic != null) {
             for (AtomicVfx.Effect fx : AtomicVfx.active().values()) atomic(frame, fx, fx.entityId == self);
         }
@@ -67,7 +69,7 @@ final class VfxLayers {
         float near = frame.proximity(center, 140.0F, 260.0F);
         if (near <= 0.0F) return;
         float dark = age < 200.0F ? 0.62F * smooth(0.0F, 180.0F, age) : 0.55F * (1.0F - smooth(330.0F, 500.0F, age));
-        float flash = (float) Math.exp(-Math.max(age - 202.0F, 0.0F) / 8.0F) * smooth(196.0F, 202.0F, age);
+        float flash = 0.45F * (float) Math.exp(-Math.max(age - 202.0F, 0.0F) / 8.0F) * smooth(196.0F, 202.0F, age);
         frame.passes.add(new VfxFrame.Pass(VfxShaders.atomic, shader -> {
             frame.position(shader, "Center", center);
             set(shader, "Age", age);
@@ -83,16 +85,15 @@ final class VfxLayers {
         }
     }
 
-    private static void blade(VfxFrame frame, UnlimitedBladeWorksVfx.Effect fx, boolean own) {
+    private static void blade(VfxFrame frame, UnlimitedBladeWorksVfx.Effect fx) {
         Vec3 center = new Vec3(fx.x, fx.y, fx.z);
         float age = fx.ageTicks();
-        // The Reality Marble only transforms the sky for players standing inside it.
-        if (age > 600.0F || frame.camera.distanceTo(center) > 72.0D) return;
+        // The Reality Marble only replaces the world for players standing inside it.
+        if (age > 600.0F || frame.camera.distanceTo(center) > 84.0D) return;
         frame.passes.add(new VfxFrame.Pass(VfxShaders.blade, shader -> {
             frame.position(shader, "Center", center);
             set(shader, "Age", age);
         }));
-        if (own) frame.vignette = Math.max(frame.vignette, 0.4F);
     }
 
     private VfxLayers() {}

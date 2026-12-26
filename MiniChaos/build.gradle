@@ -87,14 +87,14 @@ jar {
     finalizedBy 'reobfJar'
 }
 
-// Remove source files left behind by older project copies.
-// In addition to obsolete Gate of Babylon sources, remove the pre-V7 Hollow
-// Purple renderers/camera. V7 replaced them with VfxPipeline + VfxLayers +
-// CinematicDirector; keeping both generations in an existing checkout causes
-// duplicate rendering and stale API calls (for example stageAgeTicks()).
+// Remove source files left behind by older Gate of Babylon installations.
+// This also covers legacy packet classes whose names did not contain Babylon
+// (for example GateImpactFxPacket), which otherwise still compile against the
+// removed GateOfBabylonVfx client class. This protects builds where the new ZIP
+// was extracted over an existing folder instead of replacing it completely.
 tasks.register('removeObsoleteGateOfBabylonSources') {
     group = 'build setup'
-    description = 'Removes obsolete Gate of Babylon and pre-V7 Hollow Purple sources/audio.'
+    description = 'Removes obsolete Gate of Babylon Java sources and audio from older project copies.'
     doLast {
         delete fileTree('src/main/java') {
             include '**/*Babylon*.java'
@@ -102,17 +102,24 @@ tasks.register('removeObsoleteGateOfBabylonSources') {
             include '**/Gate*Vfx.java'
             include '**/Gate*Manager.java'
             include '**/Gate*Renderer.java'
-            include '**/HollowPurpleSixStageRenderer.java'
-            include '**/HollowPurpleRenderer.java'
-            include '**/HollowPurpleCinematicCamera.java'
         }
         delete fileTree('src/main/resources/assets/mini_chaos/sounds') {
             include 'babylon_*.ogg'
             include 'gate_of_babylon_*.ogg'
         }
+        // Replaced renderers and cameras. Uploading a newer source over an older repository
+        // leaves them behind, where they fail to compile or fight the current systems.
+        def client = 'src/main/java/com/example/minichaos/client'
+        ['HollowPurpleSixStageRenderer', 'HollowPurpleRenderer', 'HollowPurpleCinematicCamera',
+         'HollowPurpleShader', 'AtomicRenderer', 'AtomicShader', 'AtomicCinematicCamera',
+         'UnlimitedBladeWorksCinematicCamera'].each { delete "${client}/${it}.java" }
+        def shaders = 'src/main/resources/assets/mini_chaos/shaders/core'
+        ['hollow_purple', 'atomic_energy'].each { name ->
+            ['json', 'vsh', 'fsh'].each { ext -> delete "${shaders}/${name}.${ext}" }
+        }
     }
 }
 
-tasks.named('compileJava') {
+tasks.matching { it.name in ['compileJava', 'processResources', 'sourcesJar'] }.configureEach {
     dependsOn tasks.named('removeObsoleteGateOfBabylonSources')
 }

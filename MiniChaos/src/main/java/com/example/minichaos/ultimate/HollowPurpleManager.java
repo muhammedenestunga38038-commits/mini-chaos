@@ -24,7 +24,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -47,33 +46,8 @@ public final class HollowPurpleManager {
     // Hollow Purple is simulated as a moving 3D sphere, not a corridor-shaped laser.
     private static final double PROJECTILE_RANGE = 66.0D;
     private static final double PROJECTILE_RADIUS = 2.42D;
-    private static final int TERRAIN_BLOCKS_PER_SERVER_TICK = 256;
-    private static final List<BlockPos> SPHERE_SWEEP_OFFSETS = buildSphereSweepOffsets();
     private static final Map<UUID, State> ACTIVE = new ConcurrentHashMap<>();
-    private static final Map<UUID, TerrainJob> TERRAIN_JOBS = new ConcurrentHashMap<>();
 
-    private static final class TerrainJob {
-        final ServerLevel level;
-        final BlockPos origin;
-        final Vec3 right, up, forward;
-        final List<BlockPos> deferredOffsets = new ArrayList<>();
-        List<BlockPos> retryOffsets = List.of();
-        int cursor;
-        int retryCursor;
-        boolean retryPass;
-        boolean finished;
-        long nextRetryTick;
-        final long createdAtTick;
-        volatile double frontLimit = 3.0D;
-        TerrainJob(ServerLevel level, BlockPos origin, State state) {
-            this.level = level;
-            this.origin = origin.immutable();
-            this.right = state.right;
-            this.up = state.up;
-            this.forward = state.forward;
-            this.createdAtTick = level.getGameTime();
-        }
-    }
     private static final class State {
         final Vec3 origin; final float yaw,pitch; final ResourceKey<Level> dimension;
         final Vec3 forward, right, up;
@@ -82,10 +56,8 @@ public final class HollowPurpleManager {
         double projectileDistance = 3.0D;
         boolean projectileStopped;
         int impactAge = -1;
-        boolean terrainJobStarted;
         boolean finalImpactSoundPlayed;
         boolean impactDamageApplied;
-        UUID terrainJobId;
         final Set<UUID> hitTargets = new HashSet<>();
         State(ServerPlayer p){
             origin=p.position(); yaw=p.getYRot(); pitch=p.getXRot(); dimension=p.level().dimension();
@@ -136,7 +108,12 @@ public final class HollowPurpleManager {
             } else if (s.impactAge >= 0) {
                 s.impactAge++;
             }
-            updateHollowTerrainFront(level, s, s.projectileDistance);
+            // End-of-range crater (radius 10), opening with the visual burst.
+            if (MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get() && s.projectileDistance >= PROJECTILE_RANGE - 0.01D
+                    && s.impactAge >= 7 && s.impactAge <= 14) {
+                Vec3 centre = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D + s.projectileDistance));
+                carve(level, p, centre, centre, (s.impactAge - 6) * 1.25D);
+            }
             if (s.projectileStopped && !s.impactDamageApplied) applyImpactBurstDamage(level, p, s);
             Vec3 impactPoint = s.origin.add(0.0D, 1.48D, 0.0D).add(s.forward.scale(1.82D + s.projectileDistance));
             if (s.projectileStopped && !s.finalImpactSoundPlayed) {
@@ -160,32 +137,13 @@ public final class HollowPurpleManager {
         Vec3 projectileStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
         Vec3 previous = projectileStart.add(state.forward.scale(previousDistance));
         Vec3 next = projectileStart.add(state.forward.scale(nextDistance));
-        // Treat the projectile as a swept sphere, not a point ray. The centre ray alone
-        // allowed the outer 2.42-block shell to overlap a wall before the manager stopped it.
-        // Radial samples approximate the sphere cross-section and move its centre back by
-        // the remaining sphere chord, keeping the rendered orb just outside the obstacle.
-        double wallDistance = Double.MAX_VALUE;
-        BlockHitResult centreWall = level.clip(new ClipContext(previous, next,
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
-        if (centreWall.getType() != HitResult.Type.MISS) {
-            wallDistance = Math.max(0.0D, previous.distanceTo(centreWall.getLocation()) - PROJECTILE_RADIUS);
-        }
-        double sampleRadius = PROJECTILE_RADIUS * 0.84D;
-        double remainingChord = Math.sqrt(Math.max(0.0D,
-                PROJECTILE_RADIUS * PROJECTILE_RADIUS - sampleRadius * sampleRadius));
-        for (int sample = 0; sample < 12; sample++) {
-            double angle = Math.PI * 2.0D * sample / 12.0D;
-            Vec3 offset = state.right.scale(Math.cos(angle) * sampleRadius)
-                    .add(state.up.scale(Math.sin(angle) * sampleRadius));
-            BlockHitResult radialWall = level.clip(new ClipContext(previous.add(offset), next.add(offset),
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
-            if (radialWall.getType() == HitResult.Type.MISS) continue;
-            double sampledTravel = previous.add(offset).distanceTo(radialWall.getLocation());
-            double candidateCentreTravel = Math.max(0.0D, sampledTravel - remainingChord);
-            wallDistance = Math.min(wallDistance, candidateCentreTravel);
-        }
-        double segmentLength = previous.distanceTo(next);
-        boolean wallBlocksPath = wallDistance <= segmentLength + 1.0E-4D;
+        // Ordinary terrain is carved, never an obstacle: the launch height (1.48) is lower than the
+        // radius (2.42), so block collision on the shell would stop the mass against the ground.
+        // Only an unbreakable block on the core line stops it.
+        double wallDistance = unbreakableDistance(level, previous, next);
+        boolean wallBlocksPath = wallDistance <= previous.distanceTo(next);
+        Vec3 reached = wallBlocksPath ? previous.add(state.forward.scale(wallDistance)) : next;
+        if (MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get()) carve(level, owner, previous, reached, PROJECTILE_RADIUS);
 
         AABB sweptBounds = new AABB(previous, next).inflate(PROJECTILE_RADIUS + 1.0D);
         List<ProjectileContact> contacts = new ArrayList<>();
@@ -226,6 +184,43 @@ public final class HollowPurpleManager {
         return false;
     }
 
+    private static double unbreakableDistance(ServerLevel level, Vec3 from, Vec3 to) {
+        double length = from.distanceTo(to);
+        if (length < 1.0E-6D) return Double.MAX_VALUE;
+        Vec3 direction = to.subtract(from).scale(1.0D / length);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (double d = 0.0D; d <= length; d += 0.25D) {
+            Vec3 p = from.add(direction.scale(d));
+            pos.set(p.x, p.y, p.z);
+            if (level.hasChunkAt(pos) && level.getBlockState(pos).getDestroySpeed(level, pos) < 0.0F) {
+                return Math.max(0.0D, d - 0.5D);
+            }
+        }
+        return Double.MAX_VALUE;
+    }
+
+    /** Removes every breakable block whose centre lies within the radius of the segment (a capsule). */
+    private static void carve(ServerLevel level, ServerPlayer owner, Vec3 from, Vec3 to, double radius) {
+        BlockPos min = BlockPos.containing(Math.min(from.x, to.x) - radius, Math.min(from.y, to.y) - radius,
+                Math.min(from.z, to.z) - radius);
+        BlockPos max = BlockPos.containing(Math.max(from.x, to.x) + radius, Math.max(from.y, to.y) + radius,
+                Math.max(from.z, to.z) + radius);
+        Vec3 along = to.subtract(from);
+        double lengthSqr = along.lengthSqr();
+        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+            Vec3 centre = Vec3.atCenterOf(pos);
+            double t = lengthSqr < 1.0E-9D ? 0.0D
+                    : net.minecraft.util.Mth.clamp(centre.subtract(from).dot(along) / lengthSqr, 0.0D, 1.0D);
+            if (centre.distanceToSqr(from.add(along.scale(t))) > radius * radius) continue;
+            if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()
+                    || !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)) continue;
+            BlockState block = level.getBlockState(pos);
+            if (block.isAir() || block.hasBlockEntity() || block.getDestroySpeed(level, pos) < 0.0F
+                    || !level.mayInteract(owner, pos)) continue;
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
     private static final class ProjectileContact {
         final LivingEntity target;
         final Vec3 point;
@@ -263,150 +258,6 @@ public final class HollowPurpleManager {
                     .add(0.0D, 0.18D, 0.0D));
             target.hurtMarked = true;
         }
-    }
-
-    /** Starts a single ordered terrain job; its allowed forward depth follows the projectile front. */
-    private static void updateHollowTerrainFront(ServerLevel level, State state, double frontDistance) {
-        if (!MiniChaosConfig.HOLLOW_TERRAIN_ENABLED.get()) return;
-        if (!state.terrainJobStarted) {
-            state.terrainJobStarted = true;
-            Vec3 projectileStart = state.origin.add(0.0D, 1.48D, 0.0D).add(state.forward.scale(1.82D));
-            UUID id = UUID.randomUUID();
-            state.terrainJobId = id;
-            TERRAIN_JOBS.put(id, new TerrainJob(level, BlockPos.containing(projectileStart), state));
-        }
-        TerrainJob job = state.terrainJobId == null ? null : TERRAIN_JOBS.get(state.terrainJobId);
-        if (job != null) {
-            double terminalCap = frontDistance >= PROJECTILE_RANGE - 0.001D ? 10.0D : 0.0D;
-            job.frontLimit = Math.min(PROJECTILE_RANGE + terminalCap, Math.max(job.frontLimit, frontDistance + terminalCap));
-        }
-    }
-
-    /** Precomputed swept-sphere block envelope along local +Z; rotate it to the caster's facing during processing. */
-    private static List<BlockPos> buildSphereSweepOffsets() {
-        // A compact rounded corridor matching the visible sphere sweep envelope plus a modest terminal cap.
-        java.util.Set<BlockPos> unique = new HashSet<>();
-        int length=(int)PROJECTILE_RANGE;
-        int width=(int)Math.ceil(PROJECTILE_RADIUS);
-        int height=(int)Math.ceil(PROJECTILE_RADIUS);
-        for(int z=0;z<=length;z++) {
-            double endBulge = z > length - 9 ? 1.0D + .10D * (z - (length - 9)) / 9.0D : 1.0D;
-            for(int y=-height;y<=height;y++) for(int x=-width;x<=width;x++) {
-                double ellipse=(x*x)/(PROJECTILE_RADIUS*PROJECTILE_RADIUS*endBulge*endBulge)
-                        +(y*y)/(PROJECTILE_RADIUS*PROJECTILE_RADIUS*endBulge*endBulge);
-                if(ellipse<=1.0D) unique.add(new BlockPos(x,y,z));
-            }
-        }
-        int capRadius=10;
-        for(int z=length-capRadius;z<=length+capRadius;z++) {
-            for(int y=-capRadius;y<=capRadius;y++) for(int x=-capRadius;x<=capRadius;x++) {
-                int dz=z-length;
-                if(x*x+y*y+dz*dz<=capRadius*capRadius) unique.add(new BlockPos(x,y,z));
-            }
-        }
-        List<BlockPos> offsets=new ArrayList<>(unique);
-        offsets.sort(Comparator.comparingInt((BlockPos pos) -> pos.getZ())
-                .thenComparingInt(pos -> pos.getX() * pos.getX() + pos.getY() * pos.getY()));
-        return List.copyOf(offsets);
-    }
-
-    /**
-     * Terrain edits continue independently after the visual cast finishes. A shared tick budget
-     * prevents multiple simultaneous projectile paths from multiplying server work without a bound.
-     */
-    @SubscribeEvent
-    public static void processTerrainJobs(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || TERRAIN_JOBS.isEmpty()) return;
-        int remainingBudget = TERRAIN_BLOCKS_PER_SERVER_TICK;
-        int remainingJobs = TERRAIN_JOBS.size();
-        for (Map.Entry<UUID, TerrainJob> entry : TERRAIN_JOBS.entrySet()) {
-            if (remainingBudget <= 0) break;
-            TerrainJob job = entry.getValue();
-            int allowance = remainingBudget / Math.max(1, remainingJobs);
-            if (allowance <= 0) break;
-            int used = processTerrainBatch(job, allowance);
-            remainingBudget -= used;
-            remainingJobs--;
-            if (job.finished) {
-                TERRAIN_JOBS.remove(entry.getKey(), job);
-            }
-        }
-    }
-
-    /** Remove a bounded slice, retrying naturally loaded chunks for up to five minutes. */
-    private static int processTerrainBatch(TerrainJob job, int budget) {
-        long now = job.level.getGameTime();
-        if (now - job.createdAtTick > 6_000L) {
-            job.finished = true;
-            return 0;
-        }
-        int processed = 0;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        while (processed < budget) {
-            BlockPos offset;
-            if (job.retryPass) {
-                if (job.retryCursor >= job.retryOffsets.size()) {
-                    job.retryPass = false;
-                    job.retryOffsets = List.of();
-                    job.retryCursor = 0;
-                    if (job.deferredOffsets.isEmpty()) {
-                        job.finished = true;
-                    } else {
-                        job.nextRetryTick = now + 20L;
-                    }
-                    break;
-                }
-                offset = job.retryOffsets.get(job.retryCursor++);
-            } else {
-                if (job.cursor >= SPHERE_SWEEP_OFFSETS.size()) {
-                    if (job.deferredOffsets.isEmpty()) {
-                        job.finished = true;
-                        break;
-                    }
-                    if (now < job.nextRetryTick) break;
-                    job.retryOffsets = new ArrayList<>(job.deferredOffsets);
-                    job.deferredOffsets.clear();
-                    job.retryCursor = 0;
-                    job.retryPass = true;
-                    continue;
-                }
-                offset = SPHERE_SWEEP_OFFSETS.get(job.cursor++);
-                if (offset.getZ() > Math.ceil(job.frontLimit)) {
-                    job.cursor--;
-                    break;
-                }
-            }
-            processed++;
-            Vec3 rotated = job.right.scale(offset.getX())
-                    .add(job.up.scale(offset.getY())).add(job.forward.scale(offset.getZ()));
-            pos.set(job.origin.getX() + (int)Math.round(rotated.x),
-                    job.origin.getY() + (int)Math.round(rotated.y),
-                    job.origin.getZ() + (int)Math.round(rotated.z));
-            if (pos.getY() < job.level.getMinBuildHeight() || pos.getY() >= job.level.getMaxBuildHeight()
-                    || !job.level.getWorldBorder().isWithinBounds(pos)) continue;
-            if (!job.level.hasChunkAt(pos)) {
-                job.deferredOffsets.add(offset);
-                continue;
-            }
-            BlockState state = job.level.getBlockState(pos);
-            if (!state.isAir() && !state.hasBlockEntity()
-                    && state.getDestroySpeed(job.level, pos) >= 0.0F) {
-                // Terrain removal follows the visible projectile front, skips block entities and
-                // unbreakable blocks, and creates no drops or neighbor-update cascade.
-                job.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
-        }
-        return processed;
-    }
-
-    @SubscribeEvent
-    public static void onServerStopping(ServerStoppingEvent event) {
-        TERRAIN_JOBS.clear();
-    }
-
-    private static double smooth(double value) {
-        double t = Math.max(0.0D, Math.min(1.0D, value));
-        return t * t * (3.0D - 2.0D * t);
     }
 
     private static void sync(ServerPlayer p,State s){
