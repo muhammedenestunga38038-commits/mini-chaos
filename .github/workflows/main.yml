@@ -1,49 +1,40 @@
-
-name: Mini Chaos Build
+name: Build MiniChaos
 
 on:
   push:
-    branches:
-      - main
+    branches: [ "main", "master" ]
   pull_request:
-    branches:
-      - main
+    branches: [ "main", "master" ]
   workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: mini-chaos-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Forge 1.20.1
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: MiniChaos
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
           cache: gradle
+          cache-dependency-path: MiniChaos/**/*.gradle*
 
-      - name: Grant execute permission
+      - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build mod
+      - name: Build with Gradle
         run: ./gradlew build --no-daemon
 
-      - name: Upload build artifacts
+      - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Mini-Chaos-Build
-          path: build/libs/*.jar
+          name: MiniChaos-jar
+          path: MiniChaos/build/libs/*.jar
           if-no-files-found: error
-          retention-days: 14
