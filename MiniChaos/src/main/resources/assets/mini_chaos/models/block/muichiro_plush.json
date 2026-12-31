@@ -1,7 +1,0 @@
-{
-  "credit": "Mini Chaos — custom animated seated plush is rendered by MuichiroPlushRenderer",
-  "parent": "minecraft:block/block",
-  "textures": {
-    "particle": "mini_chaos:block/muichiro_plush_particle"
-  }
-}
